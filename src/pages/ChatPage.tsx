@@ -1029,6 +1029,7 @@ export function ChatPage() {
     editChatMessage,
     forwardChatMessage,
     setIsChatThreadOpen,
+    setIsChatSidebarCollapsed,
     toggleReaction,
     toggleConversationE2EE,
     setChatWallpaper,
@@ -1101,24 +1102,28 @@ export function ChatPage() {
   const [keyboardOffsetPx, setKeyboardOffsetPx] = useState(0);
 
   // Resizable & collapsible left sidebar on desktop (lg+)
-  const SIDEBAR_DEFAULT_WIDTH = 340;
+  // Defaults to original 1/3 width (33.333333%) unless manually adjusted by user
   const SIDEBAR_MIN_WIDTH = 220;
-  const SIDEBAR_MAX_WIDTH = 540;
+  const SIDEBAR_COLLAPSE_SNAP_WIDTH = 140;
+  const SIDEBAR_MAX_WIDTH = 640;
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
+  const leftSidebarRef = useRef<HTMLDivElement | null>(null);
   const [isLgSplit, setIsLgSplit] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
   );
-  const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
-    if (typeof window === 'undefined') return SIDEBAR_DEFAULT_WIDTH;
+  const [customSidebarWidth, setCustomSidebarWidth] = useState<number | null>(() => {
+    if (typeof window === 'undefined') return null;
     try {
-      const saved = Number(window.localStorage.getItem('tami_chat_sidebar_width_v1'));
+      const raw = window.localStorage.getItem('tami_chat_sidebar_width_v2');
+      if (!raw) return null;
+      const saved = Number(raw);
       if (Number.isFinite(saved) && saved >= SIDEBAR_MIN_WIDTH && saved <= SIDEBAR_MAX_WIDTH) {
         return saved;
       }
     } catch {
       // ignore storage errors
     }
-    return SIDEBAR_DEFAULT_WIDTH;
+    return null;
   });
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -1140,23 +1145,54 @@ export function ChatPage() {
   }, []);
 
   const clampSidebarWidth = (nextWidth: number): number => {
-    const containerW = splitContainerRef.current?.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 1280);
-    const maxAllowed = Math.max(SIDEBAR_MIN_WIDTH, Math.min(SIDEBAR_MAX_WIDTH, containerW - 380));
+    const containerW =
+      splitContainerRef.current?.clientWidth ||
+      (typeof window !== 'undefined' ? window.innerWidth : 1280);
+    const maxAllowed = Math.max(SIDEBAR_MIN_WIDTH, Math.min(SIDEBAR_MAX_WIDTH, containerW - 360));
     return Math.round(Math.max(SIDEBAR_MIN_WIDTH, Math.min(maxAllowed, nextWidth)));
   };
 
   useEffect(() => {
-    if (!isLgSplit) return;
+    if (!isLgSplit || customSidebarWidth === null) return;
     const handleWindowResize = () => {
-      setSidebarWidth((prev) => clampSidebarWidth(prev));
+      setCustomSidebarWidth((prev) => (prev === null ? null : clampSidebarWidth(prev)));
     };
     window.addEventListener('resize', handleWindowResize, { passive: true });
     return () => window.removeEventListener('resize', handleWindowResize);
-  }, [isLgSplit]);
+  }, [isLgSplit, customSidebarWidth]);
 
-  const persistSidebarWidth = (width: number) => {
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (isLgSplit && !isSidebarCollapsed) {
+      document.documentElement.style.setProperty(
+        '--tami-chat-sidebar-width',
+        customSidebarWidth !== null ? `${customSidebarWidth}px` : '33.333333%'
+      );
+    } else {
+      document.documentElement.style.removeProperty('--tami-chat-sidebar-width');
+    }
+  }, [isLgSplit, isSidebarCollapsed, customSidebarWidth]);
+
+  useEffect(() => {
+    setIsChatSidebarCollapsed(isLgSplit && isSidebarCollapsed);
+  }, [isLgSplit, isSidebarCollapsed, setIsChatSidebarCollapsed]);
+
+  useEffect(() => {
+    return () => {
+      setIsChatSidebarCollapsed(false);
+      if (typeof document !== 'undefined') {
+        document.documentElement.style.removeProperty('--tami-chat-sidebar-width');
+      }
+    };
+  }, [setIsChatSidebarCollapsed]);
+
+  const persistSidebarWidth = (width: number | null) => {
     try {
-      window.localStorage.setItem('tami_chat_sidebar_width_v1', String(width));
+      if (width === null) {
+        window.localStorage.removeItem('tami_chat_sidebar_width_v2');
+      } else {
+        window.localStorage.setItem('tami_chat_sidebar_width_v2', String(width));
+      }
     } catch {
       // ignore storage errors
     }
@@ -1175,9 +1211,8 @@ export function ChatPage() {
   };
 
   const resetSidebarWidth = () => {
-    const reset = clampSidebarWidth(SIDEBAR_DEFAULT_WIDTH);
-    setSidebarWidth(reset);
-    persistSidebarWidth(reset);
+    setCustomSidebarWidth(null);
+    persistSidebarWidth(null);
     if (isSidebarCollapsed) toggleSidebarCollapsed(false);
   };
 
@@ -1185,26 +1220,45 @@ export function ChatPage() {
     if (!isLgSplit || e.button !== 0) return;
     e.preventDefault();
     const startX = e.clientX;
-    const startWidth = isSidebarCollapsed ? SIDEBAR_MIN_WIDTH : sidebarWidth;
-    if (isSidebarCollapsed) toggleSidebarCollapsed(false);
+    const renderedWidth =
+      leftSidebarRef.current?.getBoundingClientRect().width ||
+      customSidebarWidth ||
+      Math.round(
+        ((splitContainerRef.current?.clientWidth || window.innerWidth) * 1) / 3
+      );
+    const startWidth = isSidebarCollapsed ? 0 : renderedWidth;
 
     setIsResizingSidebar(true);
     document.body.style.userSelect = 'none';
     document.body.style.cursor = 'col-resize';
 
-    let latestWidth = startWidth;
+    let latestWidth: number | null = customSidebarWidth;
+    let collapsedDuringDrag = isSidebarCollapsed;
 
     const onPointerMove = (moveEvent: PointerEvent) => {
-      const delta = moveEvent.clientX - startX;
-      latestWidth = clampSidebarWidth(startWidth + delta);
-      setSidebarWidth(latestWidth);
+      const rawNext = startWidth + (moveEvent.clientX - startX);
+      if (rawNext < SIDEBAR_COLLAPSE_SNAP_WIDTH) {
+        if (!collapsedDuringDrag) {
+          collapsedDuringDrag = true;
+          toggleSidebarCollapsed(true);
+        }
+        return;
+      }
+      if (collapsedDuringDrag) {
+        collapsedDuringDrag = false;
+        toggleSidebarCollapsed(false);
+      }
+      latestWidth = clampSidebarWidth(rawNext);
+      setCustomSidebarWidth(latestWidth);
     };
 
     const cleanup = () => {
       setIsResizingSidebar(false);
       document.body.style.userSelect = '';
       document.body.style.cursor = '';
-      persistSidebarWidth(latestWidth);
+      if (!collapsedDuringDrag && latestWidth !== null) {
+        persistSidebarWidth(latestWidth);
+      }
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', cleanup);
       window.removeEventListener('pointercancel', cleanup);
@@ -2882,12 +2936,19 @@ export function ChatPage() {
         ref={splitContainerRef}
         className="w-full h-full flex-1 min-h-0 overflow-hidden flex flex-col lg:flex-row bg-[#0D0F14] text-[#F4F6FB]"
       >
-        {/* Left Sidebar: Conversations (Strict Dark Mode, Resizable on Desktop) */}
+        {/* Left Sidebar: Conversations (Strict Dark Mode, Original 1/3 Width by Default, Resizable on Desktop) */}
         <div
+          ref={leftSidebarRef}
           data-swipe-ignore="true"
           style={
             isLgSplit
-              ? { width: isSidebarCollapsed ? '0px' : `${sidebarWidth}px` }
+              ? {
+                  width: isSidebarCollapsed
+                    ? '0px'
+                    : customSidebarWidth !== null
+                      ? `${customSidebarWidth}px`
+                      : '33.333333%',
+                }
               : undefined
           }
           className={`w-full lg:shrink-0 border-b lg:border-b-0 ${
@@ -2905,7 +2966,7 @@ export function ChatPage() {
                 <h1 className="text-lg font-bold tracking-tight tami-gradient-text truncate">
                   {dict.chat.title}
                 </h1>
-                {isDesktop && (!isLgSplit || sidebarWidth >= 310) && (
+                {isDesktop && (!isLgSplit || customSidebarWidth === null || customSidebarWidth >= 310) && (
                   <button
                     type="button"
                     onClick={() => setActiveConversationId('')}
@@ -3310,23 +3371,44 @@ export function ChatPage() {
           aria-label="Điều chỉnh độ rộng thanh danh sách tin nhắn"
           aria-valuemin={SIDEBAR_MIN_WIDTH}
           aria-valuemax={SIDEBAR_MAX_WIDTH}
-          aria-valuenow={isSidebarCollapsed ? 0 : sidebarWidth}
+          aria-valuenow={
+            isSidebarCollapsed
+              ? 0
+              : customSidebarWidth ??
+                Math.round(
+                  ((splitContainerRef.current?.clientWidth ||
+                    (typeof window !== 'undefined' ? window.innerWidth : 1280)) *
+                    1) /
+                    3
+                )
+          }
           tabIndex={0}
-          title="Kéo để chỉnh độ rộng · Nhấp đúp để đặt lại"
+          title="Kéo để chỉnh độ rộng (kéo sát trái để ẩn) · Nhấp đúp để đặt lại mặc định"
           onPointerDown={handleSidebarResizePointerDown}
           onDoubleClick={resetSidebarWidth}
           onKeyDown={(e) => {
+            const baseWidth =
+              leftSidebarRef.current?.getBoundingClientRect().width ||
+              customSidebarWidth ||
+              Math.round(
+                ((splitContainerRef.current?.clientWidth || window.innerWidth) * 1) / 3
+              );
             if (e.key === 'ArrowLeft') {
               e.preventDefault();
               if (isSidebarCollapsed) return;
-              const next = clampSidebarWidth(sidebarWidth - 16);
-              setSidebarWidth(next);
-              persistSidebarWidth(next);
+              const raw = baseWidth - 20;
+              if (raw < SIDEBAR_COLLAPSE_SNAP_WIDTH) {
+                toggleSidebarCollapsed(true);
+              } else {
+                const next = clampSidebarWidth(raw);
+                setCustomSidebarWidth(next);
+                persistSidebarWidth(next);
+              }
             } else if (e.key === 'ArrowRight') {
               e.preventDefault();
               if (isSidebarCollapsed) toggleSidebarCollapsed(false);
-              const next = clampSidebarWidth(sidebarWidth + 16);
-              setSidebarWidth(next);
+              const next = clampSidebarWidth((isSidebarCollapsed ? SIDEBAR_MIN_WIDTH : baseWidth) + 20);
+              setCustomSidebarWidth(next);
               persistSidebarWidth(next);
             }
           }}

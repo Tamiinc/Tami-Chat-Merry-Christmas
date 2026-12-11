@@ -421,11 +421,17 @@ html:not(.dark) .tami-ambient-orb-2 {
 }
 
 @media (min-width: 1024px) {
+  .tami-bottom-bar-wrap.is-hidden-sidebar-collapsed {
+    display: none !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+  }
+
   body.has-tami-scrollbar .tami-bottom-bar-wrap.is-chat-desktop,
   .tami-bottom-bar-wrap.is-chat-desktop {
     left: 0;
     right: auto;
-    width: 33.333333%;
+    width: var(--tami-chat-sidebar-width, 33.333333%);
   }
 }
 
@@ -482,7 +488,7 @@ html:not(.dark) .tami-ambient-orb-2 {
 
 @media (min-width: 1024px) {
   .tami-bottom-bar-wrap.is-chat-desktop .liquid-dock-shell {
-    width: min(296px, 80%);
+    width: min(296px, calc(100% - 20px));
     max-width: 308px;
   }
 }

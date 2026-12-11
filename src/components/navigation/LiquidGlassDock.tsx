@@ -59,6 +59,7 @@ export function LiquidGlassDock() {
     navigate,
     unreadChatsCount,
     isChatThreadOpen,
+    isChatSidebarCollapsed,
   } = useAppState();
   const { dict } = useLanguage();
   const { theme } = useTheme();
@@ -461,6 +462,15 @@ export function LiquidGlassDock() {
   }, [activeDockTab, updateTargetForTab]);
 
   useEffect(() => {
+    if (!isChatSidebarCollapsed && !dragRef.current.active && activeDockTab) {
+      const raf = window.requestAnimationFrame(() => {
+        updateTargetForTab(activeDockTab, true);
+      });
+      return () => window.cancelAnimationFrame(raf);
+    }
+  }, [isChatSidebarCollapsed, activeDockTab, updateTargetForTab]);
+
+  useEffect(() => {
     return () => {
       stopSpringLoop();
       if (lensTimerRef.current !== null) {
@@ -682,13 +692,14 @@ export function LiquidGlassDock() {
 
   const lensActiveClass = isHeld || isDragging || isLensActive;
   const hideOnMobileThread = route === 'chat' && isChatThreadOpen;
+  const hideOnSidebarCollapsed = route === 'chat' && isChatSidebarCollapsed;
 
   return (
     <div
-      aria-hidden={hideOnMobileThread || undefined}
+      aria-hidden={hideOnMobileThread || hideOnSidebarCollapsed || undefined}
       className={`tami-bottom-bar-wrap ${route === 'chat' ? 'is-chat-desktop' : ''} ${
         hideOnMobileThread ? 'is-hidden-in-thread' : ''
-      }`}
+      } ${hideOnSidebarCollapsed ? 'is-hidden-sidebar-collapsed' : ''}`}
     >
       {/* Inline Scoped SVG Filters: Gooey Liquid + Optical Displacement Fallback */}
       <svg className="sr-only" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">

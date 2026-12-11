@@ -273,6 +273,8 @@ interface AppStateContextValue {
   }) => Promise<number>;
   isChatThreadOpen: boolean;
   setIsChatThreadOpen: (open: boolean) => void;
+  isChatSidebarCollapsed: boolean;
+  setIsChatSidebarCollapsed: (collapsed: boolean) => void;
   toggleReaction: (conversationId: string, messageId: string, emoji: string) => Promise<void>;
   toggleConversationE2EE: (conversationId: string, enabled: boolean) => Promise<void>;
   setChatWallpaper: (conversationId: string, wallpaperUrl: string | null) => Promise<void>;
@@ -390,6 +392,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     return Notification.permission;
   });
   const [isChatThreadOpen, setIsChatThreadOpen] = useState(false);
+  const [isChatSidebarCollapsed, setIsChatSidebarCollapsed] = useState(false);
 
   const routeRef = useRef<RouteId>(route);
   routeRef.current = route;
@@ -403,6 +406,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (route !== 'chat') {
       setIsChatThreadOpen(false);
+      setIsChatSidebarCollapsed(false);
     }
   }, [route]);
 
@@ -3171,6 +3175,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         forwardChatMessage,
         isChatThreadOpen,
         setIsChatThreadOpen,
+        isChatSidebarCollapsed,
+        setIsChatSidebarCollapsed,
         toggleReaction,
         toggleConversationE2EE,
         setChatWallpaper,
