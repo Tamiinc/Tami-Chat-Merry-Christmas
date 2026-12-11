@@ -83,7 +83,7 @@ class RemoteAlarmAudioEngine {
     }
   }
 
-  private ensureAudioGraph(): HTMLAudioElement | null {
+  private ensureAudioElement(): HTMLAudioElement | null {
     if (typeof window === 'undefined' || typeof Audio === 'undefined') return null;
 
     if (!this.audio) {
@@ -99,11 +99,17 @@ class RemoteAlarmAudioEngine {
       this.audio.loop = true;
     }
 
-    // Route through Web Audio DynamicsCompressor + boosted Gain so output is always maximum loudness
+    return this.audio;
+  }
+
+  private attachBoostGraphInsideGesture() {
+    if (typeof window === 'undefined' || !this.audio) return;
     const Ctx =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (Ctx && !this.audioCtx) {
+    if (!Ctx) return;
+
+    if (!this.audioCtx) {
       try {
         const ctx = new Ctx();
         const src = ctx.createMediaElementSource(this.audio);
@@ -126,7 +132,7 @@ class RemoteAlarmAudioEngine {
         this.compressorNode = comp;
         this.gainNode = gain;
       } catch {
-        // Fall back gracefully to direct HTMLAudioElement at volume = 1.0
+        // Direct HTMLAudioElement playback at volume=1.0 remains intact
       }
     }
 
@@ -137,8 +143,6 @@ class RemoteAlarmAudioEngine {
         // ignore
       }
     }
-
-    return this.audio;
   }
 
   installAutoUnlockListener() {
@@ -154,16 +158,16 @@ class RemoteAlarmAudioEngine {
   }
 
   private async unlockFromUserGesture(explicitRequest: boolean): Promise<RemoteAudioPermissionState> {
-    const el = this.ensureAudioGraph();
+    const el = this.ensureAudioElement();
     if (!el) return 'blocked';
 
     try {
+      this.attachBoostGraphInsideGesture();
       if (this.audioCtx && this.audioCtx.state === 'suspended') {
         await this.audioCtx.resume();
       }
 
-      // If alarm is currently waiting for browser autoplay unlock, immediately start playing at max volume!
-      if (this.state.active && this.state.blockedByBrowser) {
+      if (this.state.active && (this.state.blockedByBrowser || el.paused)) {
         el.volume = 1.0;
         el.muted = false;
         await el.play();
@@ -175,7 +179,6 @@ class RemoteAlarmAudioEngine {
       }
 
       if (!this.state.active) {
-        // Silent primer play->pause inside gesture so browser marks origin permitted for future remote play()
         const prevMuted = el.muted;
         el.muted = true;
         await el.play();
@@ -204,6 +207,16 @@ class RemoteAlarmAudioEngine {
 
   private startFallbackToneLoop() {
     if (this.fallbackOscTimerId !== null || typeof window === 'undefined') return;
+    const Ctx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!this.audioCtx && Ctx) {
+      try {
+        this.audioCtx = new Ctx();
+      } catch {
+        return;
+      }
+    }
     const playToneBurst = () => {
       if (!this.state.active || !this.audioCtx) return;
       try {
@@ -259,13 +272,27 @@ class RemoteAlarmAudioEngine {
       typeof params.endsAtMs === 'number' && params.endsAtMs > now
         ? Math.min(params.endsAtMs, now + REMOTE_ALARM_DURATION_MS)
         : now + REMOTE_ALARM_DURATION_MS;
+    const nextAlarmId = params.alarmId || `alarm-${now}`;
+
+    if (
+      this.state.active &&
+      this.state.alarmId === nextAlarmId &&
+      this.audio &&
+      !this.audio.paused &&
+      (!this.audioCtx || this.audioCtx.state === 'running')
+    ) {
+      this.state.endsAtMs = endsAtMs;
+      this.state.remainingSec = Math.max(1, Math.ceil((endsAtMs - now) / 1000));
+      this.notify();
+      return true;
+    }
 
     const remainingSec = Math.max(1, Math.ceil((endsAtMs - now) / 1000));
 
     this.state = {
       ...this.state,
       active: true,
-      alarmId: params.alarmId || `alarm-${now}`,
+      alarmId: nextAlarmId,
       startedAtMs,
       endsAtMs,
       remainingSec,
@@ -289,8 +316,9 @@ class RemoteAlarmAudioEngine {
     }, 1000);
 
     this.startVibrationLoop();
+    this.notify();
 
-    const el = this.ensureAudioGraph();
+    const el = this.ensureAudioElement();
     if (!el) {
       this.state.blockedByBrowser = true;
       this.notify();
@@ -299,7 +327,7 @@ class RemoteAlarmAudioEngine {
 
     try {
       if (this.audioCtx && this.audioCtx.state === 'suspended') {
-        await this.audioCtx.resume();
+        void this.audioCtx.resume().catch(() => {});
       }
       el.volume = 1.0;
       el.muted = false;
@@ -307,6 +335,12 @@ class RemoteAlarmAudioEngine {
       if (el.paused) {
         el.currentTime = 0;
         await el.play();
+      }
+      // If media element is routed into a still-suspended AudioContext, flag blocked so user sees 1-tap button
+      if (this.audioCtx && this.audioCtx.state !== 'running') {
+        this.state.blockedByBrowser = true;
+        this.notify();
+        return false;
       }
       this.state.blockedByBrowser = false;
       this.state.audioPermission = 'granted';

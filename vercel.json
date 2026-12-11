@@ -61,6 +61,14 @@
       "destination": "/api/devices?action=ping-remote"
     },
     {
+      "source": "/api/devices/play-sound",
+      "destination": "/api/devices?action=play-sound"
+    },
+    {
+      "source": "/api/devices/stop-sound",
+      "destination": "/api/devices?action=stop-sound"
+    },
+    {
       "source": "/api/devices/action",
       "destination": "/api/devices?action=action"
     },

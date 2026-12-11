@@ -171,7 +171,7 @@ function RemoteSoundOverlay() {
 
   return (
     <div
-      className="fixed inset-x-0 top-4 z-[10000] px-4 flex justify-center pointer-events-none"
+      className="fixed inset-x-0 top-4 z-[100020] px-4 flex justify-center pointer-events-none"
       role="alert"
       aria-live="assertive"
     >

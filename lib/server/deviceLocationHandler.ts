@@ -234,11 +234,96 @@ async function persistDeviceToFirestore(
   }
 }
 
+function normalizeActiveAlarm(raw: any, nowMs = Date.now()): ServerDeviceRemoteAlarmState | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const endsAtMs = Number(raw.endsAtMs || 0);
+  if (!Number.isFinite(endsAtMs) || endsAtMs <= nowMs) return null;
+  return {
+    alarmId: String(raw.alarmId || `alarm-${nowMs}`),
+    soundType: 'call_waiting',
+    audioUrl: String(raw.audioUrl || '/assets/aistudio/clear_morning_chime__2__86717299.mp3'),
+    volume: 1.0,
+    durationMs: Number(raw.durationMs || 5 * 60 * 1000),
+    startedAtMs: Number(raw.startedAtMs || nowMs),
+    endsAtMs,
+    triggeredByDeviceId:
+      typeof raw.triggeredByDeviceId === 'string' ? raw.triggeredByDeviceId : null,
+    triggeredByDeviceName:
+      typeof raw.triggeredByDeviceName === 'string' ? raw.triggeredByDeviceName : null,
+  };
+}
+
+function hydrateRecordFromDoc(
+  uid: string,
+  d: Record<string, any>,
+  nowMs = Date.now()
+): ServerTrackedDeviceRecord {
+  const remoteUpdatedAt = typeof d.updatedAtMs === 'number' ? d.updatedAtMs : nowMs;
+  return {
+    deviceId: String(d.deviceId),
+    uid,
+    deviceName: String(d.deviceName || 'Thiết bị Tami'),
+    platform: String(d.platform || 'web'),
+    browser: String(d.browser || 'Browser'),
+    os: String(d.os || 'Web'),
+    isOnline: isDeviceSocketOnline(String(d.deviceId)),
+    pushSubscribed: Boolean(d.pushSubscribed),
+    ipAddress: typeof d.ipAddress === 'string' ? d.ipAddress : undefined,
+    city: typeof d.city === 'string' ? d.city : undefined,
+    country: typeof d.country === 'string' ? d.country : undefined,
+    status:
+      d.status === 'locked' || d.status === 'lost' || d.status === 'logged_out'
+        ? d.status
+        : 'active',
+    lostMessage: typeof d.lostMessage === 'string' ? d.lostMessage : '',
+    lockedByUid: typeof d.lockedByUid === 'string' ? d.lockedByUid : null,
+    lockedByDeviceId: typeof d.lockedByDeviceId === 'string' ? d.lockedByDeviceId : null,
+    lockedByDeviceName: typeof d.lockedByDeviceName === 'string' ? d.lockedByDeviceName : null,
+    lockedAtMs: typeof d.lockedAtMs === 'number' ? d.lockedAtMs : null,
+    activeAlarm: normalizeActiveAlarm(d.activeAlarm, nowMs),
+    location: d.location && typeof d.location === 'object' ? d.location : null,
+    lastSeenAtMs: typeof d.lastSeenAtMs === 'number' ? d.lastSeenAtMs : nowMs,
+    createdAtMs: typeof d.createdAtMs === 'number' ? d.createdAtMs : nowMs,
+    updatedAtMs: remoteUpdatedAt,
+  };
+}
+
+async function findOrHydrateUserDevice(
+  uid: string,
+  deviceId: string,
+  callerIdToken?: string
+): Promise<ServerTrackedDeviceRecord | null> {
+  ensureStoreLoaded();
+  const key = makeStoreKey(uid, deviceId);
+  const existing = deviceMap.get(key);
+  if (existing) return existing;
+
+  const dbToken = await resolveFirestoreBearerToken(callerIdToken).catch(() => null);
+  if (!dbToken) return null;
+  try {
+    const snap = await firestoreGetDoc(
+      `users/${encodeURIComponent(uid)}/tracked_devices/${encodeURIComponent(deviceId)}`,
+      dbToken
+    );
+    if (snap.exists && snap.data && snap.data.deviceId) {
+      const merged = hydrateRecordFromDoc(uid, snap.data);
+      deviceMap.set(key, merged);
+      syncLockCacheFromRecord(merged);
+      scheduleDiskFlush();
+      return merged;
+    }
+  } catch {
+    // Non-fatal
+  }
+  return null;
+}
+
 async function hydrateUserDevicesFromFirestore(
   uid: string,
   callerIdToken?: string
 ): Promise<ServerTrackedDeviceRecord[]> {
   ensureStoreLoaded();
+  const nowMs = Date.now();
   const dbToken = await resolveFirestoreBearerToken(callerIdToken).catch(() => null);
   if (dbToken) {
     try {
@@ -256,34 +341,8 @@ async function hydrateUserDevicesFromFirestore(
         const key = makeStoreKey(uid, d.deviceId);
         const existing = deviceMap.get(key);
         const remoteUpdatedAt = typeof d.updatedAtMs === 'number' ? d.updatedAtMs : 0;
-        if (!existing || remoteUpdatedAt > (existing.updatedAtMs || 0)) {
-          const merged: ServerTrackedDeviceRecord = {
-            deviceId: d.deviceId,
-            uid,
-            deviceName: String(d.deviceName || 'Thiết bị Tami'),
-            platform: String(d.platform || 'web'),
-            browser: String(d.browser || 'Browser'),
-            os: String(d.os || 'Web'),
-            isOnline: isDeviceSocketOnline(d.deviceId),
-            pushSubscribed: Boolean(d.pushSubscribed),
-            ipAddress: typeof d.ipAddress === 'string' ? d.ipAddress : undefined,
-            city: typeof d.city === 'string' ? d.city : undefined,
-            country: typeof d.country === 'string' ? d.country : undefined,
-            status:
-              d.status === 'locked' || d.status === 'lost' || d.status === 'logged_out'
-                ? d.status
-                : 'active',
-            lostMessage: typeof d.lostMessage === 'string' ? d.lostMessage : '',
-            lockedByUid: typeof d.lockedByUid === 'string' ? d.lockedByUid : null,
-            lockedByDeviceId: typeof d.lockedByDeviceId === 'string' ? d.lockedByDeviceId : null,
-            lockedByDeviceName:
-              typeof d.lockedByDeviceName === 'string' ? d.lockedByDeviceName : null,
-            lockedAtMs: typeof d.lockedAtMs === 'number' ? d.lockedAtMs : null,
-            location: d.location && typeof d.location === 'object' ? d.location : null,
-            lastSeenAtMs: typeof d.lastSeenAtMs === 'number' ? d.lastSeenAtMs : Date.now(),
-            createdAtMs: typeof d.createdAtMs === 'number' ? d.createdAtMs : Date.now(),
-            updatedAtMs: remoteUpdatedAt || Date.now(),
-          };
+        if (!existing || remoteUpdatedAt >= (existing.updatedAtMs || 0)) {
+          const merged = hydrateRecordFromDoc(uid, d, nowMs);
           deviceMap.set(key, merged);
           syncLockCacheFromRecord(merged);
         }
@@ -297,8 +356,13 @@ async function hydrateUserDevicesFromFirestore(
   const out: ServerTrackedDeviceRecord[] = [];
   for (const rec of deviceMap.values()) {
     if (rec.uid === uid) {
+      const freshAlarm = normalizeActiveAlarm(rec.activeAlarm, nowMs);
+      if (rec.activeAlarm && !freshAlarm) {
+        rec.activeAlarm = null;
+      }
       out.push({
         ...rec,
+        activeAlarm: freshAlarm,
         isOnline: isDeviceSocketOnline(rec.deviceId) || rec.isOnline,
       });
     }
@@ -432,7 +496,7 @@ export async function handleDeviceRequest(req: {
     (method === 'GET' ? 'list' : 'register');
   const action = String(rawAction || 'list').toLowerCase();
 
-  // 1. Minimal non-PII lock check endpoint (works even after remote logout)
+  // 1. Minimal non-PII lock & alarm check endpoint (works even after remote logout)
   if (action === 'check') {
     const rawDeviceId = Array.isArray(req.query?.deviceId)
       ? req.query?.deviceId[0]
@@ -441,15 +505,44 @@ export async function handleDeviceRequest(req: {
       return createJsonResponse(400, { ok: false, error: 'INVALID_DEVICE_ID' });
     }
     const cleanId = rawDeviceId.trim();
-    const lock = lockByDeviceIdMap.get(cleanId);
-    const status: ServerDeviceStatus = lock?.status || 'active';
+    const nowMs = Date.now();
+    let lock = lockByDeviceIdMap.get(cleanId);
+    let matchedDev: ServerTrackedDeviceRecord | null = null;
+    for (const rec of deviceMap.values()) {
+      if (rec.deviceId === cleanId) {
+        if (!matchedDev || (rec.updatedAtMs || 0) > (matchedDev.updatedAtMs || 0)) {
+          matchedDev = rec;
+        }
+      }
+    }
+
+    if (!matchedDev) {
+      try {
+        const caller = await requireAuthenticatedCaller(req.headers);
+        matchedDev = await findOrHydrateUserDevice(caller.user.uid, cleanId, caller.idToken);
+        if (matchedDev) {
+          lock = lockByDeviceIdMap.get(cleanId);
+        }
+      } catch {
+        // Optional auth fallback only
+      }
+    }
+
+    const status: ServerDeviceStatus = matchedDev?.status || lock?.status || 'active';
+    const activeAlarm = normalizeActiveAlarm(matchedDev?.activeAlarm, nowMs);
     return createJsonResponse(200, {
       ok: true,
+      known: Boolean(matchedDev || lock),
       deviceId: cleanId,
       isRestricted: isRestrictedStatus(status),
       status,
-      lostMessage: lock?.lostMessage || '',
-      updatedAtMs: lock?.updatedAtMs || 0,
+      lostMessage: matchedDev?.lostMessage || lock?.lostMessage || '',
+      lockedByUid: matchedDev?.lockedByUid ?? lock?.lockedByUid ?? null,
+      lockedByDeviceId: matchedDev?.lockedByDeviceId ?? lock?.lockedByDeviceId ?? null,
+      lockedByDeviceName: matchedDev?.lockedByDeviceName ?? lock?.lockedByDeviceName ?? null,
+      lockedAtMs: matchedDev?.lockedAtMs ?? lock?.lockedAtMs ?? null,
+      activeAlarm,
+      updatedAtMs: matchedDev?.updatedAtMs || lock?.updatedAtMs || 0,
     });
   }
 
@@ -638,6 +731,7 @@ export async function handleDeviceRequest(req: {
       lockedByDeviceId: existingLock?.lockedByDeviceId ?? existing?.lockedByDeviceId ?? null,
       lockedByDeviceName: existingLock?.lockedByDeviceName ?? existing?.lockedByDeviceName ?? null,
       lockedAtMs: existingLock?.lockedAtMs ?? existing?.lockedAtMs ?? null,
+      activeAlarm: normalizeActiveAlarm(existing?.activeAlarm, nowMs),
       location: initialLocation,
       lastSeenAtMs: nowMs,
       createdAtMs: existing?.createdAtMs || nowMs,
@@ -647,7 +741,7 @@ export async function handleDeviceRequest(req: {
     deviceMap.set(key, record);
     syncLockCacheFromRecord(record);
     scheduleDiskFlush();
-    void persistDeviceToFirestore(record, idToken);
+    await persistDeviceToFirestore(record, idToken);
 
     emitDeviceEventToUser(uid, 'device:updated', record);
 
@@ -728,8 +822,7 @@ export async function handleDeviceRequest(req: {
       return createJsonResponse(400, { ok: false, error: 'INVALID_TARGET_DEVICE_ID' });
     }
     const cleanTargetId = targetDeviceId.trim();
-    const key = makeStoreKey(uid, cleanTargetId);
-    const target = deviceMap.get(key);
+    const target = await findOrHydrateUserDevice(uid, cleanTargetId, idToken);
     if (!target) {
       return createJsonResponse(404, { ok: false, error: 'DEVICE_NOT_FOUND' });
     }
@@ -743,9 +836,9 @@ export async function handleDeviceRequest(req: {
       requestedAtMs: nowMs,
     };
 
-    const socketReached =
-      emitEventToDevice(cleanTargetId, 'device:ping_location', pingPayload) ||
-      emitDeviceEventToUser(uid, 'device:ping_location', pingPayload);
+    const reachedDevPing = emitEventToDevice(cleanTargetId, 'device:ping_location', pingPayload);
+    const reachedUserPing = emitDeviceEventToUser(uid, 'device:ping_location', pingPayload);
+    const socketReached = reachedDevPing || reachedUserPing;
 
     const pushResult = await sendDeviceRemotePush({
       uid,
@@ -784,7 +877,7 @@ export async function handleDeviceRequest(req: {
     }
     const cleanTargetId = targetDeviceId.trim();
     const key = makeStoreKey(uid, cleanTargetId);
-    const target = deviceMap.get(key);
+    const target = await findOrHydrateUserDevice(uid, cleanTargetId, idToken);
     if (!target) {
       return createJsonResponse(404, { ok: false, error: 'DEVICE_NOT_FOUND' });
     }
@@ -815,7 +908,7 @@ export async function handleDeviceRequest(req: {
     target.updatedAtMs = nowMs;
     deviceMap.set(key, target);
     scheduleDiskFlush();
-    void persistDeviceToFirestore(target, idToken);
+    await persistDeviceToFirestore(target, idToken);
 
     const soundPayload = {
       uid,
@@ -823,9 +916,10 @@ export async function handleDeviceRequest(req: {
       ...alarmState,
     };
 
-    const socketReached =
-      emitEventToDevice(cleanTargetId, 'device:play_sound', soundPayload) ||
-      emitDeviceEventToUser(uid, 'device:play_sound', soundPayload);
+    const reachedDevSound = emitEventToDevice(cleanTargetId, 'device:play_sound', soundPayload);
+    const reachedUserSound = emitDeviceEventToUser(uid, 'device:play_sound', soundPayload);
+    const socketReached = reachedDevSound || reachedUserSound;
+    emitEventToDevice(cleanTargetId, 'device:updated', target);
     emitDeviceEventToUser(uid, 'device:updated', target);
 
     const pushResult = await sendDeviceRemotePush({
@@ -867,7 +961,7 @@ export async function handleDeviceRequest(req: {
     }
     const cleanTargetId = targetDeviceId.trim();
     const key = makeStoreKey(uid, cleanTargetId);
-    const target = deviceMap.get(key);
+    const target = await findOrHydrateUserDevice(uid, cleanTargetId, idToken);
     if (!target) {
       return createJsonResponse(404, { ok: false, error: 'DEVICE_NOT_FOUND' });
     }
@@ -877,7 +971,7 @@ export async function handleDeviceRequest(req: {
     target.updatedAtMs = nowMs;
     deviceMap.set(key, target);
     scheduleDiskFlush();
-    void persistDeviceToFirestore(target, idToken);
+    await persistDeviceToFirestore(target, idToken);
 
     const stopPayload = {
       uid,
@@ -887,6 +981,7 @@ export async function handleDeviceRequest(req: {
 
     emitEventToDevice(cleanTargetId, 'device:stop_sound', stopPayload);
     emitDeviceEventToUser(uid, 'device:stop_sound', stopPayload);
+    emitEventToDevice(cleanTargetId, 'device:updated', target);
     emitDeviceEventToUser(uid, 'device:updated', target);
 
     await sendDeviceRemotePush({
@@ -921,7 +1016,7 @@ export async function handleDeviceRequest(req: {
     }
     const cleanTargetId = targetDeviceId.trim();
     const key = makeStoreKey(uid, cleanTargetId);
-    const target = deviceMap.get(key);
+    const target = await findOrHydrateUserDevice(uid, cleanTargetId, idToken);
     if (!target) {
       return createJsonResponse(404, { ok: false, error: 'DEVICE_NOT_FOUND' });
     }
@@ -963,7 +1058,7 @@ export async function handleDeviceRequest(req: {
       deviceMap.set(key, target);
       syncLockCacheFromRecord(target);
       scheduleDiskFlush();
-      void persistDeviceToFirestore(target, idToken);
+      await persistDeviceToFirestore(target, idToken);
 
       const statusPayload = {
         uid,
@@ -979,6 +1074,8 @@ export async function handleDeviceRequest(req: {
 
       emitEventToDevice(cleanTargetId, 'device:status_changed', statusPayload);
       emitDeviceEventToUser(uid, 'device:status_changed', statusPayload);
+      emitEventToDevice(cleanTargetId, 'device:updated', target);
+      emitDeviceEventToUser(uid, 'device:updated', target);
 
       await sendDeviceRemotePush({
         uid,
@@ -1046,7 +1143,7 @@ export async function handleDeviceRequest(req: {
       deviceMap.set(key, target);
       syncLockCacheFromRecord(target);
       scheduleDiskFlush();
-      void persistDeviceToFirestore(target, idToken);
+      await persistDeviceToFirestore(target, idToken);
 
       const unlockPayload = {
         uid,
@@ -1062,6 +1159,8 @@ export async function handleDeviceRequest(req: {
 
       emitEventToDevice(cleanTargetId, 'device:status_changed', unlockPayload);
       emitDeviceEventToUser(uid, 'device:status_changed', unlockPayload);
+      emitEventToDevice(cleanTargetId, 'device:updated', target);
+      emitDeviceEventToUser(uid, 'device:updated', target);
 
       await sendDeviceRemotePush({
         uid,

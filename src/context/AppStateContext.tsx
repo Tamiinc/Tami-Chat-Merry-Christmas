@@ -545,11 +545,27 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       await applyDeviceRestriction({
         status: res.status,
         lostMessage: res.lostMessage,
+        lockedByUid: res.lockedByUid,
+        lockedByDeviceId: res.lockedByDeviceId,
+        lockedByDeviceName: res.lockedByDeviceName,
+        lockedAtMs: res.lockedAtMs,
         updatedAtMs: res.updatedAtMs,
+        uid: res.lockedByUid ?? undefined,
       });
-    } else {
+    } else if (res.known) {
       await clearLocalLockTombstone();
       setDeviceLockTombstone(null);
+    }
+
+    if (res.activeAlarm && res.activeAlarm.endsAtMs > Date.now()) {
+      void remoteAlarmAudio.start({
+        alarmId: res.activeAlarm.alarmId,
+        startedAtMs: res.activeAlarm.startedAtMs,
+        endsAtMs: res.activeAlarm.endsAtMs,
+        triggeredByDeviceName: res.activeAlarm.triggeredByDeviceName,
+      });
+    } else if (res.known && remoteAlarmAudio.getSnapshot().active) {
+      remoteAlarmAudio.stop();
     }
   }, [applyDeviceRestriction]);
 
@@ -561,12 +577,111 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   }, [refreshCurrentDeviceLockStatus]);
 
   useEffect(() => {
-    if (!deviceLockTombstone) return;
-    const timer = window.setInterval(() => {
+    const shouldPollCheck =
+      Boolean(deviceLockTombstone) ||
+      !isAuthenticated ||
+      !currentUser.id ||
+      currentUser.id.startsWith('user-');
+
+    const handleStorageSync = (event: StorageEvent) => {
+      if (event.key === 'tami_device_lock_tombstone_v1') {
+        setDeviceLockTombstone(getLocalLockTombstone());
+      }
+    };
+
+    let bc: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        bc = new BroadcastChannel('tami_device_sync_v1');
+        bc.onmessage = (event) => {
+          const msg = event.data;
+          if (!msg || typeof msg !== 'object') return;
+          if (msg.type === 'device_deleted' && msg.deviceId) {
+            setTrackedDevices((prev) => prev.filter((d) => d.deviceId !== String(msg.deviceId)));
+            return;
+          }
+          if (msg.type === 'device_sync' && msg.device?.deviceId) {
+            const dev = msg.device as TrackedDevice;
+            setTrackedDevices((prev) => {
+              const exists = prev.some((d) => d.deviceId === dev.deviceId);
+              return exists
+                ? prev.map((d) => (d.deviceId === dev.deviceId ? dev : d))
+                : [dev, ...prev];
+            });
+            if (dev.deviceId === currentDeviceId) {
+              void applyDeviceRestriction({
+                status: dev.status,
+                lostMessage: dev.lostMessage,
+                lockedByUid: dev.lockedByUid,
+                lockedByDeviceId: dev.lockedByDeviceId,
+                lockedByDeviceName: dev.lockedByDeviceName,
+                lockedAtMs: dev.lockedAtMs,
+                updatedAtMs: dev.updatedAtMs,
+                uid: dev.uid,
+              });
+              if (dev.activeAlarm && dev.activeAlarm.endsAtMs > Date.now()) {
+                void remoteAlarmAudio.start({
+                  alarmId: dev.activeAlarm.alarmId,
+                  startedAtMs: dev.activeAlarm.startedAtMs,
+                  endsAtMs: dev.activeAlarm.endsAtMs,
+                  triggeredByDeviceName: dev.activeAlarm.triggeredByDeviceName,
+                });
+              } else if (remoteAlarmAudio.getSnapshot().active) {
+                remoteAlarmAudio.stop();
+              }
+            }
+          }
+        };
+      } catch {
+        bc = null;
+      }
+    }
+
+    window.addEventListener('storage', handleStorageSync);
+
+    let timer: number | undefined;
+    const triggerCheck = () => {
       void refreshCurrentDeviceLockStatus();
-    }, 7000);
-    return () => window.clearInterval(timer);
-  }, [deviceLockTombstone, refreshCurrentDeviceLockStatus]);
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        triggerCheck();
+      }
+    };
+
+    if (shouldPollCheck) {
+      timer = window.setInterval(triggerCheck, 4000);
+      window.addEventListener('focus', triggerCheck);
+      window.addEventListener('online', triggerCheck);
+      document.addEventListener('visibilitychange', handleVisibility);
+    }
+
+    return () => {
+      window.removeEventListener('storage', handleStorageSync);
+      if (bc) {
+        try {
+          bc.close();
+        } catch {
+          // Ignore close errors
+        }
+      }
+      if (timer !== undefined) {
+        window.clearInterval(timer);
+      }
+      if (shouldPollCheck) {
+        window.removeEventListener('focus', triggerCheck);
+        window.removeEventListener('online', triggerCheck);
+        document.removeEventListener('visibilitychange', handleVisibility);
+      }
+    };
+  }, [
+    applyDeviceRestriction,
+    currentDeviceId,
+    currentUser.id,
+    deviceLockTombstone,
+    isAuthenticated,
+    refreshCurrentDeviceLockStatus,
+  ]);
 
   const requestBrowserNotifications = useCallback(async (): Promise<
     'default' | 'granted' | 'denied' | 'unsupported'
@@ -3428,6 +3543,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           updatedAtMs: selfDev.updatedAtMs,
           uid: currentUser.id,
         });
+      } else if (selfDev && selfDev.status === 'active') {
+        await applyDeviceRestriction({ status: 'active' });
       }
       if (selfDev?.activeAlarm && selfDev.activeAlarm.endsAtMs > Date.now()) {
         void remoteAlarmAudio.start({
@@ -3532,8 +3649,20 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, message: res.message };
       }
 
+      const broadcastDeviceSync = (payload: { type: 'device_sync'; device: TrackedDevice } | { type: 'device_deleted'; deviceId: string }) => {
+        if (typeof BroadcastChannel === 'undefined') return;
+        try {
+          const bc = new BroadcastChannel('tami_device_sync_v1');
+          bc.postMessage(payload);
+          bc.close();
+        } catch {
+          // Non-fatal
+        }
+      };
+
       if (params.subAction === 'delete') {
         setTrackedDevices((prev) => prev.filter((d) => d.deviceId !== params.targetDeviceId));
+        broadcastDeviceSync({ type: 'device_deleted', deviceId: params.targetDeviceId });
         pushToast('Đã gỡ thiết bị khỏi danh sách quản lý.', 'success');
       } else if (res.device) {
         const updated = res.device;
@@ -3543,6 +3672,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
             ? prev.map((d) => (d.deviceId === updated.deviceId ? updated : d))
             : [updated, ...prev];
         });
+        broadcastDeviceSync({ type: 'device_sync', device: updated });
         if (
           updated.deviceId === currentDeviceId &&
           (params.subAction === 'lock' ||
@@ -3595,6 +3725,15 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
             ? prev.map((d) => (d.deviceId === updatedDev.deviceId ? updatedDev : d))
             : [updatedDev, ...prev];
         });
+        if (typeof BroadcastChannel !== 'undefined') {
+          try {
+            const bc = new BroadcastChannel('tami_device_sync_v1');
+            bc.postMessage({ type: 'device_sync', device: updatedDev });
+            bc.close();
+          } catch {
+            // Non-fatal
+          }
+        }
         if (
           updatedDev.deviceId === currentDeviceId &&
           updatedDev.activeAlarm &&
@@ -3637,6 +3776,15 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         setTrackedDevices((prev) =>
           prev.map((d) => (d.deviceId === updatedDev.deviceId ? updatedDev : d))
         );
+        if (typeof BroadcastChannel !== 'undefined') {
+          try {
+            const bc = new BroadcastChannel('tami_device_sync_v1');
+            bc.postMessage({ type: 'device_sync', device: updatedDev });
+            bc.close();
+          } catch {
+            // Non-fatal
+          }
+        }
       }
       if (res.ok) {
         pushToast('Đã tắt chuông phát từ xa trên thiết bị.', 'info');
@@ -3675,6 +3823,16 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
               lockedAtMs: reg.device.lockedAtMs,
               updatedAtMs: reg.device.updatedAtMs,
               uid: currentUser.id,
+            });
+          } else if (reg.device.status === 'active') {
+            await applyDeviceRestriction({ status: 'active' });
+          }
+          if (reg.device.activeAlarm && reg.device.activeAlarm.endsAtMs > Date.now()) {
+            void remoteAlarmAudio.start({
+              alarmId: reg.device.activeAlarm.alarmId,
+              startedAtMs: reg.device.activeAlarm.startedAtMs,
+              endsAtMs: reg.device.activeAlarm.endsAtMs,
+              triggeredByDeviceName: reg.device.activeAlarm.triggeredByDeviceName,
             });
           }
         }
@@ -3965,8 +4123,152 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       navigator.serviceWorker.addEventListener('message', handleSwMessage);
     }
 
+    // Real-time Firestore listener on tracked_devices bridges multi-instance Cloud Run & dropped sockets
+    let unsubFirestoreDevices: (() => void) | null = null;
+    try {
+      const trackedCol = collection(db, 'users', currentUser.id, 'tracked_devices');
+      unsubFirestoreDevices = onSnapshot(
+        trackedCol,
+        (snapshot) => {
+          if (!active) return;
+          const now = Date.now();
+          const docs: TrackedDevice[] = [];
+          snapshot.forEach((docSnap) => {
+            const raw = docSnap.data() as Record<string, any>;
+            const deviceId = String(raw?.deviceId || docSnap.id || '');
+            if (!deviceId) return;
+            const rawAlarm = raw.activeAlarm && typeof raw.activeAlarm === 'object' ? raw.activeAlarm : null;
+            const validAlarm =
+              rawAlarm && Number(rawAlarm.endsAtMs || 0) > now
+                ? {
+                    alarmId: String(rawAlarm.alarmId || `alarm-${now}`),
+                    soundType: 'call_waiting' as const,
+                    audioUrl: String(
+                      rawAlarm.audioUrl || '/assets/aistudio/clear_morning_chime__2__86717299.mp3'
+                    ),
+                    volume: 1.0,
+                    durationMs: Number(rawAlarm.durationMs || 5 * 60 * 1000),
+                    startedAtMs: Number(rawAlarm.startedAtMs || now),
+                    endsAtMs: Number(rawAlarm.endsAtMs),
+                    triggeredByDeviceId:
+                      typeof rawAlarm.triggeredByDeviceId === 'string'
+                        ? rawAlarm.triggeredByDeviceId
+                        : null,
+                    triggeredByDeviceName:
+                      typeof rawAlarm.triggeredByDeviceName === 'string'
+                        ? rawAlarm.triggeredByDeviceName
+                        : null,
+                  }
+                : null;
+            docs.push({
+              deviceId,
+              uid: currentUser.id,
+              deviceName: String(raw.deviceName || 'Thiết bị Tami'),
+              platform: (raw.platform || 'web') as TrackedDevice['platform'],
+              browser: String(raw.browser || 'Browser'),
+              os: String(raw.os || 'Web'),
+              isOnline: deviceId === currentDeviceId ? true : Boolean(raw.isOnline),
+              pushSubscribed: Boolean(raw.pushSubscribed),
+              ipAddress: typeof raw.ipAddress === 'string' ? raw.ipAddress : undefined,
+              city: typeof raw.city === 'string' ? raw.city : undefined,
+              country: typeof raw.country === 'string' ? raw.country : undefined,
+              status:
+                raw.status === 'locked' || raw.status === 'lost' || raw.status === 'logged_out'
+                  ? raw.status
+                  : 'active',
+              lostMessage: typeof raw.lostMessage === 'string' ? raw.lostMessage : '',
+              lockedByUid: typeof raw.lockedByUid === 'string' ? raw.lockedByUid : null,
+              lockedByDeviceId:
+                typeof raw.lockedByDeviceId === 'string' ? raw.lockedByDeviceId : null,
+              lockedByDeviceName:
+                typeof raw.lockedByDeviceName === 'string' ? raw.lockedByDeviceName : null,
+              lockedAtMs: typeof raw.lockedAtMs === 'number' ? raw.lockedAtMs : null,
+              activeAlarm: validAlarm,
+              location: raw.location && typeof raw.location === 'object' ? raw.location : null,
+              lastSeenAtMs: typeof raw.lastSeenAtMs === 'number' ? raw.lastSeenAtMs : now,
+              createdAtMs: typeof raw.createdAtMs === 'number' ? raw.createdAtMs : now,
+              updatedAtMs: typeof raw.updatedAtMs === 'number' ? raw.updatedAtMs : now,
+            });
+          });
+
+          if (docs.length > 0) {
+            setTrackedDevices((prev) => {
+              const prevOnlineMap = new Map<string, boolean>(
+                prev.map((p) => [p.deviceId, p.isOnline])
+              );
+              const merged = docs.map((d) => ({
+                ...d,
+                isOnline:
+                  d.deviceId === currentDeviceId
+                    ? true
+                    : Boolean(prevOnlineMap.get(d.deviceId) ?? d.isOnline),
+              }));
+              merged.sort((a, b) => (b.lastSeenAtMs || 0) - (a.lastSeenAtMs || 0));
+              return merged;
+            });
+
+            const selfDoc = docs.find((d) => d.deviceId === currentDeviceId);
+            if (selfDoc) {
+              if (selfDoc.status !== 'active') {
+                void applyDeviceRestriction({
+                  status: selfDoc.status,
+                  lostMessage: selfDoc.lostMessage,
+                  lockedByUid: selfDoc.lockedByUid,
+                  lockedByDeviceId: selfDoc.lockedByDeviceId,
+                  lockedByDeviceName: selfDoc.lockedByDeviceName,
+                  lockedAtMs: selfDoc.lockedAtMs,
+                  updatedAtMs: selfDoc.updatedAtMs,
+                  uid: currentUser.id,
+                });
+              } else {
+                void applyDeviceRestriction({ status: 'active' });
+              }
+
+              if (selfDoc.activeAlarm && selfDoc.activeAlarm.endsAtMs > now) {
+                void remoteAlarmAudio.start({
+                  alarmId: selfDoc.activeAlarm.alarmId,
+                  startedAtMs: selfDoc.activeAlarm.startedAtMs,
+                  endsAtMs: selfDoc.activeAlarm.endsAtMs,
+                  triggeredByDeviceName: selfDoc.activeAlarm.triggeredByDeviceName,
+                });
+              } else if (remoteAlarmAudio.getSnapshot().active) {
+                remoteAlarmAudio.stop();
+              }
+            }
+          }
+        },
+        () => {
+          // Non-fatal fallback: HTTP polling below still guarantees sync
+        }
+      );
+    } catch {
+      unsubFirestoreDevices = null;
+    }
+
+    // Continuous HTTP polling & focus/online safety net when authenticated
+    const pollDevices = () => {
+      if (!active) return;
+      void refreshTrackedDevices();
+    };
+    const handleVisibilityPoll = () => {
+      if (document.visibilityState === 'visible') {
+        pollDevices();
+      }
+    };
+    const pollIntervalId = window.setInterval(pollDevices, 4000);
+    window.addEventListener('focus', pollDevices);
+    window.addEventListener('online', pollDevices);
+    document.addEventListener('visibilitychange', handleVisibilityPoll);
+
     return () => {
       active = false;
+      window.clearInterval(pollIntervalId);
+      window.removeEventListener('focus', pollDevices);
+      window.removeEventListener('online', pollDevices);
+      document.removeEventListener('visibilitychange', handleVisibilityPoll);
+      if (unsubFirestoreDevices) {
+        unsubFirestoreDevices();
+      }
       if (geoWatchId !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
         navigator.geolocation.clearWatch(geoWatchId);
       }

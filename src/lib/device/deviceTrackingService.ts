@@ -8,7 +8,7 @@ import {
   TAMI_DEVICE_IDB_NAME,
   TAMI_DEVICE_IDB_STORE,
 } from '@/src/lib/device/deviceId';
-import type { DeviceStatus, TrackedDevice } from '@/src/types/tami';
+import type { DeviceRemoteAlarmState, DeviceStatus, TrackedDevice } from '@/src/types/tami';
 
 async function saveSwTokenToIdb(uid: string, deviceId: string, swToken: string): Promise<void> {
   if (typeof window === 'undefined' || typeof indexedDB === 'undefined') return;
@@ -317,30 +317,59 @@ export async function stopRemoteDeviceSound(targetDeviceId: string): Promise<{
 
 export async function checkCurrentDeviceLockStatus(): Promise<{
   ok: boolean;
+  known: boolean;
   isRestricted: boolean;
   status: DeviceStatus;
   lostMessage: string;
+  lockedByUid?: string | null;
+  lockedByDeviceId?: string | null;
+  lockedByDeviceName?: string | null;
+  lockedAtMs?: number | null;
+  activeAlarm?: DeviceRemoteAlarmState | null;
   updatedAtMs: number;
 }> {
   const deviceId = getPersistentDeviceId();
   try {
+    const token = await getBearer().catch(() => null);
     const res = await fetch(`/api/devices/check?deviceId=${encodeURIComponent(deviceId)}`, {
       method: 'GET',
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       cache: 'no-store',
     });
     if (!res.ok) {
-      return { ok: false, isRestricted: false, status: 'active', lostMessage: '', updatedAtMs: 0 };
+      return {
+        ok: false,
+        known: false,
+        isRestricted: false,
+        status: 'active',
+        lostMessage: '',
+        updatedAtMs: 0,
+      };
     }
     const data = (await res.json().catch(() => null)) as any;
     return {
       ok: Boolean(data?.ok),
+      known: Boolean(data?.known),
       isRestricted: Boolean(data?.isRestricted),
       status: (data?.status as DeviceStatus) || 'active',
       lostMessage: typeof data?.lostMessage === 'string' ? data.lostMessage : '',
+      lockedByUid: typeof data?.lockedByUid === 'string' ? data.lockedByUid : null,
+      lockedByDeviceId: typeof data?.lockedByDeviceId === 'string' ? data.lockedByDeviceId : null,
+      lockedByDeviceName:
+        typeof data?.lockedByDeviceName === 'string' ? data.lockedByDeviceName : null,
+      lockedAtMs: typeof data?.lockedAtMs === 'number' ? data.lockedAtMs : null,
+      activeAlarm: (data?.activeAlarm as DeviceRemoteAlarmState | null) || null,
       updatedAtMs: typeof data?.updatedAtMs === 'number' ? data.updatedAtMs : 0,
     };
   } catch {
-    return { ok: false, isRestricted: false, status: 'active', lostMessage: '', updatedAtMs: 0 };
+    return {
+      ok: false,
+      known: false,
+      isRestricted: false,
+      status: 'active',
+      lostMessage: '',
+      updatedAtMs: 0,
+    };
   }
 }
 

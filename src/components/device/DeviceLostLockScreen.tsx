@@ -24,7 +24,7 @@ export function DeviceLostLockScreen({
 
   return (
     <div
-      className="fixed inset-0 z-[9999] bg-[#07090F] text-white flex flex-col items-center justify-center px-6 py-10 select-none"
+      className="fixed inset-0 z-[100010] bg-[#07090F] text-white flex flex-col items-center justify-center px-6 py-10 select-none"
       role="dialog"
       aria-modal="true"
       aria-labelledby="tami-lost-device-heading"
