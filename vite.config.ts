@@ -35,7 +35,11 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['apple-touch-icon.png', 'assets/tami-logo.png'],
+        includeAssets: [
+          'apple-touch-icon.png',
+          'assets/tami-logo.png',
+          'assets/aistudio/5630_f5f60a2a.png',
+        ],
         manifest: {
           id: '/',
           name: 'Tami Chat',
