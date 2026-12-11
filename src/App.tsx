@@ -15,7 +15,6 @@ import { ChristmasSnowfall } from '@/src/components/ui/ChristmasSnowfall';
 import { ErrorBoundary } from '@/src/components/ui/ErrorBoundary';
 import { TamiGradientSpinner } from '@/src/components/ui/TamiGradientSpinner';
 import { AccountLifecycleGateModal } from '@/src/components/auth/AccountLifecycleGateModal';
-import { MaintenanceSystemGate } from '@/src/components/maintenance/MaintenanceSystemGate';
 import { detectPlatform } from '@/src/lib/platform/platformDetection';
 import { ChatPage } from '@/src/pages/ChatPage';
 
@@ -47,12 +46,8 @@ function RouteSkeletonFallback() {
   );
 }
 
-function TamiRouter({ onChatReadyChange }: { onChatReadyChange?: (ready: boolean) => void }) {
-  const { route, isAuthLoading } = useAppState();
-
-  useEffect(() => {
-    onChatReadyChange?.(route === 'chat' && !isAuthLoading);
-  }, [route, isAuthLoading, onChatReadyChange]);
+function TamiRouter() {
+  const { route } = useAppState();
 
   // Warm secondary route chunks during browser idle time so opening Settings/Calls feels instant
   useEffect(() => {
@@ -138,38 +133,35 @@ function AccountLifecycleOverlay() {
 
 export default function App() {
   const [introLoaded, setIntroLoaded] = useState(false);
-  const [inReadyChat, setInReadyChat] = useState(false);
   const handleIntroComplete = useCallback(() => {
     setIntroLoaded(true);
   }, []);
 
   return (
     <MotionConfig reducedMotion="user">
-      <MaintenanceSystemGate canShowAnnouncement={introLoaded && inReadyChat}>
-        <ThemeProvider>
-          <LanguageProvider>
-            <LiquidGlassProvider>
-              <AppStateProvider>
-                <div className="tami-ambient-canvas" aria-hidden="true">
-                  <div className="tami-ambient-orb-1" />
-                  <div className="tami-ambient-orb-2" />
-                </div>
-                <TamiStatusBar />
-                <AppShell>
-                  <TamiRouter onChatReadyChange={setInReadyChat} />
-                </AppShell>
-                <AccountLifecycleOverlay />
-                <TamiScrollbar />
-                <TamiGlobalLoader onComplete={handleIntroComplete} />
-                <ChristmasSnowfall active={introLoaded} />
-                <OfflineIndicator />
-                <ToastContainer />
-                <CapabilityNoticeModal />
-              </AppStateProvider>
-            </LiquidGlassProvider>
-          </LanguageProvider>
-        </ThemeProvider>
-      </MaintenanceSystemGate>
+      <ThemeProvider>
+        <LanguageProvider>
+          <LiquidGlassProvider>
+            <AppStateProvider>
+              <div className="tami-ambient-canvas" aria-hidden="true">
+                <div className="tami-ambient-orb-1" />
+                <div className="tami-ambient-orb-2" />
+              </div>
+              <TamiStatusBar />
+              <AppShell>
+                <TamiRouter />
+              </AppShell>
+              <AccountLifecycleOverlay />
+              <TamiScrollbar />
+              <TamiGlobalLoader onComplete={handleIntroComplete} />
+              <ChristmasSnowfall active={introLoaded} />
+              <OfflineIndicator />
+              <ToastContainer />
+              <CapabilityNoticeModal />
+            </AppStateProvider>
+          </LiquidGlassProvider>
+        </LanguageProvider>
+      </ThemeProvider>
     </MotionConfig>
   );
 }
