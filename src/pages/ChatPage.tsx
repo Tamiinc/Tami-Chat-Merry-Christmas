@@ -31,6 +31,8 @@ import {
   Mic,
   Monitor,
   Paperclip,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pause,
   Pencil,
   PhoneIncoming,
@@ -1097,6 +1099,121 @@ export function ChatPage() {
   const [isSending, setIsSending] = useState(false);
   const [countdownNowMs, setCountdownNowMs] = useState<number>(() => Date.now());
   const [keyboardOffsetPx, setKeyboardOffsetPx] = useState(0);
+
+  // Resizable & collapsible left sidebar on desktop (lg+)
+  const SIDEBAR_DEFAULT_WIDTH = 340;
+  const SIDEBAR_MIN_WIDTH = 220;
+  const SIDEBAR_MAX_WIDTH = 540;
+  const splitContainerRef = useRef<HTMLDivElement | null>(null);
+  const [isLgSplit, setIsLgSplit] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
+  const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
+    if (typeof window === 'undefined') return SIDEBAR_DEFAULT_WIDTH;
+    try {
+      const saved = Number(window.localStorage.getItem('tami_chat_sidebar_width_v1'));
+      if (Number.isFinite(saved) && saved >= SIDEBAR_MIN_WIDTH && saved <= SIDEBAR_MAX_WIDTH) {
+        return saved;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return SIDEBAR_DEFAULT_WIDTH;
+  });
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem('tami_chat_sidebar_collapsed_v1') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [isResizingSidebar, setIsResizingSidebar] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(min-width: 1024px)');
+    setIsLgSplit(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => setIsLgSplit(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  const clampSidebarWidth = (nextWidth: number): number => {
+    const containerW = splitContainerRef.current?.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 1280);
+    const maxAllowed = Math.max(SIDEBAR_MIN_WIDTH, Math.min(SIDEBAR_MAX_WIDTH, containerW - 380));
+    return Math.round(Math.max(SIDEBAR_MIN_WIDTH, Math.min(maxAllowed, nextWidth)));
+  };
+
+  useEffect(() => {
+    if (!isLgSplit) return;
+    const handleWindowResize = () => {
+      setSidebarWidth((prev) => clampSidebarWidth(prev));
+    };
+    window.addEventListener('resize', handleWindowResize, { passive: true });
+    return () => window.removeEventListener('resize', handleWindowResize);
+  }, [isLgSplit]);
+
+  const persistSidebarWidth = (width: number) => {
+    try {
+      window.localStorage.setItem('tami_chat_sidebar_width_v1', String(width));
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const toggleSidebarCollapsed = (next?: boolean) => {
+    setIsSidebarCollapsed((prev) => {
+      const value = typeof next === 'boolean' ? next : !prev;
+      try {
+        window.localStorage.setItem('tami_chat_sidebar_collapsed_v1', value ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      return value;
+    });
+  };
+
+  const resetSidebarWidth = () => {
+    const reset = clampSidebarWidth(SIDEBAR_DEFAULT_WIDTH);
+    setSidebarWidth(reset);
+    persistSidebarWidth(reset);
+    if (isSidebarCollapsed) toggleSidebarCollapsed(false);
+  };
+
+  const handleSidebarResizePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isLgSplit || e.button !== 0) return;
+    e.preventDefault();
+    const startX = e.clientX;
+    const startWidth = isSidebarCollapsed ? SIDEBAR_MIN_WIDTH : sidebarWidth;
+    if (isSidebarCollapsed) toggleSidebarCollapsed(false);
+
+    setIsResizingSidebar(true);
+    document.body.style.userSelect = 'none';
+    document.body.style.cursor = 'col-resize';
+
+    let latestWidth = startWidth;
+
+    const onPointerMove = (moveEvent: PointerEvent) => {
+      const delta = moveEvent.clientX - startX;
+      latestWidth = clampSidebarWidth(startWidth + delta);
+      setSidebarWidth(latestWidth);
+    };
+
+    const cleanup = () => {
+      setIsResizingSidebar(false);
+      document.body.style.userSelect = '';
+      document.body.style.cursor = '';
+      persistSidebarWidth(latestWidth);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', cleanup);
+      window.removeEventListener('pointercancel', cleanup);
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', cleanup);
+    window.addEventListener('pointercancel', cleanup);
+  };
 
   const typingTimeoutRef = useRef<number | null>(null);
 
@@ -2761,13 +2878,25 @@ export function ChatPage() {
       transition={{ duration: 0.16 }}
       className="dark [color-scheme:dark] w-full h-full flex-1 min-h-0 flex flex-col overflow-hidden bg-[#0D0F14] text-[#F4F6FB]"
     >
-      <div className="w-full h-full flex-1 min-h-0 overflow-hidden grid grid-cols-1 lg:grid-cols-12 bg-[#0D0F14] text-[#F4F6FB]">
-        {/* Left Sidebar: Conversations (Strict Dark Mode) */}
+      <div
+        ref={splitContainerRef}
+        className="w-full h-full flex-1 min-h-0 overflow-hidden flex flex-col lg:flex-row bg-[#0D0F14] text-[#F4F6FB]"
+      >
+        {/* Left Sidebar: Conversations (Strict Dark Mode, Resizable on Desktop) */}
         <div
           data-swipe-ignore="true"
-          className={`lg:col-span-4 xl:col-span-4 border-b lg:border-b-0 lg:border-r border-white/[0.07] flex flex-col h-full min-h-0 bg-[#12151E]/95 ${
-            mobileShowThread ? 'hidden lg:flex' : 'flex'
-          }`}
+          style={
+            isLgSplit
+              ? { width: isSidebarCollapsed ? '0px' : `${sidebarWidth}px` }
+              : undefined
+          }
+          className={`w-full lg:shrink-0 border-b lg:border-b-0 ${
+            isLgSplit && isSidebarCollapsed
+              ? 'lg:border-r-0 lg:overflow-hidden lg:opacity-0 lg:pointer-events-none'
+              : 'lg:border-r'
+          } border-white/[0.07] flex flex-col h-full min-h-0 bg-[#12151E]/95 ${
+            isResizingSidebar ? '' : 'lg:transition-[width,opacity] lg:duration-150'
+          } ${mobileShowThread ? 'hidden lg:flex' : 'flex'}`}
         >
           <div className="p-3.5 border-b border-white/[0.07] space-y-3">
             <div className="flex items-center justify-between gap-2">
@@ -2776,7 +2905,7 @@ export function ChatPage() {
                 <h1 className="text-lg font-bold tracking-tight tami-gradient-text truncate">
                   {dict.chat.title}
                 </h1>
-                {isDesktop && (
+                {isDesktop && (!isLgSplit || sidebarWidth >= 310) && (
                   <button
                     type="button"
                     onClick={() => setActiveConversationId('')}
@@ -3174,13 +3303,86 @@ export function ChatPage() {
           </div>
         </div>
 
+        {/* Desktop Resizable Sidebar Handle */}
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Điều chỉnh độ rộng thanh danh sách tin nhắn"
+          aria-valuemin={SIDEBAR_MIN_WIDTH}
+          aria-valuemax={SIDEBAR_MAX_WIDTH}
+          aria-valuenow={isSidebarCollapsed ? 0 : sidebarWidth}
+          tabIndex={0}
+          title="Kéo để chỉnh độ rộng · Nhấp đúp để đặt lại"
+          onPointerDown={handleSidebarResizePointerDown}
+          onDoubleClick={resetSidebarWidth}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowLeft') {
+              e.preventDefault();
+              if (isSidebarCollapsed) return;
+              const next = clampSidebarWidth(sidebarWidth - 16);
+              setSidebarWidth(next);
+              persistSidebarWidth(next);
+            } else if (e.key === 'ArrowRight') {
+              e.preventDefault();
+              if (isSidebarCollapsed) toggleSidebarCollapsed(false);
+              const next = clampSidebarWidth(sidebarWidth + 16);
+              setSidebarWidth(next);
+              persistSidebarWidth(next);
+            }
+          }}
+          className={`hidden lg:flex w-2.5 -mx-[5px] z-30 shrink-0 relative items-center justify-center group/resizer select-none touch-none focus:outline-none ${
+            isSidebarCollapsed ? 'cursor-pointer' : 'cursor-col-resize'
+          }`}
+        >
+          <div
+            className={`w-[2px] h-full transition-colors ${
+              isResizingSidebar
+                ? 'bg-gradient-to-b from-[#22C55E] via-[#4ADE80] to-[#DC2626]'
+                : 'bg-transparent group-hover/resizer:bg-gradient-to-b group-hover/resizer:from-[#22C55E]/85 group-hover/resizer:to-[#DC2626]/85'
+            }`}
+          />
+          <button
+            type="button"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleSidebarCollapsed();
+            }}
+            title={isSidebarCollapsed ? 'Mở thanh tin nhắn' : 'Thu gọn thanh tin nhắn'}
+            aria-label={isSidebarCollapsed ? 'Mở thanh tin nhắn' : 'Thu gọn thanh tin nhắn'}
+            className={`absolute top-1/2 -translate-y-1/2 w-5 h-10 rounded-full bg-[#181C28]/95 border border-white/15 shadow-lg flex items-center justify-center text-[#B8BFD0] hover:text-[#4ADE80] hover:border-[#22C55E]/50 transition-all ${
+              isSidebarCollapsed
+                ? 'left-1.5 opacity-100'
+                : 'opacity-0 group-hover/resizer:opacity-100 focus:opacity-100'
+            }`}
+          >
+            {isSidebarCollapsed ? (
+              <PanelLeftOpen strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5" />
+            ) : (
+              <PanelLeftClose strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5" />
+            )}
+          </button>
+        </div>
+
         {/* Right Column: Active Chat Thread + Slide-over Drawers */}
         <div
-          className={`lg:col-span-8 flex flex-row h-full min-h-0 relative overflow-hidden bg-[#0D0F14] ${
+          className={`w-full flex-1 min-w-0 flex flex-row h-full min-h-0 relative overflow-hidden bg-[#0D0F14] ${
             mobileShowThread ? 'flex' : 'hidden lg:flex'
           }`}
         >
           <div className="flex-1 min-w-0 h-full min-h-0 flex flex-col relative">
+          {isLgSplit && isSidebarCollapsed && !activeConversation && (
+            <button
+              type="button"
+              onClick={() => toggleSidebarCollapsed(false)}
+              title="Mở danh sách tin nhắn"
+              aria-label="Mở danh sách tin nhắn"
+              className="hidden lg:inline-flex items-center gap-1.5 absolute top-3.5 left-3.5 z-20 px-3 py-1.5 rounded-full bg-[#181C28]/90 hover:bg-[#1E2434] border border-white/15 text-xs font-semibold text-[#F4F6FB] hover:text-[#4ADE80] shadow-md transition-colors"
+            >
+              <PanelLeftOpen strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#22C55E]" />
+              <span>Danh sách tin nhắn</span>
+            </button>
+          )}
           {activeConversation ? (
             <>
               {/* Thread Header - Redesigned Pure Dark Mode Liquid Glass Top Bar */}
@@ -3198,6 +3400,17 @@ export function ChatPage() {
                   >
                     <ArrowLeft strokeWidth={TAMI_ICON_STROKE} className="w-5 h-5" />
                   </button>
+                  {isLgSplit && isSidebarCollapsed && (
+                    <button
+                      type="button"
+                      onClick={() => toggleSidebarCollapsed(false)}
+                      title="Mở danh sách tin nhắn"
+                      aria-label="Mở danh sách tin nhắn"
+                      className="hidden lg:inline-flex p-2 rounded-full bg-white/[0.06] hover:bg-[#16A34A]/20 border border-white/[0.08] text-[#B8BFD0] hover:text-[#4ADE80] shrink-0 transition-colors"
+                    >
+                      <PanelLeftOpen strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4" />
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -3439,7 +3652,7 @@ export function ChatPage() {
                 <div
                   ref={messageScrollRef}
                   onScroll={handleMessageListScroll}
-                  className="relative z-10 flex-1 overflow-y-auto overscroll-contain px-3 sm:px-5 pt-4 pb-5 scroll-pb-4 space-y-0.5"
+                  className="relative z-10 flex-1 overflow-y-auto overscroll-contain px-2.5 sm:px-4 pt-4 pb-5 scroll-pb-4 space-y-0.5"
                 >
                   {activeConversation.messages.map((msg, msgIndex) => {
                     const prevMsg = msgIndex > 0 ? activeConversation.messages[msgIndex - 1] : null;
@@ -3573,7 +3786,7 @@ export function ChatPage() {
                           ))}
 
                         <div
-                          className={`flex flex-col w-fit min-w-[52px] max-w-[88%] sm:max-w-[78%] lg:max-w-[72%] ${
+                          className={`flex flex-col w-fit min-w-[52px] max-w-[88%] sm:max-w-[82%] lg:max-w-[78%] ${
                             msg.isOwn ? 'items-end' : 'items-start'
                           }`}
                         >
@@ -3583,7 +3796,11 @@ export function ChatPage() {
                             </span>
                           )}
 
-                          <div className="relative flex items-center gap-1.5 max-w-full">
+                          <div
+                            className={`relative flex items-center gap-1.5 w-full max-w-full ${
+                              msg.isOwn ? 'justify-end' : 'justify-start'
+                            }`}
+                          >
                             <div
                               onContextMenu={(e) => {
                                 if (msg.isDeleted) return;
@@ -3638,14 +3855,14 @@ export function ChatPage() {
                                   : msg.callEvent || isSticker
                                     ? ''
                                     : msg.mediaUrl && msg.mediaType === 'image' && !msg.content && !msg.replyTo && !msg.poll
-                                      ? 'bg-transparent border-0 shadow-none p-0 max-w-[78%] sm:max-w-[66%] lg:max-w-[54%] w-fit'
+                                      ? 'bg-transparent border-0 shadow-none p-0 max-w-full w-fit'
                                       : `${bubbleRadiusClass} ${
                                           msg.mediaUrl && !msg.content && !msg.replyTo && !msg.poll
                                             ? msg.mediaType === 'audio'
                                               ? 'px-3.5 py-2.5'
                                               : 'p-1.5'
                                             : 'px-3.5 py-2'
-                                        } text-[14px] leading-snug space-y-1.5 backdrop-blur-md w-fit max-w-[78%] sm:max-w-[66%] lg:max-w-[54%] min-w-0 ${
+                                        } text-[14px] leading-snug space-y-1.5 backdrop-blur-md w-fit max-w-full min-w-0 ${
                                           msg.isOwn
                                             ? getOwnBubbleStyleClass(activeConversation?.bubbleStyle)
                                             : 'bg-[#1B1F2D]/94 border border-white/[0.08] text-[#F4F6FB] shadow-[0_4px_16px_-6px_rgba(0,0,0,0.45)]'
