@@ -21,6 +21,10 @@ import { handleVersionRequest } from './lib/server/versionHandler.js';
 import { handleIpLocationRequest } from './lib/server/ipLocationHandler.js';
 import { handleMaintenanceRequest } from './lib/server/maintenanceHandler.js';
 import {
+  handleDeviceRequest,
+  handleReverseGeocodeRequest,
+} from './lib/server/deviceLocationHandler.js';
+import {
   handleAccountLifecycleRequest,
   runScheduledAccountDeletions,
 } from './lib/server/accountLifecycleHandler.js';
@@ -275,6 +279,49 @@ async function startServer() {
     }
     return res.status(result.statusCode).send(result.body);
   });
+
+  // OpenStreetMap Nominatim reverse geocoding endpoint
+  app.all('/api/geocode/reverse', async (req, res) => {
+    const result = await handleReverseGeocodeRequest({
+      httpMethod: req.method.toUpperCase(),
+      headers: req.headers as Record<string, string | string[] | undefined>,
+      query: req.query as Record<string, string | string[] | undefined>,
+    });
+    for (const [k, v] of Object.entries(result.headers)) {
+      res.setHeader(k, v);
+    }
+    return res.status(result.statusCode).send(result.body);
+  });
+
+  // Device real-time geolocation, remote ping, remote lock & remote logout API
+  const mountDeviceRoute = (routePath: string, endpointHint?: string) => {
+    app.all(routePath, async (req, res) => {
+      const method = req.method.toUpperCase();
+      const result = await handleDeviceRequest({
+        httpMethod: method,
+        headers: req.headers as Record<string, string | string[] | undefined>,
+        body: method === 'GET' ? null : JSON.stringify(req.body ?? {}),
+        bodyObj: method === 'GET' ? undefined : req.body,
+        query: req.query as Record<string, string | string[] | undefined>,
+        clientIp: req.ip || req.socket?.remoteAddress || null,
+        endpointHint,
+      });
+      for (const [k, v] of Object.entries(result.headers)) {
+        res.setHeader(k, v);
+      }
+      return res.status(result.statusCode).send(result.body);
+    });
+  };
+
+  mountDeviceRoute('/api/devices/check', 'check');
+  mountDeviceRoute('/api/devices/register', 'register');
+  mountDeviceRoute('/api/devices/location', 'location');
+  mountDeviceRoute('/api/devices/sw-location', 'sw-location');
+  mountDeviceRoute('/api/devices/ping-remote', 'ping-remote');
+  mountDeviceRoute('/api/devices/play-sound', 'play-sound');
+  mountDeviceRoute('/api/devices/stop-sound', 'stop-sound');
+  mountDeviceRoute('/api/devices/action', 'action');
+  mountDeviceRoute('/api/devices');
 
   // Authoritative server clock & scheduled maintenance window status API
   app.all('/api/maintenance', async (req, res) => {

@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { MotionConfig } from 'motion/react';
+import { Volume2, VolumeX } from 'lucide-react';
 import { ThemeProvider } from '@/src/context/ThemeContext';
 import { LanguageProvider } from '@/src/context/LanguageContext';
 import { LiquidGlassProvider } from '@/src/context/LiquidGlassContext';
@@ -15,9 +16,12 @@ import { ChristmasSnowfall } from '@/src/components/ui/ChristmasSnowfall';
 import { ErrorBoundary } from '@/src/components/ui/ErrorBoundary';
 import { TamiGradientSpinner } from '@/src/components/ui/TamiGradientSpinner';
 import { AccountLifecycleGateModal } from '@/src/components/auth/AccountLifecycleGateModal';
+import { DeviceLostLockScreen } from '@/src/components/device/DeviceLostLockScreen';
 import { detectPlatform } from '@/src/lib/platform/platformDetection';
 import { ChatPage } from '@/src/pages/ChatPage';
 
+const loadLocationPage = () =>
+  import('@/src/pages/LocationPage').then((m) => ({ default: m.LocationPage }));
 const loadCallsPage = () => import('@/src/pages/CallsPage').then((m) => ({ default: m.CallsPage }));
 const loadSettingsPage = () =>
   import('@/src/pages/SettingsPage').then((m) => ({ default: m.SettingsPage }));
@@ -29,6 +33,7 @@ const loadLoginPage = () => import('@/src/pages/AuthPages').then((m) => ({ defau
 const loadRegisterPage = () =>
   import('@/src/pages/AuthPages').then((m) => ({ default: m.RegisterPage }));
 
+const LocationPage = lazy(loadLocationPage);
 const CallsPage = lazy(loadCallsPage);
 const SettingsPage = lazy(loadSettingsPage);
 const ProfilePage = lazy(loadProfilePage);
@@ -49,13 +54,14 @@ function RouteSkeletonFallback() {
 function TamiRouter() {
   const { route } = useAppState();
 
-  // Warm secondary route chunks during browser idle time so opening Settings/Calls feels instant
+  // Warm secondary route chunks during browser idle time so opening Location/Settings/Calls feels instant
   useEffect(() => {
     const win = window as Window & {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
       cancelIdleCallback?: (id: number) => void;
     };
     const prefetch = () => {
+      void loadLocationPage();
       void loadSettingsPage();
       void loadCallsPage();
       void loadProfilePage();
@@ -74,6 +80,7 @@ function TamiRouter() {
     const isDesktop = detectPlatform().isDesktop;
     if (!isDesktop) return;
     const routeTitles: Record<string, string> = {
+      location: 'Định vị · Tami PC',
       calls: 'Cuộc gọi · Tami PC',
       settings: 'Cài đặt · Tami PC',
       profile: 'Hồ sơ · Tami PC',
@@ -88,6 +95,9 @@ function TamiRouter() {
 
   let page: React.ReactNode;
   switch (route) {
+    case 'location':
+      page = <LocationPage />;
+      break;
     case 'calls':
       page = <CallsPage />;
       break;
@@ -131,6 +141,89 @@ function AccountLifecycleOverlay() {
   );
 }
 
+function DeviceLockOverlay() {
+  const { deviceLockTombstone, refreshCurrentDeviceLockStatus } = useAppState();
+  if (!deviceLockTombstone) return null;
+  return (
+    <DeviceLostLockScreen
+      tombstone={deviceLockTombstone}
+      onCheckStatus={refreshCurrentDeviceLockStatus}
+    />
+  );
+}
+
+function formatAlarmCountdown(totalSec: number): string {
+  const safe = Math.max(0, Math.floor(totalSec));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+function RemoteSoundOverlay() {
+  const {
+    remoteAlarmState,
+    currentDeviceId,
+    requestRemoteAudioPermission,
+    stopRemoteDeviceSound,
+  } = useAppState();
+
+  if (!remoteAlarmState.active) return null;
+
+  return (
+    <div
+      className="fixed inset-x-0 top-4 z-[10000] px-4 flex justify-center pointer-events-none"
+      role="alert"
+      aria-live="assertive"
+    >
+      <div className="pointer-events-auto w-full max-w-xl rounded-3xl border border-red-400/50 bg-[#0b1312]/95 backdrop-blur-2xl shadow-2xl shadow-red-950/60 p-4 sm:p-5 text-white space-y-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#DC2626] to-[#16A34A] flex items-center justify-center shrink-0 animate-pulse shadow-lg shadow-red-600/35">
+              <Volume2 className="w-6 h-6 text-white" />
+            </div>
+            <div className="min-w-0 space-y-0.5">
+              <p className="text-sm sm:text-base font-extrabold tracking-tight text-white">
+                Đang phát âm thanh tìm thiết bị (Mức to nhất)
+              </p>
+              <p className="text-xs text-white/75">
+                Âm chờ cuộc gọi đang phát tối đa trong 5 phút · Còn lại{' '}
+                <span className="font-mono font-bold text-[#4ADE80]">
+                  {formatAlarmCountdown(remoteAlarmState.remainingSec)}
+                </span>
+              </p>
+              {remoteAlarmState.triggeredByDeviceName && (
+                <p className="text-[11px] text-white/60 truncate">
+                  Kích hoạt từ thiết bị: {remoteAlarmState.triggeredByDeviceName}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void stopRemoteDeviceSound(currentDeviceId)}
+            className="shrink-0 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold text-white inline-flex items-center gap-1.5 transition-colors"
+          >
+            <VolumeX className="w-4 h-4 text-red-300" />
+            <span>Tắt chuông</span>
+          </button>
+        </div>
+
+        {remoteAlarmState.blockedByBrowser && (
+          <button
+            type="button"
+            onClick={() => void requestRemoteAudioPermission()}
+            className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-[#DC2626] via-[#EF4444] to-[#16A34A] text-white text-xs sm:text-sm font-extrabold shadow-lg shadow-red-600/35 hover:opacity-95 active:scale-[0.99] transition-all flex items-center justify-center gap-2 animate-pulse"
+          >
+            <Volume2 className="w-4 h-4" />
+            <span>Bấm vào đây để phát chuông to nhất ngay</span>
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
   const [introLoaded, setIntroLoaded] = useState(false);
   const handleIntroComplete = useCallback(() => {
@@ -152,6 +245,8 @@ export default function App() {
                 <TamiRouter />
               </AppShell>
               <AccountLifecycleOverlay />
+              <DeviceLockOverlay />
+              <RemoteSoundOverlay />
               <TamiScrollbar />
               <TamiGlobalLoader onComplete={handleIntroComplete} />
               <ChristmasSnowfall active={introLoaded} />

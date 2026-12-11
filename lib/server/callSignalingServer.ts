@@ -41,6 +41,7 @@ interface AuthedSocket extends Socket {
   data: {
     user: VerifiedFirebaseUser;
     idToken: string;
+    deviceId?: string;
     activeCallIds: Set<string>;
   };
 }
@@ -51,8 +52,45 @@ const DISCONNECT_GRACE_MS = 12_000;
 
 let ioInstance: SocketIOServer | null = null;
 const userSockets = new Map<string, Set<string>>();
+const deviceSockets = new Map<string, Set<string>>();
 const serverCalls = new Map<string, ServerCallRecord>();
 const disconnectGraceTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+type DeviceLocationStreamHook = (params: {
+  uid: string;
+  deviceId: string;
+  lat: number;
+  lng: number;
+  accuracy?: number;
+  address?: string;
+  source?: string;
+  updatedAtMs: number;
+}) => void;
+let deviceLocationStreamHook: DeviceLocationStreamHook | null = null;
+
+export function registerDeviceLocationStreamHook(hook: DeviceLocationStreamHook): void {
+  deviceLocationStreamHook = hook;
+}
+
+export function isDeviceSocketOnline(deviceId: string): boolean {
+  if (!deviceId) return false;
+  const set = deviceSockets.get(deviceId);
+  return Boolean(set && set.size > 0);
+}
+
+export function emitDeviceEventToUser(uid: string, event: string, payload: unknown): boolean {
+  if (!ioInstance || !uid) return false;
+  const online = isUserSocketOnline(uid);
+  ioInstance.to(`user:${uid}`).emit(event, payload);
+  return online;
+}
+
+export function emitEventToDevice(deviceId: string, event: string, payload: unknown): boolean {
+  if (!ioInstance || !deviceId) return false;
+  const online = isDeviceSocketOnline(deviceId);
+  ioInstance.to(`device:${deviceId}`).emit(event, payload);
+  return online;
+}
 
 // Sliding-window rate limit per caller UID: max 8 outgoing calls / 60 seconds
 const callRateBuckets = new Map<string, number[]>();
@@ -228,9 +266,16 @@ export function initCallSignalingServer(httpServer: HttpServer): SocketIOServer 
         verifiedUser
       );
 
+      const rawDeviceId =
+        typeof socket.handshake.auth?.deviceId === 'string'
+          ? socket.handshake.auth.deviceId.trim()
+          : '';
+      const validDeviceId = /^[a-zA-Z0-9_:-]{4,120}$/.test(rawDeviceId) ? rawDeviceId : undefined;
+
       (socket as AuthedSocket).data = {
         user: verifiedUser,
         idToken: authToken,
+        deviceId: validDeviceId,
         activeCallIds: new Set<string>(),
       };
       return next();
@@ -242,6 +287,7 @@ export function initCallSignalingServer(httpServer: HttpServer): SocketIOServer 
   io.on('connection', (rawSocket) => {
     const socket = rawSocket as AuthedSocket;
     const uid = socket.data.user.uid;
+    const deviceId = socket.data.deviceId;
 
     let set = userSockets.get(uid);
     if (!set) {
@@ -250,6 +296,22 @@ export function initCallSignalingServer(httpServer: HttpServer): SocketIOServer 
     }
     set.add(socket.id);
     void socket.join(`user:${uid}`);
+
+    if (deviceId) {
+      let devSet = deviceSockets.get(deviceId);
+      if (!devSet) {
+        devSet = new Set();
+        deviceSockets.set(deviceId, devSet);
+      }
+      devSet.add(socket.id);
+      void socket.join(`device:${deviceId}`);
+      io.to(`user:${uid}`).emit('device:presence', {
+        uid,
+        deviceId,
+        isOnline: true,
+        updatedAtMs: Date.now(),
+      });
+    }
 
     // Cancel any active disconnect grace timers for this user
     for (const [key, timer] of disconnectGraceTimers.entries()) {
@@ -264,6 +326,69 @@ export function initCallSignalingServer(httpServer: HttpServer): SocketIOServer 
       socketId: socket.id,
       serverTimeMs: Date.now(),
     });
+
+    socket.on(
+      'device:location_stream',
+      (payload: {
+        deviceId?: string;
+        lat?: number;
+        lng?: number;
+        accuracy?: number;
+        address?: string;
+        source?: string;
+        updatedAtMs?: number;
+      }) => {
+        const devId =
+          socket.data.deviceId ||
+          (typeof payload?.deviceId === 'string' && /^[a-zA-Z0-9_:-]{4,120}$/.test(payload.deviceId)
+            ? payload.deviceId
+            : '');
+        if (!devId) return;
+        const lat = Number(payload?.lat);
+        const lng = Number(payload?.lng);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+          return;
+        }
+        const accuracy =
+          typeof payload?.accuracy === 'number' && Number.isFinite(payload.accuracy) && payload.accuracy >= 0
+            ? Math.min(100000, Math.round(payload.accuracy))
+            : undefined;
+        const address =
+          typeof payload?.address === 'string' ? payload.address.slice(0, 240) : undefined;
+        const source =
+          payload?.source === 'ip' || payload?.source === 'manual' || payload?.source === 'sw'
+            ? payload.source
+            : 'gps';
+        const updatedAtMs = Date.now();
+
+        const eventPayload = {
+          uid,
+          deviceId: devId,
+          isOnline: true,
+          location: {
+            lat: Number(lat.toFixed(6)),
+            lng: Number(lng.toFixed(6)),
+            accuracy,
+            address,
+            source,
+            updatedAtMs,
+          },
+          updatedAtMs,
+        };
+
+        io.to(`user:${uid}`).emit('device:location_update', eventPayload);
+        deviceLocationStreamHook?.({
+          uid,
+          deviceId: devId,
+          lat: eventPayload.location.lat,
+          lng: eventPayload.location.lng,
+          accuracy,
+          address,
+          source,
+          updatedAtMs,
+        });
+      }
+    );
 
     socket.on('call:join', async (payload: { callId?: string }, ack?: (res: any) => void) => {
       const callId = typeof payload?.callId === 'string' ? payload.callId.trim() : '';
@@ -572,6 +697,22 @@ export function initCallSignalingServer(httpServer: HttpServer): SocketIOServer 
         s.delete(socket.id);
         if (s.size === 0) {
           userSockets.delete(uid);
+        }
+      }
+
+      if (deviceId) {
+        const dSet = deviceSockets.get(deviceId);
+        if (dSet) {
+          dSet.delete(socket.id);
+          if (dSet.size === 0) {
+            deviceSockets.delete(deviceId);
+            io.to(`user:${uid}`).emit('device:presence', {
+              uid,
+              deviceId,
+              isOnline: false,
+              updatedAtMs: Date.now(),
+            });
+          }
         }
       }
 

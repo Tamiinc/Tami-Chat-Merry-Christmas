@@ -1,4 +1,5 @@
 import { auth } from '@/src/lib/firebase/config';
+import { getPersistentDeviceId } from '@/src/lib/device/deviceId';
 
 export interface WebPushCapabilityStatus {
   supported: boolean;
@@ -177,6 +178,7 @@ export async function subscribeIncomingCallWebPush(): Promise<{
       body: JSON.stringify({
         subscription: subscription.toJSON(),
         platform: isIOS ? 'ios-pwa' : /Android/i.test(navigator.userAgent) ? 'android-web' : 'desktop-web',
+        deviceId: getPersistentDeviceId(),
       }),
     });
 

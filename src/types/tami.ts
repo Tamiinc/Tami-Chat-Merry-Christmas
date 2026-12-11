@@ -1,5 +1,6 @@
 export type RouteId =
   | 'chat'
+  | 'location'
   | 'calls'
   | 'settings'
   | 'login'
@@ -8,6 +9,56 @@ export type RouteId =
   | 'community'
   | 'notifications'
   | 'profile';
+
+export type DeviceStatus = 'active' | 'locked' | 'lost' | 'logged_out';
+
+export interface DeviceLocationPoint {
+  lat: number;
+  lng: number;
+  accuracy?: number;
+  address?: string;
+  city?: string;
+  country?: string;
+  source?: 'gps' | 'ip' | 'manual' | 'sw';
+  updatedAtMs: number;
+}
+
+export interface DeviceRemoteAlarmState {
+  alarmId: string;
+  soundType: 'call_waiting';
+  audioUrl: string;
+  volume: number;
+  durationMs: number;
+  startedAtMs: number;
+  endsAtMs: number;
+  triggeredByDeviceId?: string | null;
+  triggeredByDeviceName?: string | null;
+}
+
+export interface TrackedDevice {
+  deviceId: string;
+  uid: string;
+  deviceName: string;
+  platform: string;
+  browser: string;
+  os: string;
+  isOnline: boolean;
+  pushSubscribed?: boolean;
+  ipAddress?: string;
+  city?: string;
+  country?: string;
+  status: DeviceStatus;
+  lostMessage?: string;
+  lockedByUid?: string | null;
+  lockedByDeviceId?: string | null;
+  lockedByDeviceName?: string | null;
+  lockedAtMs?: number | null;
+  activeAlarm?: DeviceRemoteAlarmState | null;
+  location?: DeviceLocationPoint | null;
+  lastSeenAtMs: number;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
 
 export interface ShortVideoItem {
   id: string;
@@ -606,7 +657,16 @@ export interface ChatMessage {
   deletedAtMs?: number;
   editedAtMs?: number;
   mentionsEveryone?: boolean;
-  location?: { lat: number; lng: number; address: string; title?: string };
+  location?: {
+    lat: number;
+    lng: number;
+    address: string;
+    title?: string;
+    accuracy?: number;
+    updatedAtMs?: number;
+    deviceId?: string;
+    isLive?: boolean;
+  };
   reminder?: { title: string; remindAtMs: number; repeatMode: string };
   fontStyle?: string;
   contactCard?: { name: string; username: string; email?: string; avatarUrl?: string };

@@ -443,9 +443,39 @@
         "isDeleted": { "type": "boolean" },
         "deletedBy": { "type": "string" },
         "deletedAtMs": { "type": "number" },
-        "editedAtMs": { "type": "number" }
+        "editedAtMs": { "type": "number" },
+        "location": { "type": "object", "description": "Optional OpenStreetMap location coordinates and address" }
       },
       "required": ["senderId", "content", "createdAtMs"]
+    },
+    "TrackedDevice": {
+      "title": "TrackedDevice",
+      "description": "Signed-in device geolocation, real-time presence, remote lock, and remote logout state",
+      "type": "object",
+      "properties": {
+        "deviceId": { "type": "string", "maxLength": 120 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "deviceName": { "type": "string", "maxLength": 80 },
+        "platform": { "type": "string", "maxLength": 40 },
+        "browser": { "type": "string", "maxLength": 40 },
+        "os": { "type": "string", "maxLength": 40 },
+        "isOnline": { "type": "boolean" },
+        "pushSubscribed": { "type": "boolean" },
+        "ipAddress": { "type": "string", "maxLength": 80 },
+        "city": { "type": "string", "maxLength": 80 },
+        "country": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["active", "locked", "lost", "logged_out"] },
+        "lostMessage": { "type": "string", "maxLength": 240 },
+        "lockedByUid": { "type": "string", "maxLength": 128 },
+        "lockedByDeviceId": { "type": "string", "maxLength": 120 },
+        "lockedByDeviceName": { "type": "string", "maxLength": 80 },
+        "lockedAtMs": { "type": "number" },
+        "location": { "type": "object" },
+        "lastSeenAtMs": { "type": "number" },
+        "createdAtMs": { "type": "number" },
+        "updatedAtMs": { "type": "number" }
+      },
+      "required": ["deviceId", "uid", "deviceName", "status", "updatedAtMs"]
     }
   },
   "firestore": {
@@ -460,6 +490,10 @@
     "/users/{userId}/ai_schedules/{scheduleId}": {
       "schema": { "$ref": "#/entities/AiSchedule" },
       "description": "Owner-only AI scheduled reminders"
+    },
+    "/users/{userId}/tracked_devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/TrackedDevice" },
+      "description": "Owner-only tracked devices for real-time OpenStreetMap location, remote lock, and remote logout"
     },
     "/blocks/{blockId}": {
       "schema": { "$ref": "#/entities/UserBlock" },

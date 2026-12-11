@@ -182,6 +182,7 @@ export function subscribeUserConversations(
               editedAtMs: typeof m.editedAtMs === 'number' ? m.editedAtMs : undefined,
               mentionsEveryone: Boolean(m.mentionsEveryone),
               callEvent: m.callEvent || undefined,
+              location: m.location || undefined,
             })),
           };
         })
@@ -284,6 +285,7 @@ export function subscribeConversationMessages(
           editedAtMs: typeof m.editedAtMs === 'number' ? m.editedAtMs : undefined,
           mentionsEveryone: Boolean(m.mentionsEveryone),
           callEvent: m.callEvent || undefined,
+          location: m.location || undefined,
         };
       });
       onMessages(msgs);
@@ -533,6 +535,7 @@ export interface SendMessagePayload {
   isSystemNotice?: boolean;
   mentionsEveryone?: boolean;
   callEvent?: ChatMessage['callEvent'];
+  location?: ChatMessage['location'];
 }
 
 /**
@@ -561,6 +564,7 @@ export async function sendFirestoreMessage(payload: SendMessagePayload): Promise
     isSystemNotice = false,
     mentionsEveryone = false,
     callEvent,
+    location,
   } = payload;
 
   await auth.authStateReady();
@@ -634,6 +638,18 @@ export async function sendFirestoreMessage(payload: SendMessagePayload): Promise
     isSystemNotice,
     mentionsEveryone,
     callEvent: callEvent || null,
+    location: location
+      ? {
+          lat: Number(location.lat),
+          lng: Number(location.lng),
+          address: String(location.address || `${location.lat}, ${location.lng}`).slice(0, 240),
+          ...(location.title ? { title: String(location.title).slice(0, 100) } : {}),
+          ...(typeof location.accuracy === 'number' ? { accuracy: Math.round(location.accuracy) } : {}),
+          updatedAtMs: typeof location.updatedAtMs === 'number' ? location.updatedAtMs : nowMs,
+          ...(location.deviceId ? { deviceId: String(location.deviceId).slice(0, 120) } : {}),
+          ...(typeof location.isLive === 'boolean' ? { isLive: location.isLive } : {}),
+        }
+      : null,
   };
 
   try {
@@ -655,6 +671,7 @@ export async function sendFirestoreMessage(payload: SendMessagePayload): Promise
     let previewText = content.trim();
     if (isEncrypted) previewText = 'Tin nhắn được mã hóa đầu cuối';
     else if (callEvent) previewText = callEvent.isVideo ? 'Cuộc gọi video' : 'Cuộc gọi thoại';
+    else if (location) previewText = previewText || `Vị trí: ${location.title || location.address}`;
     else if (mediaType === 'sticker') previewText = 'Nhãn dán Tami';
     else if (mediaType === 'audio') previewText = 'Tin nhắn thoại';
     else if (mediaType === 'image') previewText = previewText || 'Hình ảnh';

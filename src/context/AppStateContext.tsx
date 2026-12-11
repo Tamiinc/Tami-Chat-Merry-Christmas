@@ -118,6 +118,32 @@ import {
   initialNotifications,
 } from '@/src/data/seedData';
 import { useLanguage } from '@/src/context/LanguageContext';
+import {
+  clearLocalLockTombstone,
+  getLocalLockTombstone,
+  getLockTombstoneAsync,
+  getPersistentDeviceId,
+  setLocalLockTombstone,
+  syncDeviceAuthContextToIdb,
+  type DeviceLockTombstone,
+} from '@/src/lib/device/deviceId';
+import {
+  captureSingleHighAccuracyGps,
+  checkCurrentDeviceLockStatus,
+  fetchTrackedDevices,
+  performDeviceSecurityAction,
+  playRemoteDeviceSound,
+  publishCurrentDeviceLocation,
+  registerCurrentDevice,
+  requestRemoteDeviceLocationPing,
+  reverseGeocodeCoords,
+  stopRemoteDeviceSound as stopRemoteDeviceSoundApi,
+} from '@/src/lib/device/deviceTrackingService';
+import {
+  remoteAlarmAudio,
+  type RemoteAlarmSnapshot,
+  type RemoteAudioPermissionState,
+} from '@/src/lib/device/remoteAlarmAudio';
 import type {
   AccountLifecycleState,
   AccountLifecycleStatus,
@@ -127,6 +153,7 @@ import type {
   ChatMessage,
   CommunityGroup,
   ContactAlias,
+  DeviceLocationPoint,
   FutureCapabilityKey,
   NotificationItem,
   PostItem,
@@ -135,6 +162,7 @@ import type {
   PresencePrivacy,
   RouteId,
   ToastItem,
+  TrackedDevice,
   UserConversationPref,
   UserProfile,
   UserVerificationSummary,
@@ -142,6 +170,7 @@ import type {
 
 const VALID_ROUTES: RouteId[] = [
   'chat',
+  'location',
   'calls',
   'notifications',
   'profile',
@@ -330,6 +359,36 @@ interface AppStateContextValue {
   setCompactFeed: (value: boolean) => void;
   isAiProcessing: boolean;
   setIsAiProcessing: (value: boolean) => void;
+  currentDeviceId: string;
+  trackedDevices: TrackedDevice[];
+  deviceLockTombstone: DeviceLockTombstone | null;
+  currentLiveGps: DeviceLocationPoint | null;
+  gpsPermission: 'prompt' | 'granted' | 'denied' | 'unsupported';
+  requestBrowserGpsPermission: () => Promise<'prompt' | 'granted' | 'denied' | 'unsupported'>;
+  refreshTrackedDevices: () => Promise<void>;
+  refreshCurrentDeviceLockStatus: () => Promise<void>;
+  captureAndBroadcastMyGps: () => Promise<DeviceLocationPoint | null>;
+  pingDeviceLocation: (targetDeviceId: string) => Promise<{
+    ok: boolean;
+    socketOnline?: boolean;
+    pushSentCount?: number;
+    error?: string;
+  }>;
+  executeDeviceSecurityAction: (params: {
+    subAction: 'lock' | 'mark_lost' | 'remote_logout' | 'unlock' | 'rename' | 'delete';
+    targetDeviceId: string;
+    lostMessage?: string;
+    deviceName?: string;
+  }) => Promise<{ ok: boolean; message?: string }>;
+  remoteAlarmState: RemoteAlarmSnapshot;
+  requestRemoteAudioPermission: () => Promise<RemoteAudioPermissionState>;
+  triggerRemoteDeviceSound: (targetDeviceId: string) => Promise<{
+    ok: boolean;
+    socketOnline?: boolean;
+    pushSentCount?: number;
+    error?: string;
+  }>;
+  stopRemoteDeviceSound: (targetDeviceId?: string) => Promise<{ ok: boolean; error?: string }>;
 }
 
 const AppStateContext = createContext<AppStateContextValue | null>(null);
@@ -393,6 +452,29 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   });
   const [isChatThreadOpen, setIsChatThreadOpen] = useState(false);
   const [isChatSidebarCollapsed, setIsChatSidebarCollapsed] = useState(false);
+  const [currentDeviceId] = useState<string>(() => getPersistentDeviceId());
+  const [trackedDevices, setTrackedDevices] = useState<TrackedDevice[]>([]);
+  const [deviceLockTombstone, setDeviceLockTombstone] = useState<DeviceLockTombstone | null>(() =>
+    getLocalLockTombstone()
+  );
+  const [currentLiveGps, setCurrentLiveGps] = useState<DeviceLocationPoint | null>(null);
+  const [gpsPermission, setGpsPermission] = useState<
+    'prompt' | 'granted' | 'denied' | 'unsupported'
+  >(() => {
+    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) return 'unsupported';
+    return 'prompt';
+  });
+  const [remoteAlarmState, setRemoteAlarmState] = useState<RemoteAlarmSnapshot>(() =>
+    remoteAlarmAudio.getSnapshot()
+  );
+  const gpsPromptedOnceRef = useRef<boolean>(false);
+  const lastGeocodePointRef = useRef<{ lat: number; lng: number; atMs: number; address: string }>({
+    lat: 0,
+    lng: 0,
+    atMs: 0,
+    address: '',
+  });
+  const lastRestPersistMsRef = useRef<number>(0);
 
   const routeRef = useRef<RouteId>(route);
   routeRef.current = route;
@@ -409,6 +491,82 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       setIsChatSidebarCollapsed(false);
     }
   }, [route]);
+
+  const applyDeviceRestriction = useCallback(
+    async (params: {
+      status: 'active' | 'locked' | 'lost' | 'logged_out';
+      lostMessage?: string;
+      lockedByUid?: string | null;
+      lockedByDeviceId?: string | null;
+      lockedByDeviceName?: string | null;
+      lockedAtMs?: number | null;
+      updatedAtMs?: number;
+      uid?: string;
+    }) => {
+      if (params.status === 'active') {
+        await clearLocalLockTombstone();
+        setDeviceLockTombstone(null);
+        return;
+      }
+
+      const tombstone: DeviceLockTombstone = {
+        deviceId: currentDeviceId,
+        uid: params.uid,
+        status: params.status,
+        lostMessage:
+          params.lostMessage ||
+          (params.status === 'logged_out'
+            ? 'Phiên đăng nhập trên thiết bị này đã bị đăng xuất từ xa.'
+            : 'Vui lòng liên hệ chủ sở hữu để trả lại thiết bị.'),
+        lockedByUid: params.lockedByUid ?? null,
+        lockedByDeviceId: params.lockedByDeviceId ?? null,
+        lockedByDeviceName: params.lockedByDeviceName ?? null,
+        lockedAtMs: params.lockedAtMs ?? Date.now(),
+        updatedAtMs: params.updatedAtMs ?? Date.now(),
+      };
+      await setLocalLockTombstone(tombstone);
+      setDeviceLockTombstone(tombstone);
+
+      if (params.status === 'logged_out' && auth.currentUser) {
+        try {
+          await signOutUser();
+        } catch {
+          // Ignore signout race errors
+        }
+      }
+    },
+    [currentDeviceId]
+  );
+
+  const refreshCurrentDeviceLockStatus = useCallback(async () => {
+    const res = await checkCurrentDeviceLockStatus();
+    if (!res.ok) return;
+    if (res.isRestricted) {
+      await applyDeviceRestriction({
+        status: res.status,
+        lostMessage: res.lostMessage,
+        updatedAtMs: res.updatedAtMs,
+      });
+    } else {
+      await clearLocalLockTombstone();
+      setDeviceLockTombstone(null);
+    }
+  }, [applyDeviceRestriction]);
+
+  useEffect(() => {
+    void getLockTombstoneAsync().then((saved) => {
+      if (saved) setDeviceLockTombstone(saved);
+    });
+    void refreshCurrentDeviceLockStatus();
+  }, [refreshCurrentDeviceLockStatus]);
+
+  useEffect(() => {
+    if (!deviceLockTombstone) return;
+    const timer = window.setInterval(() => {
+      void refreshCurrentDeviceLockStatus();
+    }, 7000);
+    return () => window.clearInterval(timer);
+  }, [deviceLockTombstone, refreshCurrentDeviceLockStatus]);
 
   const requestBrowserNotifications = useCallback(async (): Promise<
     'default' | 'granted' | 'denied' | 'unsupported'
@@ -443,6 +601,136 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       void requestBrowserNotifications();
     }
   }, [requestBrowserNotifications]);
+
+  const requestBrowserGpsPermission = useCallback(async (): Promise<
+    'prompt' | 'granted' | 'denied' | 'unsupported'
+  > => {
+    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
+      setGpsPermission('unsupported');
+      return 'unsupported';
+    }
+    try {
+      const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(resolve, reject, {
+          enableHighAccuracy: true,
+          timeout: 15000,
+          maximumAge: 0,
+        });
+      });
+      setGpsPermission('granted');
+      const lat = Number(pos.coords.latitude.toFixed(6));
+      const lng = Number(pos.coords.longitude.toFixed(6));
+      const accuracy = Math.round(pos.coords.accuracy || 20);
+      const address = auth.currentUser
+        ? await reverseGeocodeCoords(lat, lng)
+        : `Tọa độ ${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+      const point: DeviceLocationPoint = {
+        lat,
+        lng,
+        accuracy,
+        address,
+        source: 'gps',
+        updatedAtMs: Date.now(),
+      };
+      setCurrentLiveGps(point);
+      if (auth.currentUser) {
+        const updatedDev = await publishCurrentDeviceLocation({
+          lat,
+          lng,
+          accuracy,
+          address,
+          source: 'gps',
+          persistRest: true,
+        });
+        if (updatedDev) {
+          setTrackedDevices((prev) => {
+            const exists = prev.some((d) => d.deviceId === updatedDev.deviceId);
+            return exists
+              ? prev.map((d) => (d.deviceId === updatedDev.deviceId ? updatedDev : d))
+              : [updatedDev, ...prev];
+          });
+        }
+      }
+      return 'granted';
+    } catch (err: any) {
+      if (err?.code === 1) {
+        setGpsPermission('denied');
+        return 'denied';
+      }
+      return 'prompt';
+    }
+  }, []);
+
+  // Monitor Permissions API for geolocation and trigger browser GPS permission prompt automatically on startup
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
+      setGpsPermission('unsupported');
+      return;
+    }
+
+    let cancelled = false;
+    let permStatus: PermissionStatus | null = null;
+
+    const handlePermChange = () => {
+      if (cancelled || !permStatus) return;
+      const state = permStatus.state as 'prompt' | 'granted' | 'denied';
+      setGpsPermission(state);
+    };
+
+    const initGeoPermission = async () => {
+      let currentState: 'prompt' | 'granted' | 'denied' = 'prompt';
+      if (navigator.permissions?.query) {
+        try {
+          permStatus = await navigator.permissions.query({ name: 'geolocation' as PermissionName });
+          if (cancelled) return;
+          currentState = permStatus.state as 'prompt' | 'granted' | 'denied';
+          setGpsPermission(currentState);
+          permStatus.addEventListener?.('change', handlePermChange);
+        } catch {
+          // Permissions API unavailable for geolocation; keep 'prompt'
+        }
+      }
+
+      if (!cancelled && currentState !== 'denied' && !gpsPromptedOnceRef.current) {
+        gpsPromptedOnceRef.current = true;
+        void requestBrowserGpsPermission();
+      }
+    };
+
+    void initGeoPermission();
+
+    return () => {
+      cancelled = true;
+      permStatus?.removeEventListener?.('change', handlePermChange);
+    };
+  }, [requestBrowserGpsPermission]);
+
+  useEffect(() => {
+    if (route === 'location' && gpsPermission === 'prompt') {
+      void requestBrowserGpsPermission();
+    }
+  }, [gpsPermission, requestBrowserGpsPermission, route]);
+
+  useEffect(() => {
+    remoteAlarmAudio.installAutoUnlockListener();
+    const unsub = remoteAlarmAudio.subscribe((snap) => {
+      setRemoteAlarmState(snap);
+    });
+    return unsub;
+  }, []);
+
+  const requestRemoteAudioPermission = useCallback(async (): Promise<RemoteAudioPermissionState> => {
+    const state = await remoteAlarmAudio.requestPermission();
+    if (state === 'granted') {
+      pushToast('Đã cấp quyền phát âm thanh từ xa ở mức âm lượng tối đa.', 'success');
+    } else {
+      pushToast(
+        'Trình duyệt đang chặn tự động phát âm thanh. Hãy bấm lại vào nút cấp quyền trên trang.',
+        'warning'
+      );
+    }
+    return state;
+  }, []);
 
   const evaluateAccountLifecycle = useCallback(
     async (
@@ -603,6 +891,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           }
         })();
       } else {
+        void syncDeviceAuthContextToIdb(null);
+        setTrackedDevices([]);
         setIsAuthenticated(false);
         setAccountLifecycleGate(null);
         setCurrentUser(defaultProfile);
@@ -2361,7 +2651,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   ) => {
     if (!conversationId) return;
     const trimmed = content.trim();
-    if (!trimmed && !extra?.mediaUrl && !extra?.stickerId) return;
+    if (!trimmed && !extra?.mediaUrl && !extra?.stickerId && !extra?.location) return;
 
     const effectiveSender =
       auth.currentUser && currentUser.id !== auth.currentUser.uid
@@ -2414,6 +2704,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       mediaType: extra?.mediaType,
       audioDuration: extra?.audioDuration,
       stickerId: extra?.stickerId,
+      location: extra?.location,
       fileVersion: extra?.mediaUrl ? 1 : undefined,
       isFileUpdated: false,
       replyTo: extra?.replyTo,
@@ -2424,12 +2715,17 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     };
 
     if (!isAuthenticated || conversationId.startsWith('conv-')) {
+      const demoPreview =
+        trimmed ||
+        (extra?.location
+          ? `Vị trí: ${extra.location.title || extra.location.address}`
+          : extra?.mediaName || 'Đính kèm');
       setConversations((prev) =>
         prev.map((c) =>
           c.id === conversationId
             ? {
                 ...c,
-                lastMessage: trimmed || extra?.mediaName || 'Đính kèm',
+                lastMessage: demoPreview,
                 lastMessageAt: nowLabel,
                 messages: [...c.messages, { ...optimisticMsg, status: 'sent' }],
               }
@@ -2578,6 +2874,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           mediaMimeType: message.mediaMimeType,
           mediaType: message.mediaType,
           audioDuration: message.audioDuration,
+          location: message.location,
         });
         forwardedCount++;
       }
@@ -3111,6 +3408,582 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     setActiveCapabilityNotice(null);
   };
 
+  const currentLiveGpsRef = useRef<DeviceLocationPoint | null>(currentLiveGps);
+  currentLiveGpsRef.current = currentLiveGps;
+
+  const refreshTrackedDevices = useCallback(async () => {
+    if (!isAuthenticated || !currentUser.id || currentUser.id.startsWith('user-')) return;
+    try {
+      const list = await fetchTrackedDevices();
+      setTrackedDevices(list);
+      const selfDev = list.find((d) => d.deviceId === currentDeviceId);
+      if (selfDev && selfDev.status !== 'active') {
+        await applyDeviceRestriction({
+          status: selfDev.status,
+          lostMessage: selfDev.lostMessage,
+          lockedByUid: selfDev.lockedByUid,
+          lockedByDeviceId: selfDev.lockedByDeviceId,
+          lockedByDeviceName: selfDev.lockedByDeviceName,
+          lockedAtMs: selfDev.lockedAtMs,
+          updatedAtMs: selfDev.updatedAtMs,
+          uid: currentUser.id,
+        });
+      }
+      if (selfDev?.activeAlarm && selfDev.activeAlarm.endsAtMs > Date.now()) {
+        void remoteAlarmAudio.start({
+          alarmId: selfDev.activeAlarm.alarmId,
+          startedAtMs: selfDev.activeAlarm.startedAtMs,
+          endsAtMs: selfDev.activeAlarm.endsAtMs,
+          triggeredByDeviceName: selfDev.activeAlarm.triggeredByDeviceName,
+        });
+      } else if (selfDev && (!selfDev.activeAlarm || selfDev.activeAlarm.endsAtMs <= Date.now())) {
+        if (remoteAlarmAudio.getSnapshot().active) {
+          remoteAlarmAudio.stop();
+        }
+      }
+    } catch {
+      // Ignore transient network errors
+    }
+  }, [applyDeviceRestriction, currentDeviceId, currentUser.id, isAuthenticated]);
+
+  const captureAndBroadcastMyGps = useCallback(async (): Promise<DeviceLocationPoint | null> => {
+    try {
+      const gps = await captureSingleHighAccuracyGps();
+      setGpsPermission('granted');
+      const point: DeviceLocationPoint = {
+        lat: gps.lat,
+        lng: gps.lng,
+        accuracy: gps.accuracy,
+        address: gps.address,
+        source: 'gps',
+        updatedAtMs: Date.now(),
+      };
+      setCurrentLiveGps(point);
+      if (isAuthenticated && currentUser.id && !currentUser.id.startsWith('user-')) {
+        const updatedDev = await publishCurrentDeviceLocation({
+          lat: gps.lat,
+          lng: gps.lng,
+          accuracy: gps.accuracy,
+          address: gps.address,
+          source: 'gps',
+          persistRest: true,
+        });
+        if (updatedDev) {
+          setTrackedDevices((prev) => {
+            const exists = prev.some((d) => d.deviceId === updatedDev.deviceId);
+            return exists
+              ? prev.map((d) => (d.deviceId === updatedDev.deviceId ? updatedDev : d))
+              : [updatedDev, ...prev];
+          });
+        }
+      }
+      return point;
+    } catch (err: any) {
+      if (err?.code === 1) {
+        setGpsPermission('denied');
+      }
+      pushToast(
+        err?.code === 1
+          ? 'Trình duyệt chưa cấp quyền vị trí GPS. Hãy cho phép quyền vị trí trên thanh địa chỉ trình duyệt.'
+          : err?.message || 'Không thể lấy vị trí GPS hiện tại.',
+        'warning'
+      );
+      return null;
+    }
+  }, [currentUser.id, isAuthenticated]);
+
+  const pingDeviceLocation = useCallback(
+    async (targetDeviceId: string) => {
+      if (!isAuthenticated || !currentUser.id || currentUser.id.startsWith('user-')) {
+        return { ok: false, error: 'Vui lòng đăng nhập tài khoản thật để định vị thiết bị.' };
+      }
+      const res = await requestRemoteDeviceLocationPing(targetDeviceId);
+      if (!res.ok) {
+        pushToast(res.error || 'Không gửi được lệnh định vị từ xa.', 'error');
+      } else {
+        const channels: string[] = [];
+        if (res.socketOnline) channels.push('thời gian thực');
+        if ((res.pushSentCount || 0) > 0) channels.push(`Push nền (${res.pushSentCount})`);
+        pushToast(
+          channels.length > 0
+            ? `Đã gửi lệnh định vị thiết bị (${channels.join(' + ')}).`
+            : 'Đã gửi tín hiệu đánh thức định vị tới thiết bị.',
+          'success'
+        );
+      }
+      return res;
+    },
+    [currentUser.id, isAuthenticated]
+  );
+
+  const executeDeviceSecurityAction = useCallback(
+    async (params: {
+      subAction: 'lock' | 'mark_lost' | 'remote_logout' | 'unlock' | 'rename' | 'delete';
+      targetDeviceId: string;
+      lostMessage?: string;
+      deviceName?: string;
+    }): Promise<{ ok: boolean; message?: string }> => {
+      if (!isAuthenticated || !currentUser.id || currentUser.id.startsWith('user-')) {
+        return { ok: false, message: 'Vui lòng đăng nhập tài khoản thật.' };
+      }
+      const res = await performDeviceSecurityAction(params);
+      if (!res.ok) {
+        pushToast(res.message || 'Không thể thực hiện thao tác bảo mật.', 'error');
+        return { ok: false, message: res.message };
+      }
+
+      if (params.subAction === 'delete') {
+        setTrackedDevices((prev) => prev.filter((d) => d.deviceId !== params.targetDeviceId));
+        pushToast('Đã gỡ thiết bị khỏi danh sách quản lý.', 'success');
+      } else if (res.device) {
+        const updated = res.device;
+        setTrackedDevices((prev) => {
+          const exists = prev.some((d) => d.deviceId === updated.deviceId);
+          return exists
+            ? prev.map((d) => (d.deviceId === updated.deviceId ? updated : d))
+            : [updated, ...prev];
+        });
+        if (
+          updated.deviceId === currentDeviceId &&
+          (params.subAction === 'lock' ||
+            params.subAction === 'mark_lost' ||
+            params.subAction === 'remote_logout')
+        ) {
+          await applyDeviceRestriction({
+            status: updated.status,
+            lostMessage: updated.lostMessage,
+            lockedByUid: updated.lockedByUid,
+            lockedByDeviceId: updated.lockedByDeviceId,
+            lockedByDeviceName: updated.lockedByDeviceName,
+            lockedAtMs: updated.lockedAtMs,
+            updatedAtMs: updated.updatedAtMs,
+            uid: currentUser.id,
+          });
+        }
+      }
+
+      if (params.subAction === 'unlock') {
+        pushToast('Đã mở khóa thiết bị thành công.', 'success');
+      } else if (params.subAction === 'mark_lost' || params.subAction === 'lock') {
+        pushToast('Đã khóa thiết bị và hiển thị thông báo mất máy.', 'warning');
+      } else if (params.subAction === 'remote_logout') {
+        pushToast('Đã đăng xuất từ xa và khóa màn hình thiết bị.', 'warning');
+      } else if (params.subAction === 'rename') {
+        pushToast('Đã đổi tên thiết bị.', 'success');
+      }
+
+      return { ok: true };
+    },
+    [applyDeviceRestriction, currentDeviceId, currentUser.id, isAuthenticated]
+  );
+
+  const triggerRemoteDeviceSound = useCallback(
+    async (targetDeviceId: string) => {
+      if (!isAuthenticated || !currentUser.id || currentUser.id.startsWith('user-')) {
+        return { ok: false, error: 'Vui lòng đăng nhập tài khoản thật để phát âm thanh từ xa.' };
+      }
+      const res = await playRemoteDeviceSound(targetDeviceId);
+      if (!res.ok) {
+        pushToast(res.error || 'Không gửi được lệnh phát âm thanh từ xa.', 'error');
+        return res;
+      }
+      if (res.device) {
+        const updatedDev = res.device;
+        setTrackedDevices((prev) => {
+          const exists = prev.some((d) => d.deviceId === updatedDev.deviceId);
+          return exists
+            ? prev.map((d) => (d.deviceId === updatedDev.deviceId ? updatedDev : d))
+            : [updatedDev, ...prev];
+        });
+        if (
+          updatedDev.deviceId === currentDeviceId &&
+          updatedDev.activeAlarm &&
+          updatedDev.activeAlarm.endsAtMs > Date.now()
+        ) {
+          void remoteAlarmAudio.start({
+            alarmId: updatedDev.activeAlarm.alarmId,
+            startedAtMs: updatedDev.activeAlarm.startedAtMs,
+            endsAtMs: updatedDev.activeAlarm.endsAtMs,
+            triggeredByDeviceName: updatedDev.activeAlarm.triggeredByDeviceName,
+          });
+        }
+      }
+      const channels: string[] = [];
+      if (res.socketOnline) channels.push('thời gian thực');
+      if ((res.pushSentCount || 0) > 0) channels.push(`Push nền (${res.pushSentCount})`);
+      pushToast(
+        channels.length > 0
+          ? `Đã phát âm thanh chờ cuộc gọi ở mức to nhất trong 5 phút (${channels.join(' + ')}).`
+          : 'Đã gửi lệnh phát âm thanh tối đa 5 phút tới thiết bị.',
+        'success'
+      );
+      return res;
+    },
+    [currentDeviceId, currentUser.id, isAuthenticated]
+  );
+
+  const stopRemoteDeviceSound = useCallback(
+    async (targetDeviceId?: string) => {
+      const targetId = targetDeviceId || currentDeviceId;
+      if (targetId === currentDeviceId) {
+        remoteAlarmAudio.stop();
+      }
+      if (!isAuthenticated || !currentUser.id || currentUser.id.startsWith('user-')) {
+        return { ok: true };
+      }
+      const res = await stopRemoteDeviceSoundApi(targetId);
+      if (res.ok && res.device) {
+        const updatedDev = res.device;
+        setTrackedDevices((prev) =>
+          prev.map((d) => (d.deviceId === updatedDev.deviceId ? updatedDev : d))
+        );
+      }
+      if (res.ok) {
+        pushToast('Đã tắt chuông phát từ xa trên thiết bị.', 'info');
+      } else if (res.error) {
+        pushToast(res.error, 'warning');
+      }
+      return res;
+    },
+    [currentDeviceId, currentUser.id, isAuthenticated]
+  );
+
+  // Real-time device registration, GPS streaming, remote ping & lock listeners
+  useEffect(() => {
+    if (!isAuthenticated || !currentUser.id || currentUser.id.startsWith('user-')) return;
+    let active = true;
+    let geoWatchId: number | null = null;
+
+    void (async () => {
+      try {
+        const reg = await registerCurrentDevice();
+        if (!active) return;
+        if (reg.ok && reg.device) {
+          setTrackedDevices((prev) => {
+            const exists = prev.some((d) => d.deviceId === reg.device!.deviceId);
+            return exists
+              ? prev.map((d) => (d.deviceId === reg.device!.deviceId ? reg.device! : d))
+              : [reg.device!, ...prev];
+          });
+          if (reg.isRestricted && reg.device.status !== 'active') {
+            await applyDeviceRestriction({
+              status: reg.device.status,
+              lostMessage: reg.device.lostMessage,
+              lockedByUid: reg.device.lockedByUid,
+              lockedByDeviceId: reg.device.lockedByDeviceId,
+              lockedByDeviceName: reg.device.lockedByDeviceName,
+              lockedAtMs: reg.device.lockedAtMs,
+              updatedAtMs: reg.device.updatedAtMs,
+              uid: currentUser.id,
+            });
+          }
+        }
+        await refreshTrackedDevices();
+      } catch {
+        // Non-fatal
+      }
+    })();
+
+    const handleNewCoords = async (lat: number, lng: number, accuracy: number) => {
+      if (!active) return;
+      const now = Date.now();
+      const prevGeo = lastGeocodePointRef.current;
+      const movedEnough =
+        Math.abs(lat - prevGeo.lat) > 0.00045 || Math.abs(lng - prevGeo.lng) > 0.00045;
+      let address = prevGeo.address;
+      if (!address || movedEnough || now - prevGeo.atMs > 25_000) {
+        address = await reverseGeocodeCoords(lat, lng);
+        if (!active) return;
+        lastGeocodePointRef.current = { lat, lng, atMs: now, address };
+      }
+
+      const point: DeviceLocationPoint = {
+        lat,
+        lng,
+        accuracy,
+        address,
+        source: 'gps',
+        updatedAtMs: now,
+      };
+      setCurrentLiveGps(point);
+
+      setTrackedDevices((prev) =>
+        prev.map((d) =>
+          d.deviceId === currentDeviceId
+            ? { ...d, location: point, lastSeenAtMs: now, isOnline: true }
+            : d
+        )
+      );
+
+      const shouldPersistRest = now - lastRestPersistMsRef.current >= 18_000;
+      if (shouldPersistRest) {
+        lastRestPersistMsRef.current = now;
+      }
+
+      void publishCurrentDeviceLocation({
+        lat,
+        lng,
+        accuracy,
+        address,
+        source: 'gps',
+        persistRest: shouldPersistRest,
+      });
+    };
+
+    if (typeof navigator !== 'undefined' && navigator.geolocation) {
+      try {
+        geoWatchId = navigator.geolocation.watchPosition(
+          (pos) => {
+            const lat = Number(pos.coords.latitude.toFixed(6));
+            const lng = Number(pos.coords.longitude.toFixed(6));
+            const accuracy = Math.round(pos.coords.accuracy || 20);
+            void handleNewCoords(lat, lng, accuracy);
+          },
+          () => {
+            // Keep IP / manual fallback silently if GPS is denied
+          },
+          {
+            enableHighAccuracy: true,
+            timeout: 15000,
+            maximumAge: 5000,
+          }
+        );
+      } catch {
+        // Ignore geolocation errors
+      }
+    }
+
+    const unsubUpdated = callSignalingClient.on('device:updated', (payload: any) => {
+      const dev = (payload?.device || payload) as TrackedDevice | undefined;
+      if (!dev?.deviceId) return;
+      setTrackedDevices((prev) => {
+        const exists = prev.some((d) => d.deviceId === dev.deviceId);
+        return exists
+          ? prev.map((d) => (d.deviceId === dev.deviceId ? dev : d))
+          : [dev, ...prev];
+      });
+      if (dev.deviceId === currentDeviceId && dev.status !== 'active') {
+        void applyDeviceRestriction({
+          status: dev.status,
+          lostMessage: dev.lostMessage,
+          lockedByUid: dev.lockedByUid,
+          lockedByDeviceId: dev.lockedByDeviceId,
+          lockedByDeviceName: dev.lockedByDeviceName,
+          lockedAtMs: dev.lockedAtMs,
+          updatedAtMs: dev.updatedAtMs,
+          uid: currentUser.id,
+        });
+      }
+      if (dev.deviceId === currentDeviceId) {
+        if (dev.activeAlarm && dev.activeAlarm.endsAtMs > Date.now()) {
+          void remoteAlarmAudio.start({
+            alarmId: dev.activeAlarm.alarmId,
+            startedAtMs: dev.activeAlarm.startedAtMs,
+            endsAtMs: dev.activeAlarm.endsAtMs,
+            triggeredByDeviceName: dev.activeAlarm.triggeredByDeviceName,
+          });
+        } else if (remoteAlarmAudio.getSnapshot().active) {
+          remoteAlarmAudio.stop();
+        }
+      }
+    });
+
+    const unsubDeleted = callSignalingClient.on('device:deleted', (payload: any) => {
+      const id = String(payload?.deviceId || '');
+      if (!id) return;
+      setTrackedDevices((prev) => prev.filter((d) => d.deviceId !== id));
+    });
+
+    const unsubPresence = callSignalingClient.on('device:presence', (payload: any) => {
+      const id = String(payload?.deviceId || '');
+      if (!id) return;
+      setTrackedDevices((prev) =>
+        prev.map((d) =>
+          d.deviceId === id
+            ? {
+                ...d,
+                isOnline: Boolean(payload.isOnline),
+                lastSeenAtMs:
+                  typeof payload.lastSeenAtMs === 'number' ? payload.lastSeenAtMs : d.lastSeenAtMs,
+              }
+            : d
+        )
+      );
+    });
+
+    const unsubLocUpdate = callSignalingClient.on('device:location_update', (payload: any) => {
+      const id = String(payload?.deviceId || '');
+      const loc = payload?.location as DeviceLocationPoint | undefined;
+      if (!id || !loc) return;
+      setTrackedDevices((prev) =>
+        prev.map((d) =>
+          d.deviceId === id
+            ? {
+                ...d,
+                location: loc,
+                lastSeenAtMs: loc.updatedAtMs || Date.now(),
+                isOnline: true,
+              }
+            : d
+        )
+      );
+    });
+
+    const respondToRemotePing = async () => {
+      try {
+        const gps = await captureSingleHighAccuracyGps();
+        const point: DeviceLocationPoint = {
+          lat: gps.lat,
+          lng: gps.lng,
+          accuracy: gps.accuracy,
+          address: gps.address,
+          source: 'gps',
+          updatedAtMs: Date.now(),
+        };
+        setCurrentLiveGps(point);
+        await publishCurrentDeviceLocation({
+          lat: gps.lat,
+          lng: gps.lng,
+          accuracy: gps.accuracy,
+          address: gps.address,
+          source: 'gps',
+          persistRest: true,
+        });
+      } catch {
+        const fallback = currentLiveGpsRef.current;
+        if (fallback) {
+          await publishCurrentDeviceLocation({
+            lat: fallback.lat,
+            lng: fallback.lng,
+            accuracy: fallback.accuracy,
+            address: fallback.address,
+            source: fallback.source || 'gps',
+            persistRest: true,
+          });
+        }
+      }
+    };
+
+    const unsubPing = callSignalingClient.on('device:ping_location', (payload: any) => {
+      const targetId = String(payload?.targetDeviceId || '');
+      if (targetId && targetId !== currentDeviceId) return;
+      void respondToRemotePing();
+    });
+
+    const unsubStatus = callSignalingClient.on('device:status_changed', (payload: any) => {
+      const targetId = String(payload?.deviceId || '');
+      if (!targetId) return;
+      const status = payload?.status as TrackedDevice['status'] | undefined;
+      if (targetId === currentDeviceId && status) {
+        void applyDeviceRestriction({
+          status,
+          lostMessage: payload?.lostMessage,
+          lockedByUid: payload?.lockedByUid,
+          lockedByDeviceId: payload?.lockedByDeviceId,
+          lockedByDeviceName: payload?.lockedByDeviceName,
+          lockedAtMs: payload?.lockedAtMs,
+          updatedAtMs: payload?.updatedAtMs,
+          uid: currentUser.id,
+        });
+      }
+      if (status) {
+        setTrackedDevices((prev) =>
+          prev.map((d) =>
+            d.deviceId === targetId
+              ? {
+                  ...d,
+                  status,
+                  lostMessage:
+                    typeof payload?.lostMessage === 'string' ? payload.lostMessage : d.lostMessage,
+                  lockedByUid: payload?.lockedByUid ?? d.lockedByUid,
+                  lockedByDeviceId: payload?.lockedByDeviceId ?? d.lockedByDeviceId,
+                  lockedByDeviceName: payload?.lockedByDeviceName ?? d.lockedByDeviceName,
+                  lockedAtMs: payload?.lockedAtMs ?? d.lockedAtMs,
+                }
+              : d
+          )
+        );
+      }
+    });
+
+    const unsubPlaySound = callSignalingClient.on('device:play_sound', (payload: any) => {
+      const targetId = String(payload?.targetDeviceId || '');
+      if (targetId && targetId !== currentDeviceId) return;
+      void remoteAlarmAudio.start({
+        alarmId: payload?.alarmId,
+        startedAtMs: payload?.startedAtMs,
+        endsAtMs: payload?.endsAtMs,
+        triggeredByDeviceName: payload?.triggeredByDeviceName,
+      });
+    });
+
+    const unsubStopSound = callSignalingClient.on('device:stop_sound', (payload: any) => {
+      const targetId = String(payload?.targetDeviceId || '');
+      if (targetId && targetId !== currentDeviceId) return;
+      remoteAlarmAudio.stop();
+    });
+
+    const handleSwMessage = (event: MessageEvent) => {
+      const msgData = event.data;
+      if (!msgData || typeof msgData !== 'object') return;
+      if (msgData.type === 'TAMI_SW_LOCATION_PING') {
+        if (!msgData.targetDeviceId || msgData.targetDeviceId === currentDeviceId) {
+          void respondToRemotePing();
+        }
+      } else if (
+        msgData.type === 'TAMI_SW_LOCK_EVENT' ||
+        msgData.type === 'TAMI_SW_DEVICE_STATUS'
+      ) {
+        if (!msgData.targetDeviceId || msgData.targetDeviceId === currentDeviceId) {
+          void applyDeviceRestriction({
+            status: msgData.status || 'lost',
+            lostMessage: msgData.lostMessage,
+            lockedByUid: msgData.lockedByUid,
+            lockedByDeviceId: msgData.lockedByDeviceId,
+            lockedByDeviceName: msgData.lockedByDeviceName,
+            updatedAtMs: msgData.updatedAtMs,
+            uid: currentUser.id,
+          });
+        }
+      } else if (msgData.type === 'TAMI_SW_PLAY_SOUND') {
+        if (!msgData.targetDeviceId || msgData.targetDeviceId === currentDeviceId) {
+          void remoteAlarmAudio.start({
+            alarmId: msgData.alarmId,
+            startedAtMs: msgData.startedAtMs,
+            endsAtMs: msgData.endsAtMs,
+            triggeredByDeviceName: msgData.triggeredByDeviceName,
+          });
+        }
+      } else if (msgData.type === 'TAMI_SW_STOP_SOUND') {
+        if (!msgData.targetDeviceId || msgData.targetDeviceId === currentDeviceId) {
+          remoteAlarmAudio.stop();
+        }
+      }
+    };
+
+    if (typeof navigator !== 'undefined' && navigator.serviceWorker) {
+      navigator.serviceWorker.addEventListener('message', handleSwMessage);
+    }
+
+    return () => {
+      active = false;
+      if (geoWatchId !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
+        navigator.geolocation.clearWatch(geoWatchId);
+      }
+      unsubUpdated();
+      unsubDeleted();
+      unsubPresence();
+      unsubLocUpdate();
+      unsubPing();
+      unsubStatus();
+      unsubPlaySound();
+      unsubStopSound();
+      if (typeof navigator !== 'undefined' && navigator.serviceWorker) {
+        navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+      }
+    };
+  }, [applyDeviceRestriction, currentDeviceId, currentUser.id, isAuthenticated, refreshTrackedDevices]);
+
   return (
     <AppStateContext.Provider
       value={{
@@ -3226,6 +4099,21 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         setCompactFeed,
         isAiProcessing,
         setIsAiProcessing,
+        currentDeviceId,
+        trackedDevices,
+        deviceLockTombstone,
+        currentLiveGps,
+        gpsPermission,
+        requestBrowserGpsPermission,
+        refreshTrackedDevices,
+        refreshCurrentDeviceLockStatus,
+        captureAndBroadcastMyGps,
+        pingDeviceLocation,
+        executeDeviceSecurityAction,
+        remoteAlarmState,
+        requestRemoteAudioPermission,
+        triggerRemoteDeviceSound,
+        stopRemoteDeviceSound,
       }}
     >
       {children}

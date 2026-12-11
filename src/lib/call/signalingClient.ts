@@ -1,7 +1,8 @@
 import { io, type Socket } from 'socket.io-client';
 import { onIdTokenChanged } from 'firebase/auth';
 import { auth } from '@/src/lib/firebase/config';
-import type { CallSession, CallStatus } from '@/src/types/tami';
+import { getPersistentDeviceId } from '@/src/lib/device/deviceId';
+import type { CallSession, CallStatus, DeviceLocationPoint, DeviceStatus, TrackedDevice } from '@/src/types/tami';
 
 export type SignalingConnectionState = 'disconnected' | 'connecting' | 'connected';
 
@@ -51,6 +52,51 @@ export type SignalingEventMap = {
     micMuted: boolean;
     camOff: boolean;
     screenSharing: boolean;
+  };
+  'device:updated': TrackedDevice;
+  'device:deleted': { uid: string; deviceId: string };
+  'device:presence': { uid: string; deviceId: string; isOnline: boolean; updatedAtMs: number };
+  'device:location_update': {
+    uid: string;
+    deviceId: string;
+    isOnline: boolean;
+    location: DeviceLocationPoint;
+    updatedAtMs: number;
+  };
+  'device:ping_location': {
+    uid: string;
+    targetDeviceId: string;
+    requestedByDeviceId: string | null;
+    requestedAtMs: number;
+  };
+  'device:status_changed': {
+    uid: string;
+    deviceId: string;
+    status: DeviceStatus;
+    lostMessage: string;
+    lockedByUid: string | null;
+    lockedByDeviceId: string | null;
+    lockedByDeviceName: string | null;
+    lockedAtMs: number | null;
+    updatedAtMs: number;
+  };
+  'device:play_sound': {
+    uid: string;
+    targetDeviceId: string;
+    alarmId: string;
+    soundType: 'call_waiting';
+    audioUrl: string;
+    volume: number;
+    durationMs: number;
+    startedAtMs: number;
+    endsAtMs: number;
+    triggeredByDeviceId?: string | null;
+    triggeredByDeviceName?: string | null;
+  };
+  'device:stop_sound': {
+    uid: string;
+    targetDeviceId: string;
+    stoppedAtMs: number;
   };
 };
 
@@ -131,12 +177,13 @@ class CallSignalingClient {
       return;
     }
 
+    const deviceId = getPersistentDeviceId();
     const socket = io({
       path: '/socket.io',
       transports: ['websocket', 'polling'],
       auth: async (cb) => {
         const fresh = await getToken();
-        cb({ token: fresh || initialToken });
+        cb({ token: fresh || initialToken, deviceId });
       },
       reconnection: true,
       reconnectionAttempts: Infinity,
@@ -175,6 +222,14 @@ class CallSignalingClient {
       'webrtc:answer',
       'webrtc:ice-candidate',
       'call:media-state',
+      'device:updated',
+      'device:deleted',
+      'device:presence',
+      'device:location_update',
+      'device:ping_location',
+      'device:status_changed',
+      'device:play_sound',
+      'device:stop_sound',
     ];
 
     for (const evt of forwardedEvents) {
@@ -188,7 +243,7 @@ class CallSignalingClient {
       try {
         const nextToken = await user.getIdToken();
         if (this.socket) {
-          this.socket.auth = { token: nextToken };
+          this.socket.auth = { token: nextToken, deviceId };
         }
       } catch {
         // Non-fatal
@@ -326,6 +381,23 @@ class CallSignalingClient {
         resolve(res.calls as CallSession[]);
       });
     });
+  }
+
+  emitDeviceLocationStream(payload: {
+    deviceId?: string;
+    lat: number;
+    lng: number;
+    accuracy?: number;
+    address?: string;
+    source?: 'gps' | 'ip' | 'manual' | 'sw';
+    updatedAtMs?: number;
+  }) {
+    if (this.socket?.connected) {
+      this.socket.emit('device:location_stream', {
+        ...payload,
+        deviceId: payload.deviceId || getPersistentDeviceId(),
+      });
+    }
   }
 }
 

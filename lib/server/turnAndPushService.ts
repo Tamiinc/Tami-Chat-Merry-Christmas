@@ -281,6 +281,7 @@ export interface PushSubscriptionPayload {
     auth: string;
   };
   platform?: string;
+  deviceId?: string;
 }
 
 function makeSubDocId(uid: string, endpoint: string): string {
@@ -305,6 +306,7 @@ export async function saveUserPushSubscription(params: {
         auth: subscription.keys.auth,
       },
       platform: (subscription.platform || 'web').slice(0, 40),
+      ...(subscription.deviceId ? { deviceId: subscription.deviceId.slice(0, 120) } : {}),
       updatedAtMs: Date.now(),
     },
     dbToken
@@ -421,6 +423,89 @@ export async function sendIncomingCallPushNotifications(params: {
     sentCount,
     failedCount,
   });
+
+  return { configured: true, sentCount, failedCount };
+}
+
+export async function sendDeviceRemotePush(params: {
+  uid: string;
+  targetDeviceId: string;
+  payload: Record<string, unknown>;
+  dbToken: string | null;
+}): Promise<{ configured: boolean; sentCount: number; failedCount: number }> {
+  if (!ensureWebPushConfigured()) {
+    return { configured: false, sentCount: 0, failedCount: 0 };
+  }
+
+  const token = (await getOptionalServiceAccountToken().catch(() => null)) || params.dbToken;
+  if (!token) {
+    return { configured: true, sentCount: 0, failedCount: 0 };
+  }
+
+  let rows: Array<{ id: string; data: Record<string, any> }> = [];
+  try {
+    rows = await firestoreRunQuery(
+      {
+        from: [{ collectionId: 'push_subscriptions' }],
+        where: {
+          fieldFilter: {
+            field: { fieldPath: 'uid' },
+            op: 'EQUAL',
+            value: { stringValue: params.uid },
+          },
+        },
+        limit: 20,
+      },
+      token
+    );
+  } catch (err) {
+    logServerError('device_push_subscriptions_query_failed', err, { uid: params.uid });
+    return { configured: true, sentCount: 0, failedCount: 0 };
+  }
+
+  if (rows.length === 0) {
+    return { configured: true, sentCount: 0, failedCount: 0 };
+  }
+
+  const exactMatches = rows.filter(
+    (r) => typeof r.data?.deviceId === 'string' && r.data.deviceId === params.targetDeviceId
+  );
+  const targets = exactMatches.length > 0 ? exactMatches : rows;
+
+  const body = JSON.stringify({
+    ...params.payload,
+    targetDeviceId: params.targetDeviceId,
+    sentAtMs: Date.now(),
+  });
+
+  let sentCount = 0;
+  let failedCount = 0;
+
+  await Promise.all(
+    targets.map(async (row) => {
+      const endpoint = typeof row.data?.endpoint === 'string' ? row.data.endpoint : '';
+      const p256dh = typeof row.data?.keys?.p256dh === 'string' ? row.data.keys.p256dh : '';
+      const auth = typeof row.data?.keys?.auth === 'string' ? row.data.keys.auth : '';
+      if (!endpoint || !p256dh || !auth) return;
+
+      try {
+        await webpush.sendNotification(
+          { endpoint, keys: { p256dh, auth } },
+          body,
+          { TTL: 120, urgency: 'high' }
+        );
+        sentCount += 1;
+      } catch (err: any) {
+        failedCount += 1;
+        const statusCode = Number(err?.statusCode || 0);
+        if (statusCode === 404 || statusCode === 410) {
+          void firestoreDeleteDoc(`push_subscriptions/${encodeURIComponent(row.id)}`, token).catch(
+            () => {}
+          );
+        }
+      }
+    })
+  );
 
   return { configured: true, sentCount, failedCount };
 }

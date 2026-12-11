@@ -272,6 +272,22 @@ service cloud.firestore {
                       && !('privateKeyJwk' in request.resource.data);
       }
 
+      // Real-time tracked devices for OpenStreetMap location & remote lock/logout (strictly owner-only)
+      match /tracked_devices/{deviceId} {
+        allow read, delete: if isOwner(userId) && isValidId(deviceId);
+        allow create, update: if isOwner(userId)
+                              && isAccountActive(userId)
+                              && isValidId(deviceId)
+                              && request.resource.data.uid == userId
+                              && request.resource.data.deviceId == deviceId
+                              && request.resource.data.deviceName is string
+                              && request.resource.data.deviceName.size() > 0
+                              && request.resource.data.deviceName.size() <= 80
+                              && request.resource.data.status in ['active', 'locked', 'lost', 'logged_out']
+                              && request.resource.data.updatedAtMs is number
+                              && (!('lostMessage' in request.resource.data) || request.resource.data.lostMessage == null || (request.resource.data.lostMessage is string && request.resource.data.lostMessage.size() <= 240));
+      }
+
       // Saved bookmarks per user (owner-only)
       match /bookmarks/{postId} {
         allow read, write: if isOwner(userId);
@@ -1061,12 +1077,25 @@ service cloud.firestore {
                           && request.resource.data.expiresAtMs <= request.resource.data.createdAtMs + 605000000
                         )
                       )
+                      && (
+                        !('location' in request.resource.data)
+                        || request.resource.data.location == null
+                        || (
+                          request.resource.data.location is map
+                          && request.resource.data.location.lat is number
+                          && request.resource.data.location.lng is number
+                          && request.resource.data.location.lat >= -90
+                          && request.resource.data.location.lat <= 90
+                          && request.resource.data.location.lng >= -180
+                          && request.resource.data.location.lng <= 180
+                        )
+                      )
                       && request.resource.data.keys().hasOnly([
                         'senderId', 'senderName', 'senderAvatar', 'content', 'createdAt', 'createdAtMs',
                         'status', 'deliveredTo', 'readBy', 'mediaUrl', 'mediaStoragePath', 'mediaName',
                         'mediaSize', 'mediaMimeType', 'mediaType', 'mediaIv', 'mediaAssetId',
                         'fileVersion', 'isFileUpdated', 'fileUpdatedAtMs', 'fileUpdatedBy', 'previousFileVersions',
-                        'audioDuration', 'stickerId',
+                        'audioDuration', 'stickerId', 'location',
                         'replyTo', 'reactions', 'isEncrypted', 'encryptedPayload', 'isDisappearing',
                         'disappearingDurationSec', 'expiresAtMs', 'isSystemNotice', 'callEvent',
                         'poll', 'isPinned', 'pinnedBy', 'pinnedAtMs',

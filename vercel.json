@@ -37,6 +37,34 @@
       "destination": "/api/system?endpoint=ip-location"
     },
     {
+      "source": "/api/geocode/reverse",
+      "destination": "/api/devices?action=reverse-geocode"
+    },
+    {
+      "source": "/api/devices/check",
+      "destination": "/api/devices?action=check"
+    },
+    {
+      "source": "/api/devices/register",
+      "destination": "/api/devices?action=register"
+    },
+    {
+      "source": "/api/devices/location",
+      "destination": "/api/devices?action=location"
+    },
+    {
+      "source": "/api/devices/sw-location",
+      "destination": "/api/devices?action=sw-location"
+    },
+    {
+      "source": "/api/devices/ping-remote",
+      "destination": "/api/devices?action=ping-remote"
+    },
+    {
+      "source": "/api/devices/action",
+      "destination": "/api/devices?action=action"
+    },
+    {
       "source": "/api/maintenance",
       "destination": "/api/system?endpoint=maintenance"
     },

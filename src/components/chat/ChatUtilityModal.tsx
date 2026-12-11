@@ -13,6 +13,9 @@ import { Modal } from '@/src/components/ui/Modal';
 import { GradientButton } from '@/src/components/ui/GradientButton';
 import { TAMI_STICKERS } from '@/src/components/chat/stickerData';
 import { TamiStickerArtwork } from '@/src/components/chat/TamiStickerArt';
+import { OsmMapView } from '@/src/components/map/OsmMapView';
+import { reverseGeocodeCoords } from '@/src/lib/device/deviceTrackingService';
+import { getPersistentDeviceId } from '@/src/lib/device/deviceId';
 
 export type UtilityModalType =
   | 'location'
@@ -27,7 +30,15 @@ export type UtilityModalType =
 interface ChatUtilityModalProps {
   type: UtilityModalType;
   onClose: () => void;
-  onSendLocation: (loc: { lat: number; lng: number; address: string; title?: string }) => void;
+  onSendLocation: (loc: {
+    lat: number;
+    lng: number;
+    address: string;
+    title?: string;
+    accuracy?: number;
+    updatedAtMs?: number;
+    deviceId?: string;
+  }) => void;
   onSendReminder: (rem: { title: string; remindAtMs: number; repeatMode: string }) => void;
   onSendFontText: (text: string, fontStyle: string) => void;
   onSendGif: (url: string, name: string) => void;
@@ -62,10 +73,10 @@ export function ChatUtilityModal({
   onSendProduct,
   currentUser,
 }: ChatUtilityModalProps) {
-  // Real Geolocation & Manual Entry state
+  // Real Geolocation & OpenStreetMap Entry state
   const [locLoading, setLocLoading] = useState(false);
   const [locError, setLocError] = useState<string | null>(null);
-  const [locCoords, setLocCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [locCoords, setLocCoords] = useState<{ lat: number; lng: number; accuracy?: number } | null>(null);
   const [locTitle, setLocTitle] = useState('');
   const [locAddress, setLocAddress] = useState('');
 
@@ -94,7 +105,40 @@ export function ChatUtilityModal({
   const [isDrawing, setIsDrawing] = useState(false);
   const [undoStack, setUndoStack] = useState<ImageData[]>([]);
 
+  const handleRequestDeviceLocation = () => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setLocError('Trình duyệt không hỗ trợ định vị GPS. Vui lòng chạm trực tiếp lên bản đồ hoặc nhập địa chỉ.');
+      return;
+    }
+    setLocLoading(true);
+    setLocError(null);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const lat = Number(pos.coords.latitude.toFixed(6));
+        const lng = Number(pos.coords.longitude.toFixed(6));
+        const accuracy = Math.round(pos.coords.accuracy || 20);
+        setLocCoords({ lat, lng, accuracy });
+        if (!locTitle.trim()) setLocTitle('Vị trí hiện tại');
+        const resolvedAddr = await reverseGeocodeCoords(lat, lng);
+        setLocAddress(resolvedAddr);
+        setLocLoading(false);
+      },
+      (err) => {
+        setLocLoading(false);
+        if (err.code === err.PERMISSION_DENIED) {
+          setLocError('Quyền truy cập vị trí bị từ chối. Bạn có thể chạm lên bản đồ OpenStreetMap để chọn vị trí.');
+        } else {
+          setLocError('Không thể xác định tọa độ GPS lúc này. Bạn có thể chạm lên bản đồ để chọn.');
+        }
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  };
+
   useEffect(() => {
+    if (type === 'location' && !locCoords) {
+      handleRequestDeviceLocation();
+    }
     if (type === 'drawing' && canvasRef.current) {
       const canvas = canvasRef.current;
       canvas.width = canvas.parentElement?.clientWidth || 360;
@@ -107,34 +151,12 @@ export function ChatUtilityModal({
     }
   }, [type]);
 
-  const handleRequestDeviceLocation = () => {
-    if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setLocError('Trình duyệt không hỗ trợ định vị GPS. Vui lòng nhập địa chỉ thủ công.');
-      return;
-    }
-    setLocLoading(true);
+  const handlePickMapPoint = async (lat: number, lng: number) => {
+    setLocCoords({ lat, lng });
     setLocError(null);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const lat = Number(pos.coords.latitude.toFixed(6));
-        const lng = Number(pos.coords.longitude.toFixed(6));
-        setLocCoords({ lat, lng });
-        if (!locTitle.trim()) setLocTitle('Vị trí hiện tại');
-        if (!locAddress.trim()) {
-          setLocAddress(`Tọa độ GPS: ${lat}, ${lng} (±${Math.round(pos.coords.accuracy)}m)`);
-        }
-        setLocLoading(false);
-      },
-      (err) => {
-        setLocLoading(false);
-        if (err.code === err.PERMISSION_DENIED) {
-          setLocError('Quyền truy cập vị trí bị từ chối. Hãy cấp quyền hoặc nhập địa chỉ thủ công bên dưới.');
-        } else {
-          setLocError('Không thể xác định tọa độ lúc này. Vui lòng nhập địa chỉ thủ công bên dưới.');
-        }
-      },
-      { enableHighAccuracy: true, timeout: 10000 }
-    );
+    if (!locTitle.trim()) setLocTitle('Vị trí đã chọn');
+    const addr = await reverseGeocodeCoords(lat, lng);
+    setLocAddress(addr);
   };
 
   if (!type) return null;
@@ -216,22 +238,47 @@ export function ChatUtilityModal({
       maxWidthClass="max-w-2xl"
     >
       <div className="space-y-4">
-        {/* 1. Real Geolocation / Manual Address */}
+        {/* 1. Real OpenStreetMap Geolocation & Manual Entry */}
         {type === 'location' && (
           <div className="space-y-3">
-            <div className="w-full p-4 rounded-2xl bg-[#1A1E2B] border border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <OsmMapView
+              center={locCoords ? [locCoords.lat, locCoords.lng] : [10.776889, 106.700806]}
+              zoom={locCoords ? 16 : 13}
+              interactivePick
+              onPickLocation={(lat, lng) => void handlePickMapPoint(lat, lng)}
+              markers={
+                locCoords
+                  ? [
+                      {
+                        id: 'picked-loc',
+                        lat: locCoords.lat,
+                        lng: locCoords.lng,
+                        accuracy: locCoords.accuracy,
+                        title: locTitle.trim() || 'Vị trí sẽ gửi',
+                        subtitle: locAddress.trim() || undefined,
+                        isCurrentDevice: true,
+                        isOnline: true,
+                      },
+                    ]
+                  : []
+              }
+              selectedMarkerId={locCoords ? 'picked-loc' : null}
+              heightClass="h-56 sm:h-64"
+            />
+
+            <div className="w-full p-3.5 rounded-2xl bg-[#1A1E2B] border border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <span className="w-10 h-10 rounded-full bg-[#16A34A]/20 border border-[#22C55E]/40 text-[#4ADE80] flex items-center justify-center shrink-0">
-                  <MapPin className="w-5 h-5" />
+                <span className="w-9 h-9 rounded-full bg-[#16A34A]/20 border border-[#22C55E]/40 text-[#4ADE80] flex items-center justify-center shrink-0">
+                  <MapPin className="w-4 h-4" />
                 </span>
                 <div className="min-w-0">
                   <p className="text-xs font-bold text-[#F4F6FB] truncate">
                     {locCoords
-                      ? `${locCoords.lat}, ${locCoords.lng}`
-                      : 'Chưa lấy tọa độ từ thiết bị'}
+                      ? `${locCoords.lat}, ${locCoords.lng}${locCoords.accuracy ? ` (±${locCoords.accuracy}m)` : ''}`
+                      : 'Chạm bản đồ hoặc bấm Lấy vị trí hiện tại'}
                   </p>
                   <p className="text-[11px] text-[#8A93A6] truncate">
-                    Sử dụng GPS thực tế của thiết bị hoặc nhập địa chỉ cụ thể bên dưới
+                    Bản đồ OpenStreetMap theo thời gian thực
                   </p>
                 </div>
               </div>
@@ -240,14 +287,14 @@ export function ChatUtilityModal({
                 type="button"
                 disabled={locLoading}
                 onClick={handleRequestDeviceLocation}
-                className="min-h-[38px] px-3.5 rounded-xl bg-[#252A3D] hover:bg-[#2F354D] border border-white/[0.1] text-xs font-bold text-white inline-flex items-center gap-1.5 shrink-0 disabled:opacity-50 transition-colors"
+                className="min-h-[36px] px-3.5 rounded-xl bg-[#252A3D] hover:bg-[#2F354D] border border-white/[0.1] text-xs font-bold text-white inline-flex items-center gap-1.5 shrink-0 disabled:opacity-50 transition-colors"
               >
                 {locLoading ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin text-[#4ADE80]" />
                 ) : (
                   <LocateFixed className="w-3.5 h-3.5 text-[#4ADE80]" />
                 )}
-                <span>{locLoading ? 'Đang định vị...' : 'Lấy vị trí hiện tại'}</span>
+                <span>{locLoading ? 'Đang định vị...' : 'Lấy GPS hiện tại'}</span>
               </button>
             </div>
 
@@ -266,7 +313,7 @@ export function ChatUtilityModal({
                   type="text"
                   value={locTitle}
                   onChange={(e) => setLocTitle(e.target.value)}
-                  placeholder="Ví dụ: Văn phòng, Quán cà phê..."
+                  placeholder="Ví dụ: Vị trí hiện tại, Nhà riêng, Văn phòng..."
                   className="w-full px-4 py-2.5 rounded-2xl bg-[#1D2130] border border-white/[0.1] text-xs text-[#F4F6FB] placeholder-[#8A93A6] focus:outline-none focus:border-[#22C55E]"
                 />
               </div>
@@ -278,7 +325,7 @@ export function ChatUtilityModal({
                   type="text"
                   value={locAddress}
                   onChange={(e) => setLocAddress(e.target.value)}
-                  placeholder="Nhập địa chỉ hoặc sử dụng nút Lấy vị trí hiện tại..."
+                  placeholder="Nhập địa chỉ hoặc chạm bản đồ OpenStreetMap..."
                   className="w-full px-4 py-2.5 rounded-2xl bg-[#1D2130] border border-white/[0.1] text-xs text-[#F4F6FB] placeholder-[#8A93A6] focus:outline-none focus:border-[#22C55E]"
                 />
               </div>
@@ -293,6 +340,9 @@ export function ChatUtilityModal({
                   lng: locCoords?.lng ?? 0,
                   address: locAddress.trim() || `${locCoords?.lat}, ${locCoords?.lng}`,
                   title: locTitle.trim() || undefined,
+                  accuracy: locCoords?.accuracy,
+                  updatedAtMs: Date.now(),
+                  deviceId: getPersistentDeviceId(),
                 });
                 onClose();
               }}

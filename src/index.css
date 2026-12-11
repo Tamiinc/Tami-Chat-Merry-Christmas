@@ -445,9 +445,9 @@ html:not(.dark) .tami-ambient-orb-2 {
 
 .liquid-dock-shell {
   position: relative;
-  /* Balanced floating pill (~72% width on phones, max 350px, fixed full size) */
-  width: min(350px, 72vw);
-  max-width: 350px;
+  /* Balanced floating pill (~88% width on phones, max 380px for 4 tabs) */
+  width: min(380px, 88vw);
+  max-width: 380px;
   height: 56px;
   border-radius: 9999px;
   padding: 4px;
@@ -480,16 +480,16 @@ html:not(.dark) .tami-ambient-orb-2 {
 
 @media (min-width: 640px) {
   .liquid-dock-shell {
-    width: min(352px, 70vw);
-    max-width: 352px;
+    width: min(400px, 76vw);
+    max-width: 400px;
     height: 58px;
   }
 }
 
 @media (min-width: 1024px) {
   .tami-bottom-bar-wrap.is-chat-desktop .liquid-dock-shell {
-    width: min(296px, calc(100% - 20px));
-    max-width: 308px;
+    width: min(344px, calc(100% - 14px));
+    max-width: 356px;
   }
 }
 
@@ -771,16 +771,21 @@ html:not(.dark) .liquid-dock-shell:not(.is-tone-dark) #dockSlidingPill.dock-pill
     inset -2px 0 4px rgba(168, 85, 247, 0.18);
 }
 
-/* Layer C: Balanced Foreground Tab Items Row (3 tabs equally divided) */
+/* Layer C: Balanced Foreground Tab Items Row (4 tabs equally divided) */
 .dock-tabs-row {
   position: relative;
   z-index: 10;
   width: 100%;
   height: 100%;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   align-items: center;
   gap: 2px;
+}
+
+.tami-osm-div-icon {
+  background: transparent !important;
+  border: none !important;
 }
 
 .dock-item {
