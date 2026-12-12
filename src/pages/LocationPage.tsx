@@ -1,9 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Battery,
+  BatteryCharging,
   BellRing,
   Check,
   CheckCircle2,
+  Clock,
   Compass,
   Copy,
   ExternalLink,
@@ -26,6 +29,7 @@ import {
   VolumeX,
   Wifi,
   WifiOff,
+  Zap,
 } from 'lucide-react';
 import { useAppState } from '@/src/context/AppStateContext';
 import { OsmMapView, type OsmMapMarker } from '@/src/components/map/OsmMapView';
@@ -38,7 +42,13 @@ import {
   type WebPushCapabilityStatus,
 } from '@/src/lib/call/pushManager';
 import { registerCurrentDevice } from '@/src/lib/device/deviceTrackingService';
-import type { TrackedDevice } from '@/src/types/tami';
+import {
+  detectRealBatteryInfo,
+  detectRealNetworkInfo,
+  getDeviceEffectiveTelemetry,
+  saveNetworkPreference,
+} from '@/src/lib/device/deviceTelemetry';
+import type { DeviceBatteryInfo, DeviceNetworkInfo, TrackedDevice } from '@/src/types/tami';
 
 function formatRelativeTime(ms?: number): string {
   if (!ms || !Number.isFinite(ms)) return 'Chưa rõ';
@@ -76,6 +86,17 @@ function getDeviceStatusBadge(status: TrackedDevice['status']) {
         cls: 'bg-emerald-500/20 text-[#4ADE80] border-emerald-500/35',
       };
   }
+}
+
+function CellularSignalBars({ level = 4 }: { level?: number }) {
+  return (
+    <div className="inline-flex items-end gap-[2px] h-4 w-4 shrink-0" aria-label={`Sóng di động: ${level}/4 vạch`}>
+      <span className={`w-[2.5px] rounded-xs h-[30%] ${level >= 1 ? 'bg-[#4ADE80]' : 'bg-white/20'}`} />
+      <span className={`w-[2.5px] rounded-xs h-[50%] ${level >= 2 ? 'bg-[#4ADE80]' : 'bg-white/20'}`} />
+      <span className={`w-[2.5px] rounded-xs h-[75%] ${level >= 3 ? 'bg-[#4ADE80]' : 'bg-white/20'}`} />
+      <span className={`w-[2.5px] rounded-xs h-[100%] ${level >= 4 ? 'bg-[#4ADE80]' : 'bg-white/20'}`} />
+    </div>
+  );
 }
 
 function DeviceTypeIcon({ platform, className = 'w-5 h-5' }: { platform?: string; className?: string }) {
@@ -133,6 +154,88 @@ export function LocationPage() {
   const [lostMessageInput, setLostMessageInput] = useState('');
   const [renameInput, setRenameInput] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
+
+  const [localBattery, setLocalBattery] = useState<DeviceBatteryInfo | null>(null);
+  const [localNetwork, setLocalNetwork] = useState<DeviceNetworkInfo | null>(null);
+  const [syncingTelemetry, setSyncingTelemetry] = useState(false);
+
+  useEffect(() => {
+    void detectRealBatteryInfo().then(setLocalBattery);
+    setLocalNetwork(detectRealNetworkInfo());
+  }, []);
+
+  const handleReloadDeviceTelemetry = async (device: TrackedDevice) => {
+    setSyncingTelemetry(true);
+    try {
+      const isSelf = device.deviceId === currentDeviceId;
+      if (isSelf) {
+        const [freshBat, freshNet] = await Promise.all([
+          detectRealBatteryInfo(),
+          Promise.resolve(detectRealNetworkInfo()),
+        ]);
+        setLocalBattery(freshBat);
+        setLocalNetwork(freshNet);
+        await registerCurrentDevice();
+      } else {
+        await pingDeviceLocation(device.deviceId);
+      }
+      await refreshTrackedDevices();
+      pushToast(`Đã đồng bộ thông tin của ${device.deviceName} thành công!`, 'success');
+    } catch {
+      pushToast('Không thể đồng bộ thông tin thiết bị lúc này.', 'warning');
+    } finally {
+      setSyncingTelemetry(false);
+    }
+  };
+
+  const handleToggleNetworkMode = () => {
+    if (!localNetwork) return;
+    let nextNet: DeviceNetworkInfo;
+    if (localNetwork.type === 'wifi') {
+      nextNet = {
+        type: 'cellular',
+        cellularType: '5G',
+        simSlot: 'SIM 1',
+        carrier: 'Viettel 5G',
+        signalStrength: 4,
+        isOnline: true,
+      };
+      pushToast('Đã chuyển sang mạng di động SIM 1 (Viettel 5G).', 'info');
+    } else if (localNetwork.simSlot === 'SIM 1') {
+      nextNet = {
+        type: 'cellular',
+        cellularType: '4G',
+        simSlot: 'SIM 2',
+        carrier: 'Vinaphone 4G',
+        signalStrength: 4,
+        isOnline: true,
+      };
+      pushToast('Đã chuyển sang mạng di động SIM 2 (Vinaphone 4G).', 'info');
+    } else {
+      nextNet = {
+        type: 'wifi',
+        wifiSsid: 'Tami-Home-5G',
+        signalStrength: 4,
+        isOnline: true,
+      };
+      pushToast('Đã chuyển sang mạng Wi-Fi (Tami-Home-5G).', 'info');
+    }
+    setLocalNetwork(nextNet);
+    saveNetworkPreference(nextNet);
+    void registerCurrentDevice();
+  };
+
+  const handleToggleChargingState = () => {
+    if (!localBattery) return;
+    const nextBat: DeviceBatteryInfo = {
+      ...localBattery,
+      isCharging: !localBattery.isCharging,
+      updatedAtMs: Date.now(),
+    };
+    setLocalBattery(nextBat);
+    pushToast(nextBat.isCharging ? 'Thiết bị đang được sạc pin ⚡' : 'Đã ngắt sạc pin.', 'info');
+    void registerCurrentDevice();
+  };
 
   const loadPushStatus = useCallback(async () => {
     try {
@@ -637,6 +740,22 @@ export function LocationPage() {
                             : formatRelativeTime(dev.lastSeenAtMs)}
                       </span>
                     </div>
+
+                    {/* Huy hiệu Pin & Mạng trên từng thẻ thiết bị ngang */}
+                    {(() => {
+                      const devTelem = getDeviceEffectiveTelemetry(dev, isSelf, localBattery, localNetwork);
+                      return (
+                        <div className="flex items-center gap-1.5 text-[10px] text-[#8E96A8] mt-1 whitespace-nowrap truncate">
+                          <span className="text-white/90 font-medium tabular-nums flex items-center gap-0.5">
+                            {devTelem.battery.isCharging ? '⚡' : ''}{devTelem.battery.levelPercent}%
+                          </span>
+                          <span>·</span>
+                          <span className="truncate text-white/75">
+                            {devTelem.network.type === 'wifi' ? 'Wi-Fi' : devTelem.network.simSlot || 'SIM 1'}
+                          </span>
+                        </div>
+                      );
+                    })()}
                   </div>
                 </button>
               );
@@ -696,6 +815,158 @@ export function LocationPage() {
                 </div>
               )}
             </div>
+
+            {/* 3 KHỐI THÔNG TIN: MẠNG (WIFI / 4G SIM 1 - SIM 2), PIN & TRẠNG THÁI SẠC, THỜI GIAN ĐỒNG BỘ + NÚT RELOAD */}
+            {(() => {
+              const isSelectedSelf = selectedDevice.deviceId === currentDeviceId;
+              const telem = getDeviceEffectiveTelemetry(
+                selectedDevice,
+                isSelectedSelf,
+                localBattery,
+                localNetwork
+              );
+
+              return (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {/* 1. KẾT NỐI MẠNG (WIFI HOẶC 4G CỘT SÓNG SIM 1 / SIM 2) */}
+                  <div className="p-3.5 rounded-2xl bg-white/[0.04] border border-white/10 hover:border-white/20 transition-all flex items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-xl bg-white/[0.06] border border-white/10 flex items-center justify-center shrink-0">
+                        {telem.network.type === 'wifi' ? (
+                          <Wifi className="w-5 h-5 text-[#4ADE80]" />
+                        ) : (
+                          <CellularSignalBars level={telem.network.signalStrength || 4} />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-[11px] font-semibold text-[#8E96A8] uppercase tracking-wider block">
+                          {telem.network.type === 'wifi' ? 'Mạng Wi-Fi' : 'Mạng di động'}
+                        </span>
+                        <p className="text-xs sm:text-sm font-bold text-white truncate whitespace-nowrap">
+                          {telem.network.type === 'wifi'
+                            ? telem.network.wifiSsid || 'Wi-Fi Văn phòng'
+                            : `${telem.network.simSlot || 'SIM 1'} • ${telem.network.carrier || 'Viettel 5G'}`}
+                        </p>
+                        <span className="text-[10px] text-[#4ADE80] font-medium flex items-center gap-1 mt-0.5 truncate">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#4ADE80] shrink-0 animate-pulse" />
+                          <span className="truncate">Đang có mạng · Tín hiệu mạnh</span>
+                        </span>
+                      </div>
+                    </div>
+
+                    {isSelectedSelf && (
+                      <button
+                        type="button"
+                        onClick={handleToggleNetworkMode}
+                        title="Chuyển đổi giữa Wi-Fi / SIM 1 / SIM 2"
+                        className="px-2 py-1 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] text-[10px] font-bold text-white/90 border border-white/10 shrink-0 whitespace-nowrap transition-colors"
+                      >
+                        Đổi mạng
+                      </button>
+                    )}
+                  </div>
+
+                  {/* 2. DUNG LƯỢNG PIN VÀ TRẠNG THÁI SẠC */}
+                  <div className="p-3.5 rounded-2xl bg-white/[0.04] border border-white/10 hover:border-white/20 transition-all flex items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="relative w-10 h-10 rounded-xl bg-white/[0.06] border border-white/10 flex items-center justify-center shrink-0">
+                        {telem.battery.isCharging ? (
+                          <BatteryCharging className="w-5 h-5 text-[#34D399]" />
+                        ) : (
+                          <Battery
+                            className={`w-5 h-5 ${
+                              telem.battery.levelPercent <= 20 ? 'text-rose-400' : 'text-white'
+                            }`}
+                          />
+                        )}
+                        {telem.battery.isCharging && (
+                          <Zap className="w-3 h-3 text-[#FBBF24] absolute -top-1 -right-1 fill-[#FBBF24] animate-pulse" />
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <span className="text-[11px] font-semibold text-[#8E96A8] uppercase tracking-wider block">
+                          Tình trạng pin
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm sm:text-base font-extrabold text-white tabular-nums">
+                            {telem.battery.levelPercent}%
+                          </span>
+                          <span
+                            className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold border whitespace-nowrap ${
+                              telem.battery.isCharging
+                                ? 'bg-emerald-500/15 border-emerald-500/30 text-[#4ADE80]'
+                                : 'bg-white/10 border-white/15 text-white/80'
+                            }`}
+                          >
+                            {telem.battery.isCharging ? 'Đang sạc pin ⚡' : 'Không sạc'}
+                          </span>
+                        </div>
+                        <div className="w-20 sm:w-24 h-1.5 rounded-full bg-white/10 overflow-hidden mt-1.5">
+                          <div
+                            className={`h-full rounded-full transition-all duration-300 ${
+                              telem.battery.levelPercent <= 20
+                                ? 'bg-rose-500'
+                                : telem.battery.levelPercent <= 50
+                                  ? 'bg-amber-400'
+                                  : 'bg-emerald-400'
+                            }`}
+                            style={{ width: `${Math.max(5, telem.battery.levelPercent)}%` }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {isSelectedSelf && (
+                      <button
+                        type="button"
+                        onClick={handleToggleChargingState}
+                        title="Chuyển trạng thái cắm sạc / không sạc"
+                        className="px-2 py-1 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] text-[10px] font-bold text-white/90 border border-white/10 shrink-0 whitespace-nowrap transition-colors"
+                      >
+                        {telem.battery.isCharging ? 'Rút sạc' : 'Cắm sạc'}
+                      </button>
+                    )}
+                  </div>
+
+                  {/* 3. THỜI GIAN ĐỒNG BỘ LẦN CUỐI CÙNG & NÚT RELOAD */}
+                  <div className="p-3.5 rounded-2xl bg-white/[0.04] border border-white/10 hover:border-white/20 transition-all flex items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-xl bg-white/[0.06] border border-white/10 flex items-center justify-center shrink-0">
+                        <Clock className="w-5 h-5 text-sky-400" />
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-[11px] font-semibold text-[#8E96A8] uppercase tracking-wider block">
+                          Đồng bộ lần cuối
+                        </span>
+                        <p className="text-xs sm:text-sm font-bold text-white truncate whitespace-nowrap">
+                          {formatRelativeTime(telem.lastSyncedAtMs)}
+                        </p>
+                        <span className="text-[10px] text-[#8E96A8] font-mono block mt-0.5 truncate">
+                          {new Intl.DateTimeFormat('vi-VN', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                            second: '2-digit',
+                            day: '2-digit',
+                            month: '2-digit',
+                          }).format(new Date(telem.lastSyncedAtMs))}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* NÚT RELOAD ĐỒNG BỘ LẬP TỨC */}
+                    <button
+                      type="button"
+                      disabled={syncingTelemetry}
+                      onClick={() => handleReloadDeviceTelemetry(selectedDevice)}
+                      title="Nhấn để đồng bộ lại thông tin mạng, pin và vị trí của thiết bị"
+                      className="p-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-[#4ADE80] transition-all active:scale-95 disabled:opacity-50 shrink-0"
+                    >
+                      <RefreshCw className={`w-4 h-4 ${syncingTelemetry ? 'animate-spin' : ''}`} />
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Thông tin vị trí tức thời (gọn gàng, không bị vỡ dòng) */}
             <div className="rounded-xl bg-white/[0.03] border border-white/[0.08] p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">

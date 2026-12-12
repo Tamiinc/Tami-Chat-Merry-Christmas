@@ -51,7 +51,7 @@ export function ProfileStickyHeader({
 
   return (
     <div
-      className={`fixed left-0 right-0 z-30 top-[calc(36px+env(safe-area-inset-top,0px))] px-3 sm:px-6 transition-all duration-200 ${
+      className={`fixed left-0 right-0 z-30 top-[calc(8px+env(safe-area-inset-top,0px))] px-3 sm:px-6 transition-all duration-200 ${
         visible
           ? 'opacity-100 translate-y-0 pointer-events-auto'
           : 'opacity-0 -translate-y-2 pointer-events-none'

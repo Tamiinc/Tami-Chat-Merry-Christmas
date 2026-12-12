@@ -6,7 +6,6 @@ import { LanguageProvider } from '@/src/context/LanguageContext';
 import { LiquidGlassProvider } from '@/src/context/LiquidGlassContext';
 import { AppStateProvider, useAppState } from '@/src/context/AppStateContext';
 import { AppShell } from '@/src/components/layout/AppShell';
-import { TamiStatusBar } from '@/src/components/layout/TamiStatusBar';
 import { ToastContainer } from '@/src/components/ui/ToastContainer';
 import { CapabilityNoticeModal } from '@/src/components/ui/CapabilityNoticeModal';
 import { TamiScrollbar } from '@/src/components/ui/TamiScrollbar';
@@ -240,7 +239,6 @@ export default function App() {
                 <div className="tami-ambient-orb-1" />
                 <div className="tami-ambient-orb-2" />
               </div>
-              <TamiStatusBar />
               <AppShell>
                 <TamiRouter />
               </AppShell>

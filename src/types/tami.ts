@@ -1,3 +1,5 @@
+import { TAMI_CLOUD_LOGO_DATA_URI } from '@/src/lib/cloud/tamiCloudLogoBase64';
+
 export type RouteId =
   | 'chat'
   | 'location'
@@ -35,6 +37,24 @@ export interface DeviceRemoteAlarmState {
   triggeredByDeviceName?: string | null;
 }
 
+export interface DeviceNetworkInfo {
+  type: 'wifi' | 'cellular' | 'ethernet' | 'offline';
+  wifiSsid?: string;
+  cellularType?: '4G' | '5G' | 'LTE' | '3G';
+  simSlot?: 'SIM 1' | 'SIM 2';
+  carrier?: string;
+  signalStrength?: number; // 1 to 4
+  isOnline: boolean;
+}
+
+export interface DeviceBatteryInfo {
+  levelPercent: number; // 0 to 100
+  isCharging: boolean;
+  chargingTime?: number;
+  dischargingTime?: number;
+  updatedAtMs?: number;
+}
+
 export interface TrackedDevice {
   deviceId: string;
   uid: string;
@@ -55,6 +75,9 @@ export interface TrackedDevice {
   lockedAtMs?: number | null;
   activeAlarm?: DeviceRemoteAlarmState | null;
   location?: DeviceLocationPoint | null;
+  networkInfo?: DeviceNetworkInfo | null;
+  batteryInfo?: DeviceBatteryInfo | null;
+  lastSyncedAtMs?: number;
   lastSeenAtMs: number;
   createdAtMs: number;
   updatedAtMs: number;
@@ -848,8 +871,7 @@ export interface ToastItem {
 // ---------- Tami Cloud Types & Constants ----------
 
 export const TAMI_CLOUD_QUOTA_BYTES = 5 * 1024 * 1024 * 1024; // 5 GB = 5,368,709,120 bytes
-export const TAMI_CLOUD_LOGO_URL =
-  '/assets/aistudio/file_00000000ef8c81fabeb14634868b28bf_a77622f1.png';
+export const TAMI_CLOUD_LOGO_URL = TAMI_CLOUD_LOGO_DATA_URI;
 export const TAMI_CLOUD_CONVERSATION_PREFIX = 'cloud_';
 
 export type TamiCloudKind = 'image' | 'video' | 'file' | 'audio' | 'link' | 'text';

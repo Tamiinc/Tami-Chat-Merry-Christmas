@@ -47,6 +47,24 @@ export interface ServerDeviceRemoteAlarmState {
   triggeredByDeviceName?: string | null;
 }
 
+export interface ServerDeviceNetworkInfo {
+  type: 'wifi' | 'cellular' | 'ethernet' | 'offline';
+  wifiSsid?: string;
+  cellularType?: '4G' | '5G' | 'LTE' | '3G';
+  simSlot?: 'SIM 1' | 'SIM 2';
+  carrier?: string;
+  signalStrength?: number; // 1 to 4
+  isOnline: boolean;
+}
+
+export interface ServerDeviceBatteryInfo {
+  levelPercent: number; // 0 to 100
+  isCharging: boolean;
+  chargingTime?: number;
+  dischargingTime?: number;
+  updatedAtMs?: number;
+}
+
 export interface ServerTrackedDeviceRecord {
   deviceId: string;
   uid: string;
@@ -67,6 +85,9 @@ export interface ServerTrackedDeviceRecord {
   lockedAtMs?: number | null;
   activeAlarm?: ServerDeviceRemoteAlarmState | null;
   location?: ServerDeviceLocationPoint | null;
+  networkInfo?: ServerDeviceNetworkInfo | null;
+  batteryInfo?: ServerDeviceBatteryInfo | null;
+  lastSyncedAtMs?: number;
   lastSeenAtMs: number;
   createdAtMs: number;
   updatedAtMs: number;
@@ -733,6 +754,10 @@ export async function handleDeviceRequest(req: {
       lockedAtMs: existingLock?.lockedAtMs ?? existing?.lockedAtMs ?? null,
       activeAlarm: normalizeActiveAlarm(existing?.activeAlarm, nowMs),
       location: initialLocation,
+      networkInfo: (parsedBody.networkInfo as ServerDeviceNetworkInfo) || existing?.networkInfo || null,
+      batteryInfo: (parsedBody.batteryInfo as ServerDeviceBatteryInfo) || existing?.batteryInfo || null,
+      lastSyncedAtMs:
+        typeof parsedBody.lastSyncedAtMs === 'number' ? parsedBody.lastSyncedAtMs : nowMs,
       lastSeenAtMs: nowMs,
       createdAtMs: existing?.createdAtMs || nowMs,
       updatedAtMs: nowMs,
@@ -785,7 +810,14 @@ export async function handleDeviceRequest(req: {
 
     existing.isOnline = true;
     existing.lastSeenAtMs = nowMs;
+    existing.lastSyncedAtMs = nowMs;
     existing.updatedAtMs = nowMs;
+    if (parsedBody.networkInfo) {
+      existing.networkInfo = parsedBody.networkInfo as ServerDeviceNetworkInfo;
+    }
+    if (parsedBody.batteryInfo) {
+      existing.batteryInfo = parsedBody.batteryInfo as ServerDeviceBatteryInfo;
+    }
     existing.location = {
       lat: coords.lat,
       lng: coords.lng,

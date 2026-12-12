@@ -8,7 +8,11 @@ import {
   TAMI_DEVICE_IDB_NAME,
   TAMI_DEVICE_IDB_STORE,
 } from '@/src/lib/device/deviceId';
-import type { DeviceRemoteAlarmState, DeviceStatus, TrackedDevice } from '@/src/types/tami';
+import {
+  detectRealBatteryInfo,
+  detectRealNetworkInfo,
+} from '@/src/lib/device/deviceTelemetry';
+import type { DeviceBatteryInfo, DeviceNetworkInfo, DeviceRemoteAlarmState, DeviceStatus, TrackedDevice } from '@/src/types/tami';
 
 async function saveSwTokenToIdb(uid: string, deviceId: string, swToken: string): Promise<void> {
   if (typeof window === 'undefined' || typeof indexedDB === 'undefined') return;
@@ -55,6 +59,11 @@ export async function registerCurrentDevice(pushSubscribed?: boolean): Promise<{
   if (!token || !auth.currentUser) return { ok: false };
 
   const meta = detectDeviceMetadata();
+  const [batteryInfo, networkInfo] = await Promise.all([
+    detectRealBatteryInfo().catch(() => null),
+    Promise.resolve(detectRealNetworkInfo()),
+  ]);
+
   const res = await fetch('/api/devices/register', {
     method: 'POST',
     headers: {
@@ -63,6 +72,9 @@ export async function registerCurrentDevice(pushSubscribed?: boolean): Promise<{
     },
     body: JSON.stringify({
       ...meta,
+      batteryInfo,
+      networkInfo,
+      lastSyncedAtMs: Date.now(),
       ...(typeof pushSubscribed === 'boolean' ? { pushSubscribed } : {}),
     }),
   });

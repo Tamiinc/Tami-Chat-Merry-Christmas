@@ -66,7 +66,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   if (isAuthPage) {
     return (
-      <div className="min-h-screen flex flex-col pt-[calc(36px+env(safe-area-inset-top,0px))]">
+      <div className="min-h-screen flex flex-col pt-[env(safe-area-inset-top,0px)]">
         <main className="flex-1 flex items-center justify-center px-4 py-6 sm:py-10">
           {children}
         </main>
@@ -82,7 +82,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         isChatRoute
           ? 'h-[100dvh] max-h-[100dvh] overflow-hidden overscroll-none'
           : 'min-h-screen'
-      } flex flex-col pt-[calc(36px+env(safe-area-inset-top,0px))]`}
+      } flex flex-col pt-[env(safe-area-inset-top,0px)]`}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
@@ -98,7 +98,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {isChatRoute ? (
           <div className="w-full h-full flex-1 min-h-0 flex flex-col">{children}</div>
         ) : (
-          <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-6 sm:pt-6 sm:pb-8">
+          <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-1.5 pb-6 sm:pt-3 sm:pb-8">
             {children}
           </div>
         )}
