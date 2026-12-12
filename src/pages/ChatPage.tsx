@@ -3153,11 +3153,11 @@ export function ChatPage() {
                           : 'bg-[#090B0F]/95 hover:bg-black border-white/[0.11] hover:border-white/25 shadow-sm'
                       }`}
                     >
-                      <div className="relative shrink-0 w-11 h-11 flex items-center justify-center">
+                      <div className="relative shrink-0 w-11 h-11 rounded-full overflow-hidden bg-gradient-to-tr from-[#1E2330] to-[#121622] border border-white/15 shadow-md flex items-center justify-center">
                         <img
                           src={TAMI_CLOUD_LOGO_URL}
                           alt="Tami Cloud"
-                          className="w-11 h-11 object-contain select-none"
+                          className="w-full h-full object-cover select-none scale-105"
                           draggable={false}
                         />
                       </div>

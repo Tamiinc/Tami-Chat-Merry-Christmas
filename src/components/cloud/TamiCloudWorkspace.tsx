@@ -606,11 +606,14 @@ export function TamiCloudWorkspace({
                 </button>
               )}
 
-              <img
-                src={TAMI_CLOUD_LOGO_URL}
-                alt="Tami Cloud"
-                className="w-9 h-9 object-contain shrink-0"
-              />
+              <div className="relative shrink-0 w-9 h-9 rounded-full overflow-hidden bg-gradient-to-tr from-[#1E2330] to-[#121622] border border-white/15 shadow-sm flex items-center justify-center">
+                <img
+                  src={TAMI_CLOUD_LOGO_URL}
+                  alt="Tami Cloud"
+                  className="w-full h-full object-cover select-none scale-105"
+                  draggable={false}
+                />
+              </div>
 
               <div className="min-w-0">
                 <h2 className="text-[15px] font-bold text-white truncate">Tami Cloud</h2>

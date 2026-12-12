@@ -65,11 +65,14 @@ export function TamiCloudQuotaModal({
     <Modal open={open} onClose={onClose} title="Dung lượng lưu trữ Tami Cloud" maxWidthClass="max-w-md" darkSurface>
       <div className="space-y-4 py-1 text-white">
         <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-black/70 border border-white/10">
-          <img
-            src={TAMI_CLOUD_LOGO_URL}
-            alt="Tami Cloud"
-            className="w-11 h-11 object-contain shrink-0"
-          />
+          <div className="relative shrink-0 w-11 h-11 rounded-full overflow-hidden bg-gradient-to-tr from-[#1E2330] to-[#121622] border border-white/15 shadow-md flex items-center justify-center">
+            <img
+              src={TAMI_CLOUD_LOGO_URL}
+              alt="Tami Cloud"
+              className="w-full h-full object-cover select-none scale-105"
+              draggable={false}
+            />
+          </div>
           <div className="min-w-0 flex-1">
             <p className="text-sm font-bold text-white">Không gian lưu trữ cá nhân</p>
             <p className="text-xs text-white/60">Hạn mức miễn phí 5 GB riêng biệt cho tài khoản của bạn</p>
