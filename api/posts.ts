@@ -1,19 +1,32 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { handlePostsRequest } from '../lib/server/postsHandler.js';
+import { handleJournalsRequest } from '../lib/server/journalsHandler.js';
+import { handleEventsRequest } from '../lib/server/eventsHandler.js';
 
 /**
- * GET    /api/posts -> List public & own posts
- * POST   /api/posts -> Create authenticated post
- * PATCH  /api/posts -> Update own post
- * DELETE /api/posts -> Delete own post & cleanup media
+ * Unified Posts & Profile Content (Journals/Events) Serverless Function:
+ * - /api/posts -> Social posts CRUD
+ * - /api/journals -> Personal & business journals CRUD
+ * - /api/events -> Community events & RSVP
  */
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const result = await handlePostsRequest({
+  const section = String(req.query?.section || req.query?.type || '').toLowerCase();
+  const url = typeof req.url === 'string' ? req.url.toLowerCase() : '';
+  const requestEvent = {
     httpMethod: (req.method || 'GET').toUpperCase(),
     headers: req.headers as Record<string, string | string[] | undefined>,
     body: req.body ? JSON.stringify(req.body) : null,
     query: req.query as Record<string, string | string[] | undefined>,
-  });
+  };
+
+  let result;
+  if (section === 'events' || url.includes('/api/events')) {
+    result = await handleEventsRequest(requestEvent);
+  } else if (section === 'journals' || url.includes('/api/journals')) {
+    result = await handleJournalsRequest(requestEvent);
+  } else {
+    result = await handlePostsRequest(requestEvent);
+  }
 
   if (result.headers) {
     for (const [k, v] of Object.entries(result.headers)) {

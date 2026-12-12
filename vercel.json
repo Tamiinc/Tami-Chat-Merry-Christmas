@@ -78,19 +78,27 @@
     },
     {
       "source": "/api/journals",
-      "destination": "/api/profile-content?section=journals"
+      "destination": "/api/posts?section=journals"
     },
     {
       "source": "/api/events",
-      "destination": "/api/profile-content?section=events"
+      "destination": "/api/posts?section=events"
+    },
+    {
+      "source": "/api/cleanup",
+      "destination": "/api/system?endpoint=cleanup&source=vercel_cron"
     },
     {
       "source": "/api/cleanup-expired",
-      "destination": "/api/cleanup?source=http_trigger"
+      "destination": "/api/system?endpoint=cleanup&source=http_trigger"
     },
     {
       "source": "/api/cron/cleanup-expired",
-      "destination": "/api/cleanup?source=vercel_cron"
+      "destination": "/api/system?endpoint=cleanup&source=vercel_cron"
+    },
+    {
+      "source": "/api/files",
+      "destination": "/api/cloud?scope=chat_files"
     },
     {
       "source": "/api/verification/create",

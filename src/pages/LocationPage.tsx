@@ -2,8 +2,10 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   BellRing,
+  Check,
   CheckCircle2,
   Compass,
+  Copy,
   ExternalLink,
   Laptop,
   Loader2,
@@ -29,6 +31,7 @@ import { useAppState } from '@/src/context/AppStateContext';
 import { OsmMapView, type OsmMapMarker } from '@/src/components/map/OsmMapView';
 import { Modal } from '@/src/components/ui/Modal';
 import { GradientButton } from '@/src/components/ui/GradientButton';
+import { TAMI_ICON_STROKE } from '@/src/components/ui/TamiIcons';
 import {
   inspectWebPushStatus,
   subscribeIncomingCallWebPush,
@@ -41,11 +44,11 @@ function formatRelativeTime(ms?: number): string {
   if (!ms || !Number.isFinite(ms)) return 'Chưa rõ';
   const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
   if (diffSec < 12) return 'Vừa xong';
-  if (diffSec < 60) return `${diffSec} giây trước`;
+  if (diffSec < 60) return `${diffSec}s trước`;
   const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin} phút trước`;
+  if (diffMin < 60) return `${diffMin}p trước`;
   const diffHrs = Math.floor(diffMin / 60);
-  if (diffHrs < 24) return `${diffHrs} giờ trước`;
+  if (diffHrs < 24) return `${diffHrs}g trước`;
   const diffDays = Math.floor(diffHrs / 24);
   return `${diffDays} ngày trước`;
 }
@@ -64,12 +67,12 @@ function getDeviceStatusBadge(status: TrackedDevice['status']) {
       };
     case 'logged_out':
       return {
-        label: 'Đã đăng xuất từ xa',
+        label: 'Đã đăng xuất',
         cls: 'bg-rose-500/20 text-rose-300 border-rose-500/40',
       };
     default:
       return {
-        label: 'Đang hoạt động',
+        label: 'Trực tuyến',
         cls: 'bg-emerald-500/20 text-[#4ADE80] border-emerald-500/35',
       };
   }
@@ -87,8 +90,8 @@ function DeviceTypeIcon({ platform, className = 'w-5 h-5' }: { platform?: string
 }
 
 const PRESET_LOST_MESSAGES = [
-  'Thiết bị này thuộc quyền sở hữu của tôi. Vui lòng liên hệ số điện thoại hoặc email để trả lại máy.',
-  'Máy bị thất lạc. Xin giữ nguyên máy và nhắn tin qua tài khoản Tami Chat của tôi để nhận hậu tạ.',
+  'Thiết bị này thuộc quyền sở hữu của tôi. Vui lòng liên hệ để hoàn trả máy.',
+  'Máy bị thất lạc. Xin giữ nguyên máy và liên hệ tài khoản Tami Chat để nhận hậu tạ.',
   'Phiên truy cập đã bị khóa bảo mật từ xa bởi chủ sở hữu.',
 ];
 
@@ -162,7 +165,7 @@ export function LocationPage() {
     return () => window.clearInterval(id);
   }, [hasAnyActiveDeviceAlarm]);
 
-  // Merge live browser GPS into the current device card if server device doesn't have a newer point
+  // Merge live browser GPS into current device point if server record isn't newer
   const effectiveDevices = useMemo<TrackedDevice[]>(() => {
     if (!isAuthenticated) {
       if (!currentLiveGps) return [];
@@ -170,7 +173,7 @@ export function LocationPage() {
         {
           deviceId: currentDeviceId,
           uid: 'local',
-          deviceName: 'Thiết bị hiện tại (Chưa đăng nhập)',
+          deviceName: 'Thiết bị này',
           platform: 'desktop',
           browser: 'Trình duyệt web',
           os: 'Hệ thống',
@@ -218,7 +221,7 @@ export function LocationPage() {
         title: d.deviceId === currentDeviceId ? `${d.deviceName} (Thiết bị này)` : d.deviceName,
         subtitle:
           d.location?.address ||
-          (d.city ? `Khu vực IP: ${d.city}` : `${d.os} · ${d.browser}`),
+          (d.city ? `Khu vực: ${d.city}` : `${d.os} · ${d.browser}`),
         status: d.status,
         isCurrentDevice: d.deviceId === currentDeviceId,
         isOnline: d.isOnline,
@@ -286,7 +289,7 @@ export function LocationPage() {
         await pingDeviceLocation(device.deviceId);
         window.setTimeout(() => {
           void refreshTrackedDevices();
-        }, 2500);
+        }, 2200);
       }
     } finally {
       setPingingIds((prev) => ({ ...prev, [device.deviceId]: false }));
@@ -314,12 +317,9 @@ export function LocationPage() {
         await registerCurrentDevice(true);
         await refreshTrackedDevices();
         await loadPushStatus();
-        pushToast('Đã kích hoạt định vị & cảnh báo nền qua Web Push.', 'success');
+        pushToast('Đã kích hoạt định vị nền qua Web Push.', 'success');
       } else {
-        pushToast(
-          res.reason || 'Trình duyệt chưa cấp quyền thông báo hoặc chưa hỗ trợ Web Push.',
-          'warning'
-        );
+        pushToast(res.reason || 'Trình duyệt chưa cấp quyền thông báo.', 'warning');
       }
     } finally {
       setEnablingPush(false);
@@ -402,156 +402,64 @@ export function LocationPage() {
     }
   };
 
+  const handleCopyCoords = async (lat: number, lng: number) => {
+    try {
+      await navigator.clipboard.writeText(`${lat.toFixed(6)}, ${lng.toFixed(6)}`);
+      pushToast('Đã sao chép tọa độ vào bộ nhớ tạm.', 'success');
+    } catch {
+      pushToast('Không thể sao chép trên trình duyệt này.', 'warning');
+    }
+  };
+
   return (
-    <div className="space-y-5 sm:space-y-6 pb-8">
-      {/* Page Header */}
-      <div className="tami-glass rounded-3xl p-4 sm:p-6 border border-[var(--tami-glass-specular)]">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div className="flex items-start gap-3.5">
-            <div className="w-12 h-12 rounded-2xl tami-gradient text-white flex items-center justify-center shrink-0 shadow-lg shadow-emerald-600/20">
-              <Compass className="w-6 h-6" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-xl sm:text-2xl font-extrabold tami-gradient-text tracking-tight">
-                  Định vị & Bảo mật thiết bị
-                </h1>
-                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-[#4ADE80] border border-emerald-500/30">
-                  OpenStreetMap · Thời gian thực
-                </span>
-              </div>
-              <p className="text-xs sm:text-sm text-[var(--tami-text-secondary)] mt-1">
-                Theo dõi vị trí thời gian thực các thiết bị đã đăng nhập, định vị từ xa kể cả khi đang chạy nền, khóa hoặc đăng xuất máy bị mất.
-              </p>
-            </div>
+    <div className="space-y-4 pb-6">
+      {/* Top Header & Compact Status Pills (Zero wrapping text) */}
+      <div className="flex flex-wrap items-center justify-between gap-3 px-1">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-9 h-9 rounded-2xl bg-gradient-to-tr from-[#16A34A] to-[#22C55E] text-white flex items-center justify-center shrink-0 shadow-md">
+            <Compass strokeWidth={TAMI_ICON_STROKE} className="w-5 h-5" />
           </div>
-
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <GradientButton
-              type="button"
-              size="sm"
-              onClick={() => void handleUpdateMyGps()}
-              disabled={capturingGps}
-            >
-              <span className="inline-flex items-center gap-1.5">
-                {capturingGps ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <Navigation className="w-4 h-4" />
-                )}
-                <span>Cập nhật GPS ngay</span>
+          <div className="min-w-0">
+            <h1 className="text-base sm:text-lg font-extrabold text-white truncate whitespace-nowrap flex items-center gap-1.5">
+              <span>Định vị thiết bị</span>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-[#4ADE80] border border-emerald-500/30 shrink-0">
+                OpenStreetMap
               </span>
-            </GradientButton>
-
-            {isAuthenticated && (
-              <button
-                type="button"
-                onClick={() => void handleRefreshAll()}
-                disabled={refreshingList}
-                className="px-3.5 py-2 rounded-2xl tami-glass-strong border border-[var(--tami-border)] text-xs font-semibold text-[var(--tami-text-primary)] hover:bg-[var(--tami-glass-subtle)] transition-colors inline-flex items-center gap-1.5"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${refreshingList ? 'animate-spin' : ''}`} />
-                <span>Làm mới</span>
-              </button>
-            )}
+            </h1>
+            <p className="text-[11px] text-[#8E96A8] truncate whitespace-nowrap">
+              {effectiveDevices.length} thiết bị liên kết · Thời gian thực
+            </p>
           </div>
         </div>
 
-        {/* Browser GPS Permission Status Banner */}
-        <div className="mt-4 pt-3.5 border-t border-[var(--tami-divider)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-2.5 text-xs">
-            {gpsPermission === 'granted' ? (
-              <CheckCircle2 className="w-4 h-4 text-[#4ADE80] shrink-0 mt-0.5" />
-            ) : (
-              <AlertTriangle
-                className={`w-4 h-4 shrink-0 mt-0.5 ${
-                  gpsPermission === 'denied' ? 'text-red-400' : 'text-amber-400'
-                }`}
-              />
-            )}
-            <div className="space-y-0.5">
-              <p className="font-semibold text-[var(--tami-text-primary)]">
-                {gpsPermission === 'granted'
-                  ? 'Trình duyệt đã cấp quyền truy cập GPS thời gian thực'
-                  : gpsPermission === 'denied'
-                    ? 'Trình duyệt đang từ chối quyền vị trí GPS'
-                    : gpsPermission === 'unsupported'
-                      ? 'Trình duyệt này không hỗ trợ Geolocation GPS'
-                      : 'Cần cấp quyền GPS từ trình duyệt để định vị chính xác'}
-              </p>
-              <p className="text-[11px] text-[var(--tami-text-muted)] leading-relaxed">
-                {gpsPermission === 'granted'
-                  ? 'Tọa độ thiết bị sẽ tự động đồng bộ liên tục qua OpenStreetMap và sẵn sàng phản hồi lệnh định vị từ xa.'
-                  : gpsPermission === 'denied'
-                    ? 'Hãy bấm vào biểu tượng ổ khóa hoặc cài đặt trang web trên thanh địa chỉ trình duyệt, chuyển Vị trí (Location) sang Cho phép rồi bấm Thử lại.'
-                    : 'Bấm "Cấp quyền GPS ngay" để trình duyệt hiển thị hộp thoại xin quyền truy cập vị trí của thiết bị.'}
-              </p>
-            </div>
-          </div>
-
+        {/* Quick Permission & Sync Pills */}
+        <div className="flex items-center gap-2 shrink-0">
           {gpsPermission !== 'granted' && gpsPermission !== 'unsupported' && (
             <button
               type="button"
+              disabled={capturingGps}
               onClick={async () => {
                 setCapturingGps(true);
                 try {
                   const res = await requestBrowserGpsPermission();
                   if (res === 'granted') {
-                    pushToast('Đã cấp quyền GPS và cập nhật tọa độ thành công.', 'success');
-                  } else if (res === 'denied') {
-                    pushToast(
-                      'Trình duyệt vẫn đang chặn GPS. Hãy mở khóa quyền Vị trí trên thanh địa chỉ.',
-                      'warning'
-                    );
+                    pushToast('Đã cấp quyền GPS thành công.', 'success');
                   }
                 } finally {
                   setCapturingGps(false);
                 }
               }}
-              disabled={capturingGps}
-              className="shrink-0 px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#16A34A] to-[#DC2626] text-white text-xs font-bold shadow-md hover:opacity-90 disabled:opacity-60 inline-flex items-center gap-1.5 self-start sm:self-center"
+              className="px-3 py-1.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-[#4ADE80] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
             >
-              {capturingGps ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Navigation className="w-3.5 h-3.5" />
-              )}
-              <span>{gpsPermission === 'denied' ? 'Thử cấp quyền GPS lại' : 'Cấp quyền GPS ngay'}</span>
+              {capturingGps ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Navigation className="w-3.5 h-3.5" />}
+              <span>Cấp GPS</span>
             </button>
           )}
-        </div>
-
-        {/* Browser Remote Max-Volume Audio Permission Status Banner */}
-        <div className="mt-4 pt-3.5 border-t border-[var(--tami-divider)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-2.5 text-xs">
-            {remoteAlarmState.audioPermission === 'granted' ? (
-              <CheckCircle2 className="w-4 h-4 text-[#4ADE80] shrink-0 mt-0.5" />
-            ) : (
-              <Volume2
-                className={`w-4 h-4 shrink-0 mt-0.5 ${
-                  remoteAlarmState.audioPermission === 'blocked' ? 'text-red-400' : 'text-amber-400'
-                }`}
-              />
-            )}
-            <div className="space-y-0.5">
-              <p className="font-semibold text-[var(--tami-text-primary)]">
-                {remoteAlarmState.audioPermission === 'granted'
-                  ? 'Đã cấp quyền phát âm thanh từ xa (Âm lượng tối đa · Âm chờ cuộc gọi · 5 phút)'
-                  : remoteAlarmState.audioPermission === 'blocked'
-                    ? 'Trình duyệt đang chặn tự động phát âm thanh từ xa'
-                    : 'Cấp quyền phát âm thanh từ xa để thiết bị tự đổ chuông ở mức to nhất'}
-              </p>
-              <p className="text-[11px] text-[var(--tami-text-muted)] leading-relaxed">
-                {remoteAlarmState.audioPermission === 'granted'
-                  ? 'Khi nhận lệnh phát âm thanh từ xa, trình duyệt sẽ phát âm chờ cuộc gọi liên tục 5 phút ở mức âm lượng tối đa (100% + khuếch đại) bất kể âm lượng chuông trong ứng dụng.'
-                  : 'Bấm "Cấp quyền phát âm thanh ngay" để mở khóa tự động phát âm thanh trên trình duyệt khi kích hoạt tìm thiết bị từ xa.'}
-              </p>
-            </div>
-          </div>
 
           {remoteAlarmState.audioPermission !== 'granted' && (
             <button
               type="button"
+              disabled={requestingAudioPerm}
               onClick={async () => {
                 setRequestingAudioPerm(true);
                 try {
@@ -560,116 +468,39 @@ export function LocationPage() {
                   setRequestingAudioPerm(false);
                 }
               }}
-              disabled={requestingAudioPerm}
-              className="shrink-0 px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#DC2626] to-[#16A34A] text-white text-xs font-bold shadow-md hover:opacity-90 disabled:opacity-60 inline-flex items-center gap-1.5 self-start sm:self-center"
+              className="px-3 py-1.5 rounded-full bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/35 text-sky-300 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
             >
-              {requestingAudioPerm ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Volume2 className="w-3.5 h-3.5" />
-              )}
-              <span>
-                {remoteAlarmState.audioPermission === 'blocked'
-                  ? 'Thử cấp quyền âm thanh lại'
-                  : 'Cấp quyền phát âm thanh ngay'}
-              </span>
+              {requestingAudioPerm ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Volume2 className="w-3.5 h-3.5" />}
+              <span>Quyền âm thanh</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            disabled={capturingGps}
+            onClick={() => void handleUpdateMyGps()}
+            className="px-3 py-1.5 rounded-full bg-gradient-to-r from-[#16A34A] to-[#22C55E] text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shadow-md hover:brightness-110 active:scale-95 transition-all"
+          >
+            {capturingGps ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Navigation className="w-3.5 h-3.5" />}
+            <span>GPS của tôi</span>
+          </button>
+
+          {isAuthenticated && (
+            <button
+              type="button"
+              disabled={refreshingList}
+              onClick={() => void handleRefreshAll()}
+              title="Làm mới dữ liệu thiết bị"
+              className="w-8 h-8 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/10 text-white flex items-center justify-center shrink-0 transition-colors"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${refreshingList ? 'animate-spin' : ''}`} />
             </button>
           )}
         </div>
-
-        {/* Background Remote Geolocation / Web Push Status Bar */}
-        {isAuthenticated && pushStatus && (
-          <div className="mt-4 pt-3.5 border-t border-[var(--tami-divider)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-start gap-2.5 text-xs">
-              {pushStatus.subscribed ? (
-                <CheckCircle2 className="w-4 h-4 text-[#4ADE80] shrink-0 mt-0.5" />
-              ) : (
-                <BellRing className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-              )}
-              <div className="space-y-0.5">
-                <p className="font-semibold text-[var(--tami-text-primary)]">
-                  {pushStatus.subscribed
-                    ? 'Định vị nền (Web Push + Service Worker) đã sẵn sàng trên thiết bị này'
-                    : 'Bật Web Push để định vị & khóa thiết bị từ xa ngay cả khi không mở trang web'}
-                </p>
-                <p className="text-[11px] text-[var(--tami-text-muted)] leading-relaxed">
-                  {pushStatus.subscribed
-                    ? 'Khi nhận lệnh định vị từ xa, Service Worker sẽ báo cáo ngay tọa độ mới nhất và đánh thức ứng dụng. Lưu ý: trình duyệt di động có thể giới hạn truy cập chip GPS nếu trình duyệt bị tắt hoàn toàn khỏi bộ nhớ.'
-                    : pushStatus.limitationNote ||
-                      'Cấp quyền thông báo nền giúp máy chủ gửi tín hiệu đánh thức thiết bị khi trang web đóng.'}
-                </p>
-              </div>
-            </div>
-
-            {!pushStatus.subscribed && (
-              <button
-                type="button"
-                onClick={() => void handleEnableBackgroundPush()}
-                disabled={enablingPush}
-                className="shrink-0 px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#16A34A] to-[#DC2626] text-white text-xs font-bold shadow-md hover:opacity-90 disabled:opacity-60 inline-flex items-center gap-1.5 self-start sm:self-center"
-              >
-                {enablingPush ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Radio className="w-3.5 h-3.5" />
-                )}
-                <span>Bật định vị nền</span>
-              </button>
-            )}
-          </div>
-        )}
       </div>
 
-      {/* Guest Call-to-Action */}
-      {!isAuthenticated && (
-        <div className="tami-glass rounded-3xl p-4 sm:p-5 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <ShieldAlert className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
-            <div>
-              <p className="text-sm font-bold text-[var(--tami-text-primary)]">
-                Bạn đang ở chế độ xem bản đồ cục bộ
-              </p>
-              <p className="text-xs text-[var(--tami-text-secondary)] mt-0.5">
-                Đăng nhập tài khoản để đồng bộ toàn bộ thiết bị, định vị từ xa theo thời gian thực, khóa máy bị mất và đăng xuất từ xa.
-              </p>
-            </div>
-          </div>
-          <GradientButton type="button" size="sm" onClick={() => navigate('login')}>
-            Đăng nhập ngay
-          </GradientButton>
-        </div>
-      )}
-
-      {/* Main Interactive OpenStreetMap Canvas */}
-      <div className="tami-glass rounded-3xl p-3 sm:p-4 border border-[var(--tami-glass-specular)] space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-          <div className="flex items-center gap-2">
-            <MapPin className="w-4 h-4 text-[#4ADE80]" />
-            <span className="text-xs sm:text-sm font-bold text-[var(--tami-text-primary)]">
-              Bản đồ vị trí thiết bị ({mapMarkers.length})
-            </span>
-          </div>
-          {selectedDevice?.location && (
-            <div className="flex items-center gap-2 text-[11px] text-[var(--tami-text-secondary)]">
-              <span className="font-semibold text-[var(--tami-text-primary)] truncate max-w-[200px]">
-                {selectedDevice.deviceName}
-              </span>
-              <span className="font-mono text-[10px] opacity-80">
-                {selectedDevice.location.lat.toFixed(5)}, {selectedDevice.location.lng.toFixed(5)}
-              </span>
-              <a
-                href={`https://www.openstreetmap.org/?mlat=${selectedDevice.location.lat}&mlon=${selectedDevice.location.lng}#map=17/${selectedDevice.location.lat}/${selectedDevice.location.lng}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-[#4ADE80] hover:underline font-semibold"
-              >
-                <span>Mở OSM</span>
-                <ExternalLink className="w-3 h-3" />
-              </a>
-            </div>
-          )}
-        </div>
-
+      {/* 1. Ở TRÊN CÙNG LÀ BẢN ĐỒ (OpenStreetMap Interactive Canvas) */}
+      <div className="relative rounded-3xl overflow-hidden border border-white/12 shadow-[0_12px_40px_rgba(0,0,0,0.5)] bg-[#0A0C10]">
         <OsmMapView
           center={mapCenter}
           zoom={15}
@@ -677,363 +508,376 @@ export function LocationPage() {
           selectedMarkerId={selectedDeviceId}
           onSelectMarker={(id) => setSelectedDeviceId(id)}
           fitBounds={mapMarkers.length > 1 && !selectedDeviceId}
-          heightClass="h-[340px] sm:h-[420px]"
+          heightClass="h-[320px] sm:h-[400px] md:h-[430px]"
         />
 
+        {/* Floating Specular Glass Info Chip Over Map */}
         {selectedDevice && (
-          <div className="rounded-2xl bg-[var(--tami-surface-subtle)]/70 border border-[var(--tami-border)] px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-            <div className="min-w-0 space-y-0.5">
-              <p className="font-bold text-[var(--tami-text-primary)] truncate">
-                {selectedDevice.deviceName}
-                {selectedDevice.deviceId === currentDeviceId ? ' · Thiết bị hiện tại' : ''}
-              </p>
-              <p className="text-[var(--tami-text-secondary)] truncate">
-                {selectedDevice.location?.address ||
-                  (selectedDevice.city
-                    ? `Ước lượng theo IP: ${selectedDevice.city}`
-                    : 'Chưa nhận được tọa độ GPS — hãy bấm "Định vị từ xa" hoặc "Cập nhật GPS ngay".')}
-              </p>
-            </div>
-            {selectedDevice.location && (
-              <div className="flex items-center gap-2 shrink-0 text-[11px]">
-                <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-[#4ADE80] font-semibold">
-                  {selectedDevice.location.source === 'gps'
-                    ? `GPS ±${Math.round(selectedDevice.location.accuracy || 20)}m`
-                    : selectedDevice.location.source === 'sw'
-                      ? 'Nền (SW)'
-                      : 'IP / Mạng'}
+          <div className="absolute top-3 left-3 right-3 sm:right-auto sm:max-w-md z-[500] pointer-events-auto">
+            <div className="px-3.5 py-2 rounded-2xl bg-black/85 backdrop-blur-2xl border border-white/15 text-white flex items-center justify-between gap-3 shadow-xl">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#4ADE80] shrink-0 animate-pulse" />
+                <span className="text-xs font-bold text-white truncate whitespace-nowrap">
+                  {selectedDevice.deviceName}
                 </span>
-                <span className="text-[var(--tami-text-muted)]">
-                  {formatRelativeTime(selectedDevice.location.updatedAtMs)}
-                </span>
+                {selectedDevice.location && (
+                  <span className="text-[11px] font-mono text-[#8E96A8] truncate whitespace-nowrap hidden sm:inline">
+                    {selectedDevice.location.lat.toFixed(4)}, {selectedDevice.location.lng.toFixed(4)}
+                  </span>
+                )}
               </div>
-            )}
+
+              {selectedDevice.location && (
+                <a
+                  href={`https://www.openstreetmap.org/?mlat=${selectedDevice.location.lat}&mlon=${selectedDevice.location.lng}#map=17/${selectedDevice.location.lat}/${selectedDevice.location.lng}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-[#4ADE80] hover:underline whitespace-nowrap shrink-0"
+                >
+                  <span>Mở OSM</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              )}
+            </div>
           </div>
         )}
       </div>
 
-      {/* Tracked Devices List */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between px-1">
-          <h2 className="text-base sm:text-lg font-extrabold text-[var(--tami-text-primary)] flex items-center gap-2">
-            <ShieldCheck className="w-5 h-5 text-[#4ADE80]" />
-            <span>Thiết bị đã đăng nhập ({effectiveDevices.length})</span>
-          </h2>
-          <span className="text-[11px] text-[var(--tami-text-muted)]">
-            Chỉ thiết bị & tài khoản đã khóa mới mở khóa lại được
+      {/* 2. Ở DƯỚI LÀ NGĂN (Compartment): DÒNG NGANG THIẾT BỊ + MỤC THAO TÁC KHI BẤM VÀO */}
+      <div className="rounded-3xl bg-[#0D0F16]/92 backdrop-blur-2xl border border-white/10 p-3.5 sm:p-5 space-y-4 shadow-2xl">
+        <div className="flex items-center justify-between gap-2 px-1">
+          <div className="flex items-center gap-2">
+            <ShieldCheck strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#4ADE80]" />
+            <span className="text-xs sm:text-sm font-bold text-white uppercase tracking-wider whitespace-nowrap">
+              Thiết bị đã kết nối ({effectiveDevices.length})
+            </span>
+          </div>
+          <span className="text-[11px] text-[#8E96A8] whitespace-nowrap truncate">
+            Nhấn vào thiết bị để hiển thị thao tác từ xa
           </span>
         </div>
 
-        {effectiveDevices.length === 0 ? (
-          <div className="tami-glass rounded-3xl p-8 text-center border border-[var(--tami-border)] space-y-2">
-            <Compass className="w-10 h-10 mx-auto text-[var(--tami-text-muted)] opacity-70" />
-            <p className="text-sm font-bold text-[var(--tami-text-primary)]">
-              Chưa ghi nhận thiết bị hoặc tọa độ nào
-            </p>
-            <p className="text-xs text-[var(--tami-text-secondary)]">
-              Nhấn &quot;Cập nhật GPS ngay&quot; để cấp quyền vị trí và hiển thị thiết bị này trên bản đồ OpenStreetMap.
-            </p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {effectiveDevices.map((dev) => {
+        {/* DÒNG THIẾT BỊ THEO DÒNG NGANG (Giống kiểu chat, bo tròn 4 góc) */}
+        <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar py-1 px-0.5">
+          {effectiveDevices.length === 0 ? (
+            <div className="w-full py-8 text-center text-xs text-[#8E96A8] whitespace-nowrap">
+              Chưa có thiết bị nào. Nhấn &ldquo;GPS của tôi&rdquo; để thêm thiết bị này.
+            </div>
+          ) : (
+            effectiveDevices.map((dev) => {
               const isSelf = dev.deviceId === currentDeviceId;
               const isSelected = dev.deviceId === selectedDeviceId;
-              const badge = getDeviceStatusBadge(dev.status);
               const isRestricted = dev.status !== 'active';
-              const canUnlockHere =
-                isAuthenticated &&
-                isRestricted &&
-                !isSelf &&
-                dev.lockedByUid === currentUser.id &&
-                dev.lockedByDeviceId === currentDeviceId;
-
-              const isPinging = Boolean(pingingIds[dev.deviceId]);
-              const isUnlocking = Boolean(pingingIds[`unlock:${dev.deviceId}`]);
-              const isSoundBusy = Boolean(soundBusyIds[dev.deviceId]);
-              const serverAlarmActive = Boolean(dev.activeAlarm && dev.activeAlarm.endsAtMs > alarmClockMs);
-              const isAlarmActive = serverAlarmActive || (isSelf && remoteAlarmState.active);
-              const alarmRemainingSec = isSelf && remoteAlarmState.active
-                ? remoteAlarmState.remainingSec
-                : dev.activeAlarm
-                  ? Math.max(0, Math.ceil((dev.activeAlarm.endsAtMs - alarmClockMs) / 1000))
-                  : 0;
-              const alarmMmSs = `${String(Math.floor(alarmRemainingSec / 60)).padStart(2, '0')}:${String(
-                alarmRemainingSec % 60
-              ).padStart(2, '0')}`;
+              const isAlarmActive =
+                Boolean(dev.activeAlarm && dev.activeAlarm.endsAtMs > alarmClockMs) ||
+                (isSelf && remoteAlarmState.active);
 
               return (
-                <div
+                <button
                   key={dev.deviceId}
+                  type="button"
                   onClick={() => setSelectedDeviceId(dev.deviceId)}
-                  className={`tami-glass rounded-3xl p-4 sm:p-5 border transition-all cursor-pointer space-y-4 ${
-                    isRestricted
-                      ? 'border-red-500/45 bg-red-950/15'
-                      : isSelected
-                        ? 'border-[#22C55E] ring-1 ring-[#22C55E]/35 shadow-lg shadow-emerald-950/20'
-                        : 'border-[var(--tami-glass-specular)] hover:border-white/25'
+                  className={`min-w-[210px] sm:min-w-[230px] max-w-[270px] p-3 rounded-2xl flex items-center gap-3 text-left transition-all backdrop-blur-xl border select-none shrink-0 cursor-pointer ${
+                    isSelected
+                      ? 'bg-black/90 border-[#22C55E]/70 shadow-[0_4px_22px_rgba(34,197,94,0.22)] ring-1 ring-[#22C55E]/40'
+                      : 'bg-white/[0.04] hover:bg-white/[0.08] border-white/10 hover:border-white/20'
                   }`}
                 >
-                  {/* Card Top Header */}
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-3 min-w-0">
-                      <div
-                        className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${
+                  {/* Hình đại diện bo tròn của thiết bị kèm badge trạng thái */}
+                  <div className="relative shrink-0">
+                    <div
+                      className={`w-11 h-11 rounded-2xl flex items-center justify-center transition-colors ${
+                        isRestricted
+                          ? 'bg-rose-500/20 text-rose-400 border border-rose-500/40'
+                          : isSelf
+                            ? 'bg-gradient-to-tr from-[#16A34A] to-[#22C55E] text-white shadow-md'
+                            : 'bg-white/[0.08] text-white/90 border border-white/12'
+                      }`}
+                    >
+                      <DeviceTypeIcon platform={dev.platform} className="w-5 h-5" />
+                    </div>
+
+                    <span
+                      className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-black ${
+                        isAlarmActive
+                          ? 'bg-rose-500 animate-ping'
+                          : dev.isOnline
+                            ? 'bg-[#4ADE80]'
+                            : 'bg-[#6B7280]'
+                      }`}
+                    />
+                  </div>
+
+                  {/* Thông tin thiết bị không bị xuống dòng */}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-xs sm:text-sm font-bold text-white truncate whitespace-nowrap block">
+                        {dev.deviceName}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 text-[11px] text-[#8E96A8] mt-0.5 whitespace-nowrap truncate">
+                      <span className="truncate">
+                        {isSelf ? 'Thiết bị này' : dev.os || 'Hệ thống'}
+                      </span>
+                      <span>·</span>
+                      <span
+                        className={`font-semibold shrink-0 ${
                           isRestricted
-                            ? 'bg-red-500/20 text-red-400 border border-red-500/35'
-                            : isSelf
-                              ? 'tami-gradient text-white shadow-md'
-                              : 'bg-[var(--tami-glass-subtle)] text-[var(--tami-text-primary)] border border-[var(--tami-border)]'
+                            ? 'text-rose-400'
+                            : dev.isOnline
+                              ? 'text-[#4ADE80]'
+                              : 'text-[#8E96A8]'
                         }`}
                       >
-                        <DeviceTypeIcon platform={dev.platform} className="w-5 h-5" />
-                      </div>
-
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <h3 className="text-sm sm:text-base font-bold text-[var(--tami-text-primary)] truncate">
-                            {dev.deviceName}
-                          </h3>
-                          {isSelf && (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-[#4ADE80] border border-emerald-500/30">
-                              Thiết bị này
-                            </span>
-                          )}
-                          {isAuthenticated && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                openSecurityModal('rename', dev);
-                              }}
-                              title="Đổi tên thiết bị"
-                              className="p-1 rounded-lg hover:bg-[var(--tami-glass-subtle)] text-[var(--tami-text-muted)] hover:text-[var(--tami-text-primary)]"
-                            >
-                              <Pencil className="w-3 h-3" />
-                            </button>
-                          )}
-                        </div>
-
-                        <div className="flex items-center gap-2 flex-wrap text-[11px] text-[var(--tami-text-secondary)] mt-0.5">
-                          <span>
-                            {dev.os} · {dev.browser}
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            {dev.isOnline ? (
-                              <>
-                                <Wifi className="w-3 h-3 text-[#4ADE80]" />
-                                <span className="text-[#4ADE80] font-semibold">Trực tuyến</span>
-                              </>
-                            ) : (
-                              <>
-                                <WifiOff className="w-3 h-3 text-[var(--tami-text-muted)]" />
-                                <span>{formatRelativeTime(dev.lastSeenAtMs)}</span>
-                              </>
-                            )}
-                          </span>
-                          {dev.pushSubscribed && (
-                            <span className="px-1.5 py-0.5 rounded-md bg-sky-500/15 text-sky-300 text-[10px] font-semibold">
-                              Push nền
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-col items-end gap-1 shrink-0">
-                      <span
-                        className={`px-2.5 py-1 rounded-full text-[10px] font-bold border ${badge.cls}`}
-                      >
-                        {badge.label}
+                        {isRestricted
+                          ? 'Đã khóa'
+                          : dev.isOnline
+                            ? 'Trực tuyến'
+                            : formatRelativeTime(dev.lastSeenAtMs)}
                       </span>
-                      {isAlarmActive && (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-500/20 text-red-300 border border-red-400/40 inline-flex items-center gap-1 animate-pulse">
-                          <Volume2 className="w-3 h-3" />
-                          <span>Chuông · {alarmMmSs}</span>
-                        </span>
-                      )}
                     </div>
                   </div>
+                </button>
+              );
+            })
+          )}
+        </div>
 
-                  {/* Location & Network Info */}
-                  <div className="rounded-2xl bg-[var(--tami-surface-subtle)]/75 border border-[var(--tami-border)] p-3 space-y-1.5 text-xs">
-                    <div className="flex items-start gap-2">
-                      <MapPin className="w-3.5 h-3.5 text-[#4ADE80] shrink-0 mt-0.5" />
-                      <div className="min-w-0 flex-1">
-                        <p className="font-medium text-[var(--tami-text-primary)] leading-snug">
-                          {dev.location?.address ||
-                            (dev.city
-                              ? `Khu vực mạng: ${dev.city}`
-                              : 'Chưa có tọa độ GPS cụ thể')}
-                        </p>
-                        {dev.location && (
-                          <p className="text-[11px] text-[var(--tami-text-muted)] font-mono mt-0.5">
-                            {dev.location.lat.toFixed(5)}, {dev.location.lng.toFixed(5)}
-                            {dev.location.accuracy
-                              ? ` · ±${Math.round(dev.location.accuracy)}m`
-                              : ''}
-                            {' · '}
-                            {formatRelativeTime(dev.location.updatedAtMs)}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-
-                    {(dev.ipAddress || dev.city || dev.country) && (
-                      <p className="text-[11px] text-[var(--tami-text-muted)] pl-5 truncate">
-                        IP: {dev.ipAddress || 'Ẩn'}
-                        {dev.city ? ` · ${dev.city}` : ''}
-                        {dev.country ? ` · ${dev.country}` : ''}
-                      </p>
-                    )}
-
-                    {isRestricted && (
-                      <div className="mt-2 pt-2 border-t border-red-500/25 text-[11px] text-red-300 space-y-1">
-                        <p className="font-bold flex items-center gap-1.5">
-                          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                          <span>Thiết bị này đã bị mất / đang khóa</span>
-                        </p>
-                        {dev.lostMessage && (
-                          <p className="text-red-200/90 italic">&ldquo;{dev.lostMessage}&rdquo;</p>
-                        )}
-                        <p className="text-[10px] text-red-200/75">
-                          Khóa bởi thiết bị:{' '}
-                          <span className="font-semibold">
-                            {dev.lockedByDeviceName || dev.lockedByDeviceId || 'Thiết bị quản trị'}
-                          </span>
-                        </p>
-                      </div>
-                    )}
+        {/* BẤM VÀO THIẾT BỊ MỚI HIỆN RA CÁC MỤC: PHÁT ÂM THANH, KHÓA THIẾT BỊ TỪ XA, ĐỊNH VỊ THIẾT BỊ ĐÓ */}
+        {selectedDevice && (
+          <div className="rounded-2xl bg-black/60 border border-white/12 p-4 sm:p-5 space-y-4">
+            {/* Header chi tiết thiết bị được chọn (Không xuống dòng, gọn gàng) */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/[0.08]">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-white/[0.06] border border-white/10 flex items-center justify-center text-white shrink-0">
+                  <DeviceTypeIcon platform={selectedDevice.platform} className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-sm sm:text-base font-extrabold text-white truncate whitespace-nowrap">
+                      {selectedDevice.deviceName}
+                    </h3>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap shrink-0 ${
+                        getDeviceStatusBadge(selectedDevice.status).cls
+                      }`}
+                    >
+                      {getDeviceStatusBadge(selectedDevice.status).label}
+                    </span>
                   </div>
+                  <p className="text-[11px] text-[#8E96A8] truncate whitespace-nowrap mt-0.5">
+                    {selectedDevice.browser} · {selectedDevice.os}
+                    {selectedDevice.ipAddress ? ` · IP: ${selectedDevice.ipAddress}` : ''}
+                  </p>
+                </div>
+              </div>
 
-                  {/* Action Buttons */}
-                  <div
-                    className="flex flex-wrap items-center gap-2 pt-1"
-                    onClick={(e) => e.stopPropagation()}
+              {isAuthenticated && (
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => openSecurityModal('rename', selectedDevice)}
+                    title="Đổi tên thiết bị"
+                    className="p-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-[#8E96A8] hover:text-white transition-colors"
                   >
+                    <Pencil className="w-3.5 h-3.5" />
+                  </button>
+                  {selectedDevice.deviceId !== currentDeviceId && (
                     <button
                       type="button"
-                      onClick={() => setSelectedDeviceId(dev.deviceId)}
-                      className="px-3 py-1.5 rounded-xl bg-[var(--tami-glass-subtle)] hover:bg-white/15 border border-[var(--tami-border)] text-xs font-semibold text-[var(--tami-text-primary)] inline-flex items-center gap-1.5 transition-colors"
+                      onClick={() => openSecurityModal('delete', selectedDevice)}
+                      title="Xóa thiết bị"
+                      className="p-2 rounded-xl bg-white/[0.06] hover:bg-rose-500/20 text-[#8E96A8] hover:text-rose-400 transition-colors"
                     >
-                      <MapPin className="w-3.5 h-3.5 text-[#4ADE80]" />
-                      <span>Xem vị trí</span>
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
+                  )}
+                </div>
+              )}
+            </div>
 
-                    {isAuthenticated && (
-                      <button
-                        type="button"
-                        onClick={() => void handleRemotePing(dev)}
-                        disabled={isPinging}
-                        className="px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-xs font-bold text-[#4ADE80] inline-flex items-center gap-1.5 transition-colors disabled:opacity-55"
-                      >
-                        {isPinging ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <Radio className="w-3.5 h-3.5" />
-                        )}
-                        <span>{isSelf ? 'Lấy GPS mới' : 'Định vị từ xa'}</span>
-                      </button>
-                    )}
-
-                    {isAuthenticated && (
-                      <button
-                        type="button"
-                        onClick={() => void handleToggleRemoteSound(dev, isAlarmActive)}
-                        disabled={isSoundBusy}
-                        className={`px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition-colors disabled:opacity-55 ${
-                          isAlarmActive
-                            ? 'bg-red-500/25 hover:bg-red-500/35 border-red-400/50 text-red-200'
-                            : 'bg-sky-500/15 hover:bg-sky-500/25 border-sky-400/35 text-sky-300'
-                        }`}
-                      >
-                        {isSoundBusy ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : isAlarmActive ? (
-                          <VolumeX className="w-3.5 h-3.5" />
-                        ) : (
-                          <Volume2 className="w-3.5 h-3.5" />
-                        )}
-                        <span>{isAlarmActive ? 'Dừng âm thanh' : 'Phát âm thanh (5 phút)'}</span>
-                      </button>
-                    )}
-
-                    {isAuthenticated && !isRestricted && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => openSecurityModal('mark_lost', dev)}
-                          className="px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-xs font-bold text-amber-300 inline-flex items-center gap-1.5 transition-colors"
-                        >
-                          <Lock className="w-3.5 h-3.5" />
-                          <span>Báo mất / Khóa</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => openSecurityModal('remote_logout', dev)}
-                          className="px-3 py-1.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/35 text-xs font-bold text-red-400 inline-flex items-center gap-1.5 transition-colors"
-                        >
-                          <LogOut className="w-3.5 h-3.5" />
-                          <span>Đăng xuất từ xa</span>
-                        </button>
-                      </>
-                    )}
-
-                    {isAuthenticated && isRestricted && (
-                      <button
-                        type="button"
-                        onClick={() => void handleUnlockDevice(dev)}
-                        disabled={!canUnlockHere || isUnlocking}
-                        title={
-                          canUnlockHere
-                            ? 'Mở khóa thiết bị này'
-                            : `Chỉ mở khóa được từ thiết bị đã khóa (${dev.lockedByDeviceName || dev.lockedByDeviceId || 'thiết bị khóa'})`
-                        }
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 border transition-colors ${
-                          canUnlockHere
-                            ? 'bg-emerald-600 text-white border-emerald-400 hover:bg-emerald-500'
-                            : 'bg-white/5 text-[var(--tami-text-muted)] border-white/10 cursor-not-allowed opacity-70'
-                        }`}
-                      >
-                        {isUnlocking ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <Unlock className="w-3.5 h-3.5" />
-                        )}
-                        <span>Mở khóa thiết bị</span>
-                      </button>
-                    )}
-
-                    {isAuthenticated && !isSelf && (
-                      <button
-                        type="button"
-                        onClick={() => openSecurityModal('delete', dev)}
-                        title="Xóa khỏi danh sách thiết bị"
-                        className="ml-auto p-1.5 rounded-xl text-[var(--tami-text-muted)] hover:text-red-400 hover:bg-red-500/10 transition-colors"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    )}
-                  </div>
-
-                  {isAuthenticated && isRestricted && !canUnlockHere && (
-                    <p className="text-[11px] text-amber-300/90 leading-snug bg-amber-500/10 border border-amber-500/25 rounded-xl px-3 py-2">
-                      Quy tắc bảo mật: Chỉ tài khoản đã khóa trên thiết bị gốc (
-                      <span className="font-bold">
-                        {dev.lockedByDeviceName || dev.lockedByDeviceId || 'thiết bị đã khóa'}
-                      </span>
-                      ) mới có quyền mở khóa lại thiết bị này.
+            {/* Thông tin vị trí tức thời (gọn gàng, không bị vỡ dòng) */}
+            <div className="rounded-xl bg-white/[0.03] border border-white/[0.08] p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <MapPin className="w-4 h-4 text-[#4ADE80] shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <p className="font-semibold text-white truncate whitespace-nowrap">
+                    {selectedDevice.location?.address ||
+                      (selectedDevice.city
+                        ? `Khu vực mạng: ${selectedDevice.city}`
+                        : 'Chưa nhận được tọa độ GPS cụ thể')}
+                  </p>
+                  {selectedDevice.location && (
+                    <p className="text-[11px] font-mono text-[#8E96A8] truncate whitespace-nowrap mt-0.5">
+                      {selectedDevice.location.lat.toFixed(5)}, {selectedDevice.location.lng.toFixed(5)}
+                      {selectedDevice.location.accuracy ? ` · ±${Math.round(selectedDevice.location.accuracy)}m` : ''}
+                      {' · '}
+                      {formatRelativeTime(selectedDevice.location.updatedAtMs)}
                     </p>
                   )}
                 </div>
-              );
-            })}
+              </div>
+
+              {selectedDevice.location && (
+                <button
+                  type="button"
+                  onClick={() => handleCopyCoords(selectedDevice.location!.lat, selectedDevice.location!.lng)}
+                  className="px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-white/80 text-[11px] font-medium inline-flex items-center gap-1 self-start sm:self-center shrink-0 whitespace-nowrap"
+                >
+                  <Copy className="w-3 h-3" />
+                  <span>Sao chép tọa độ</span>
+                </button>
+              )}
+            </div>
+
+            {/* CÁC NÚT THAO TÁC CHÍNH ĐƯỢC MỞ RA THEO YÊU CẦU */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {/* 1. ĐỊNH VỊ THIẾT BỊ ĐÓ */}
+              <button
+                type="button"
+                disabled={Boolean(pingingIds[selectedDevice.deviceId])}
+                onClick={() => void handleRemotePing(selectedDevice)}
+                className="min-h-[46px] px-4 rounded-2xl bg-[#131620] hover:bg-[#1B202F] border border-white/12 hover:border-[#4ADE80]/50 flex items-center justify-center gap-2 text-xs font-bold text-white transition-all shadow-sm disabled:opacity-50"
+              >
+                {pingingIds[selectedDevice.deviceId] ? (
+                  <Loader2 className="w-4 h-4 text-[#4ADE80] animate-spin" />
+                ) : (
+                  <Radio className="w-4 h-4 text-[#4ADE80]" />
+                )}
+                <span className="whitespace-nowrap">
+                  {selectedDevice.deviceId === currentDeviceId ? 'Cập nhật GPS mới' : 'Định vị thiết bị này'}
+                </span>
+              </button>
+
+              {/* 2. PHÁT ÂM THANH TỪ XA (5 PHÚT TỐI ĐA ÂM LƯỢNG) */}
+              {(() => {
+                const isSelf = selectedDevice.deviceId === currentDeviceId;
+                const serverAlarm = Boolean(selectedDevice.activeAlarm && selectedDevice.activeAlarm.endsAtMs > alarmClockMs);
+                const isAlarmPlaying = serverAlarm || (isSelf && remoteAlarmState.active);
+                const isSoundBusy = Boolean(soundBusyIds[selectedDevice.deviceId]);
+                const remainingSec = isSelf && remoteAlarmState.active
+                  ? remoteAlarmState.remainingSec
+                  : selectedDevice.activeAlarm
+                    ? Math.max(0, Math.ceil((selectedDevice.activeAlarm.endsAtMs - alarmClockMs) / 1000))
+                    : 0;
+                const alarmLabel = `${String(Math.floor(remainingSec / 60)).padStart(2, '0')}:${String(
+                  remainingSec % 60
+                ).padStart(2, '0')}`;
+
+                return (
+                  <button
+                    type="button"
+                    disabled={isSoundBusy}
+                    onClick={() => void handleToggleRemoteSound(selectedDevice, isAlarmPlaying)}
+                    className={`min-h-[46px] px-4 rounded-2xl border flex items-center justify-center gap-2 text-xs font-bold transition-all shadow-sm disabled:opacity-50 ${
+                      isAlarmPlaying
+                        ? 'bg-rose-500/25 hover:bg-rose-500/35 border-rose-400 text-rose-200 animate-pulse'
+                        : 'bg-[#131620] hover:bg-[#1B202F] border-white/12 hover:border-sky-400/50 text-white'
+                    }`}
+                  >
+                    {isSoundBusy ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : isAlarmPlaying ? (
+                      <VolumeX className="w-4 h-4 text-rose-300" />
+                    ) : (
+                      <Volume2 className="w-4 h-4 text-sky-400" />
+                    )}
+                    <span className="whitespace-nowrap">
+                      {isAlarmPlaying ? `Dừng chuông (${alarmLabel})` : 'Phát âm thanh từ xa (5p)'}
+                    </span>
+                  </button>
+                );
+              })()}
+
+              {/* 3. KHÓA THIẾT BỊ TỪ XA / MỞ KHÓA */}
+              {(() => {
+                const isRestricted = selectedDevice.status !== 'active';
+                const isSelf = selectedDevice.deviceId === currentDeviceId;
+                const canUnlock =
+                  isAuthenticated &&
+                  isRestricted &&
+                  !isSelf &&
+                  selectedDevice.lockedByUid === currentUser.id &&
+                  selectedDevice.lockedByDeviceId === currentDeviceId;
+                const isUnlocking = Boolean(pingingIds[`unlock:${selectedDevice.deviceId}`]);
+
+                if (isRestricted) {
+                  return (
+                    <button
+                      type="button"
+                      disabled={!canUnlock || isUnlocking}
+                      onClick={() => void handleUnlockDevice(selectedDevice)}
+                      title={
+                        canUnlock
+                          ? 'Mở khóa thiết bị này'
+                          : `Chỉ mở khóa được từ thiết bị gốc (${selectedDevice.lockedByDeviceName || 'thiết bị đã khóa'})`
+                      }
+                      className={`min-h-[46px] px-4 rounded-2xl border flex items-center justify-center gap-2 text-xs font-bold transition-all shadow-sm ${
+                        canUnlock
+                          ? 'bg-emerald-600 hover:bg-emerald-500 border-emerald-400 text-white'
+                          : 'bg-white/[0.04] border-white/10 text-white/40 cursor-not-allowed opacity-60'
+                      }`}
+                    >
+                      {isUnlocking ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Unlock className="w-4 h-4" />
+                      )}
+                      <span className="whitespace-nowrap">
+                        {canUnlock ? 'Mở khóa thiết bị' : 'Thiết bị đang bị khóa'}
+                      </span>
+                    </button>
+                  );
+                }
+
+                return (
+                  <button
+                    type="button"
+                    onClick={() => openSecurityModal('mark_lost', selectedDevice)}
+                    className="min-h-[46px] px-4 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 hover:border-amber-400/60 flex items-center justify-center gap-2 text-xs font-bold text-amber-300 transition-all shadow-sm"
+                  >
+                    <Lock className="w-4 h-4" />
+                    <span className="whitespace-nowrap">Khóa thiết bị từ xa</span>
+                  </button>
+                );
+              })()}
+            </div>
+
+            {/* Cảnh báo và đăng xuất từ xa */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+              {selectedDevice.status === 'lost' || selectedDevice.status === 'locked' ? (
+                <div className="flex items-center gap-1.5 text-rose-300 text-[11px] truncate whitespace-nowrap">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">
+                    {selectedDevice.lostMessage
+                      ? `Lời nhắn: "${selectedDevice.lostMessage}"`
+                      : 'Thiết bị này đã bị mất'}
+                  </span>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1.5 text-[#8E96A8] text-[11px] whitespace-nowrap">
+                  <Wifi className="w-3.5 h-3.5 text-[#4ADE80]" />
+                  <span>Sẵn sàng nhận lệnh bảo mật & định vị thời gian thực</span>
+                </div>
+              )}
+
+              {isAuthenticated && selectedDevice.status === 'active' && (
+                <button
+                  type="button"
+                  onClick={() => openSecurityModal('remote_logout', selectedDevice)}
+                  className="px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/25 text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Đăng xuất từ xa</span>
+                </button>
+              )}
+            </div>
           </div>
         )}
       </div>
 
-      {/* Security / Rename / Mark Lost / Remote Logout Modal */}
+      {/* Security Modals (Báo mất / Đổi tên / Đăng xuất) */}
       <Modal
         open={Boolean(securityModal)}
         onClose={() => {
@@ -1049,136 +893,99 @@ export function LocationPage() {
                 : 'Xóa thiết bị khỏi danh sách'
         }
         maxWidthClass="max-w-md"
+        darkSurface
       >
-        {securityModal && (
-          <form onSubmit={(e) => void handleConfirmSecurityModal(e)} className="space-y-4">
-            <div className="p-3 rounded-2xl bg-[var(--tami-surface-subtle)] border border-[var(--tami-border)] flex items-center gap-3">
-              <DeviceTypeIcon
-                platform={securityModal.device.platform}
-                className="w-5 h-5 text-[#4ADE80] shrink-0"
+        <form onSubmit={(e) => void handleConfirmSecurityModal(e)} className="space-y-4 py-1 text-white">
+          {securityModal?.mode === 'rename' && (
+            <div className="space-y-2">
+              <label className="text-xs font-bold text-white/80">Tên thiết bị hiển thị</label>
+              <input
+                type="text"
+                value={renameInput}
+                onChange={(e) => setRenameInput(e.target.value)}
+                maxLength={60}
+                autoFocus
+                placeholder="Ví dụ: iPhone 15 Pro của tôi..."
+                className="w-full min-h-[42px] px-3.5 rounded-xl bg-[#0D0F14] border border-white/15 text-sm text-white focus:outline-none focus:border-[#4ADE80]"
               />
-              <div className="min-w-0">
-                <p className="text-xs font-bold text-[var(--tami-text-primary)] truncate">
-                  {securityModal.device.deviceName}
-                </p>
-                <p className="text-[11px] text-[var(--tami-text-muted)] truncate">
-                  {securityModal.device.os} · {securityModal.device.browser}
-                </p>
-              </div>
             </div>
+          )}
 
-            {(securityModal.mode === 'mark_lost' || securityModal.mode === 'remote_logout') && (
-              <>
-                <div className="rounded-2xl bg-red-500/10 border border-red-500/30 p-3 text-xs text-red-200 space-y-1 leading-relaxed">
-                  <p className="font-bold text-red-300">
-                    Màn hình trên thiết bị mục tiêu sẽ khóa ngay lập tức:
-                  </p>
-                  <p>
-                    Trang web sẽ chỉ hiển thị câu{' '}
-                    <span className="font-bold text-white">&ldquo;Thiết bị này đã bị mất&rdquo;</span>{' '}
-                    cùng dòng lời nhắn bạn nhập bên dưới.
-                    {securityModal.mode === 'remote_logout' &&
-                      ' Phiên đăng nhập trên thiết bị đó cũng sẽ bị đăng xuất ngay lập tức.'}
-                  </p>
-                  <p className="text-[11px] text-amber-300 font-semibold pt-1">
-                    Lưu ý: Chỉ thiết bị hiện tại ({currentDeviceId.slice(0, 12)}…) và tài khoản này mới có thể mở khóa lại!
-                  </p>
-                </div>
+          {(securityModal?.mode === 'mark_lost' || securityModal?.mode === 'remote_logout') && (
+            <div className="space-y-3">
+              <p className="text-xs text-[#8E96A8] leading-relaxed">
+                {securityModal.mode === 'mark_lost'
+                  ? 'Khi khóa máy, trang web trên thiết bị đó sẽ hiển thị thông báo "Thiết bị này đã bị mất" kèm lời nhắn liên hệ. Chỉ thiết bị này mới có quyền mở khóa lại.'
+                  : 'Đăng xuất phiên làm việc của thiết bị này ngay lập tức từ xa.'}
+              </p>
 
-                {securityModal.device.deviceId === currentDeviceId && (
-                  <p className="text-xs font-bold text-amber-300 bg-amber-500/15 border border-amber-500/35 rounded-2xl p-3">
-                    Cảnh báo: Bạn đang thao tác trên chính thiết bị hiện tại. Theo quy tắc bảo mật, thiết bị bị khóa sẽ không thể tự mở khóa cho chính nó — hãy dùng một thiết bị khác để khóa nếu bạn muốn mở khóa lại từ đây.
-                  </p>
-                )}
-
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-[var(--tami-text-secondary)]">
-                    Dòng lời nhắn hiển thị trên màn hình khóa
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={lostMessageInput}
-                    onChange={(e) => setLostMessageInput(e.target.value)}
-                    placeholder="Ví dụ: Thiết bị thất lạc tại Q.1 — vui lòng gọi 09xx.xxx.xxx để mình xin lại."
-                    className="w-full px-3.5 py-2.5 rounded-2xl tami-glass-input text-xs resize-none"
-                    maxLength={240}
-                  />
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {PRESET_LOST_MESSAGES.map((preset, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => setLostMessageInput(preset)}
-                        className="px-2.5 py-1 rounded-lg text-[10px] tami-glass-subtle hover:bg-white/10 text-[var(--tami-text-secondary)] transition-colors"
-                      >
-                        Mẫu {idx + 1}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </>
-            )}
-
-            {securityModal.mode === 'rename' && (
               <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-[var(--tami-text-secondary)]">
-                  Tên gợi nhớ cho thiết bị
-                </label>
-                <input
-                  type="text"
-                  value={renameInput}
-                  onChange={(e) => setRenameInput(e.target.value)}
-                  placeholder="Ví dụ: iPhone của Minh, Laptop văn phòng"
-                  className="w-full px-3.5 py-2.5 rounded-2xl tami-glass-input text-sm"
-                  maxLength={80}
+                <label className="text-xs font-bold text-white/80">Lời nhắn để lại trên màn hình khóa</label>
+                <textarea
+                  rows={3}
+                  value={lostMessageInput}
+                  onChange={(e) => setLostMessageInput(e.target.value)}
+                  maxLength={240}
+                  placeholder="Nhập số điện thoại hoặc email liên hệ để nhận lại máy..."
+                  className="w-full p-3 rounded-xl bg-[#0D0F14] border border-white/15 text-xs text-white focus:outline-none focus:border-amber-400"
                 />
               </div>
-            )}
 
-            {securityModal.mode === 'delete' && (
-              <p className="text-xs text-[var(--tami-text-secondary)] leading-relaxed">
-                Bạn có chắc chắn muốn gỡ thiết bị{' '}
-                <strong className="text-[var(--tami-text-primary)]">
-                  {securityModal.device.deviceName}
-                </strong>{' '}
-                khỏi danh sách theo dõi? Nếu thiết bị đăng nhập lại sau này, nó sẽ xuất hiện lại.
-              </p>
-            )}
-
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <button
-                type="button"
-                disabled={actionBusy}
-                onClick={() => setSecurityModal(null)}
-                className="px-4 py-2 rounded-2xl tami-glass-subtle text-xs font-semibold text-[var(--tami-text-secondary)] hover:text-[var(--tami-text-primary)]"
-              >
-                Hủy
-              </button>
-              <button
-                type="submit"
-                disabled={actionBusy}
-                className={`px-4 py-2 rounded-2xl text-xs font-bold text-white shadow-md inline-flex items-center gap-1.5 disabled:opacity-60 ${
-                  securityModal.mode === 'mark_lost' ||
-                  securityModal.mode === 'remote_logout' ||
-                  securityModal.mode === 'delete'
-                    ? 'bg-gradient-to-r from-[#DC2626] to-[#B91C1C]'
-                    : 'bg-gradient-to-r from-[#16A34A] to-[#DC2626]'
-                }`}
-              >
-                {actionBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>
-                  {securityModal.mode === 'mark_lost'
-                    ? 'Xác nhận báo mất & khóa'
-                    : securityModal.mode === 'remote_logout'
-                      ? 'Đăng xuất & khóa ngay'
-                      : securityModal.mode === 'rename'
-                        ? 'Lưu tên'
-                        : 'Xóa thiết bị'}
-                </span>
-              </button>
+              <div className="space-y-1">
+                <p className="text-[11px] text-[#8E96A8]">Lời nhắn mẫu:</p>
+                <div className="space-y-1">
+                  {PRESET_LOST_MESSAGES.map((msg) => (
+                    <button
+                      key={msg}
+                      type="button"
+                      onClick={() => setLostMessageInput(msg)}
+                      className="w-full text-left p-2 rounded-lg bg-white/[0.03] hover:bg-white/[0.07] text-[11px] text-white/70 truncate block transition-colors"
+                    >
+                      {msg}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
-          </form>
-        )}
+          )}
+
+          {securityModal?.mode === 'delete' && (
+            <p className="text-xs text-[#8E96A8] leading-relaxed">
+              Bạn có chắc muốn xóa <strong className="text-white">{securityModal.device.deviceName}</strong> khỏi danh sách quản lý?
+            </p>
+          )}
+
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <button
+              type="button"
+              disabled={actionBusy}
+              onClick={() => setSecurityModal(null)}
+              className="min-h-[38px] px-4 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-white"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              disabled={actionBusy}
+              className={`min-h-[38px] px-5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 text-white shadow-md disabled:opacity-50 ${
+                securityModal?.mode === 'delete' || securityModal?.mode === 'remote_logout'
+                  ? 'bg-rose-500 hover:bg-rose-600'
+                  : 'bg-gradient-to-r from-[#16A34A] to-[#22C55E]'
+              }`}
+            >
+              {actionBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              <span>
+                {securityModal?.mode === 'mark_lost'
+                  ? 'Khóa thiết bị ngay'
+                  : securityModal?.mode === 'remote_logout'
+                    ? 'Đăng xuất ngay'
+                    : securityModal?.mode === 'rename'
+                      ? 'Lưu tên mới'
+                      : 'Xác nhận xóa'}
+              </span>
+            </button>
+          </div>
+        </form>
       </Modal>
     </div>
   );

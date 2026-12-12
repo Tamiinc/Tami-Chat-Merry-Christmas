@@ -7,7 +7,7 @@ const CallModal = lazy(() =>
   import('@/src/components/call/CallModal').then((m) => ({ default: m.CallModal }))
 );
 
-const tabOrder: RouteId[] = ['chat', 'location', 'calls', 'settings'];
+const tabOrder: RouteId[] = ['chat', 'calls', 'location', 'settings'];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const {

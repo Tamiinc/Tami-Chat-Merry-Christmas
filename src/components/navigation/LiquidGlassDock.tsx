@@ -10,7 +10,7 @@ import {
 import { SolidPhoneSvgIcon } from '@/src/components/ui/TamiIcons';
 import type { RouteId } from '@/src/types/tami';
 
-type DockTabId = 'chat' | 'location' | 'calls' | 'settings';
+type DockTabId = 'chat' | 'calls' | 'location' | 'settings';
 
 interface DockTabConfig {
   id: DockTabId;
@@ -80,8 +80,8 @@ export function LiquidGlassDock() {
 
   const itemRefs = useRef<Record<DockTabId, HTMLButtonElement | null>>({
     chat: null,
-    location: null,
     calls: null,
+    location: null,
     settings: null,
   });
 
@@ -164,6 +164,13 @@ export function LiquidGlassDock() {
         ),
       },
       {
+        id: 'calls',
+        label: dict.nav.calls,
+        renderIcon: () => (
+          <SolidPhoneSvgIcon size={18} className="dock-item-icon" />
+        ),
+      },
+      {
         id: 'location',
         label: dict.nav.location,
         renderIcon: (active) => (
@@ -171,13 +178,6 @@ export function LiquidGlassDock() {
             <path d="M12 21s-6.5-5.65-6.5-11a6.5 6.5 0 1113 0c0 5.35-6.5 11-6.5 11z" />
             <circle cx="12" cy="10" r="2.3" />
           </DockSvgIcon>
-        ),
-      },
-      {
-        id: 'calls',
-        label: dict.nav.calls,
-        renderIcon: () => (
-          <SolidPhoneSvgIcon size={18} className="dock-item-icon" />
         ),
       },
       {
@@ -191,11 +191,11 @@ export function LiquidGlassDock() {
         ),
       },
     ],
-    [dict.nav.chat, dict.nav.location, dict.nav.calls, dict.nav.settings, unreadChatsCount, isDark]
+    [dict.nav.chat, dict.nav.calls, dict.nav.location, dict.nav.settings, unreadChatsCount, isDark]
   );
 
   const isDockRoute = (value: RouteId): value is DockTabId =>
-    value === 'chat' || value === 'location' || value === 'calls' || value === 'settings';
+    value === 'chat' || value === 'calls' || value === 'location' || value === 'settings';
 
   const activeDockTab: DockTabId | null = dragHoverTab ?? (isDockRoute(route) ? route : null);
 
