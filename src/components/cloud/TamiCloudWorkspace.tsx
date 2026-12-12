@@ -807,11 +807,14 @@ export function TamiCloudWorkspace({
           <div className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-6 py-4 space-y-5">
             {timelineGroups.length === 0 ? (
               <div className="max-w-md mx-auto py-12 text-center space-y-4">
-                <img
-                  src={TAMI_CLOUD_LOGO_URL}
-                  alt="Tami Cloud"
-                  className="w-24 h-24 object-contain mx-auto"
-                />
+                <div className="relative w-24 h-24 mx-auto rounded-full overflow-hidden bg-gradient-to-tr from-[#1E2330] to-[#121622] border-2 border-white/20 shadow-2xl flex items-center justify-center">
+                  <img
+                    src={TAMI_CLOUD_LOGO_URL}
+                    alt="Tami Cloud"
+                    className="w-full h-full object-cover select-none scale-105"
+                    draggable={false}
+                  />
+                </div>
                 <div className="space-y-1.5">
                   <h3 className="text-lg font-extrabold text-white">Không gian Tami Cloud của bạn</h3>
                   <p className="text-xs text-white/60 leading-relaxed">
