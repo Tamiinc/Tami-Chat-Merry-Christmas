@@ -144,28 +144,42 @@ import {
   type RemoteAlarmSnapshot,
   type RemoteAudioPermissionState,
 } from '@/src/lib/device/remoteAlarmAudio';
-import type {
-  AccountLifecycleState,
-  AccountLifecycleStatus,
-  CallHistoryItem,
-  CallSession,
-  ChatConversation,
-  ChatMessage,
-  CommunityGroup,
-  ContactAlias,
-  DeviceLocationPoint,
-  FutureCapabilityKey,
-  NotificationItem,
-  PostItem,
-  PostMediaItem,
-  PostPrivacy,
-  PresencePrivacy,
-  RouteId,
-  ToastItem,
-  TrackedDevice,
-  UserConversationPref,
-  UserProfile,
-  UserVerificationSummary,
+import {
+  createDefaultTamiCloudQuota,
+  createDefaultTamiCloudSettings,
+  fetchTamiCloudSummary,
+  formatCloudBytes,
+  initTamiCloudSpace,
+  subscribeTamiCloudSpace,
+} from '@/src/lib/cloud/tamiCloudService';
+import {
+  TAMI_CLOUD_CONVERSATION_PREFIX,
+  TAMI_CLOUD_LOGO_URL,
+  type AccountLifecycleState,
+  type AccountLifecycleStatus,
+  type CallHistoryItem,
+  type CallSession,
+  type ChatConversation,
+  type ChatMessage,
+  type CommunityGroup,
+  type ContactAlias,
+  type DeviceLocationPoint,
+  type FutureCapabilityKey,
+  type NotificationItem,
+  type PostItem,
+  type PostMediaItem,
+  type PostPrivacy,
+  type PresencePrivacy,
+  type RouteId,
+  type TamiCloudItem,
+  type TamiCloudLimitsInfo,
+  type TamiCloudQuota,
+  type TamiCloudSettings,
+  type ToastItem,
+  type TrackedDevice,
+  type UserConversationPref,
+  type UserProfile,
+  type UserVerificationSummary,
 } from '@/src/types/tami';
 
 const VALID_ROUTES: RouteId[] = [
@@ -389,6 +403,13 @@ interface AppStateContextValue {
     error?: string;
   }>;
   stopRemoteDeviceSound: (targetDeviceId?: string) => Promise<{ ok: boolean; error?: string }>;
+  tamiCloudItems: TamiCloudItem[];
+  tamiCloudQuota: TamiCloudQuota | null;
+  tamiCloudSettings: TamiCloudSettings | null;
+  tamiCloudLimits: TamiCloudLimitsInfo | null;
+  tamiCloudLoading: boolean;
+  refreshTamiCloudSummary: () => Promise<void>;
+  isTamiCloudConversation: (id?: string | null) => boolean;
 }
 
 const AppStateContext = createContext<AppStateContextValue | null>(null);
@@ -467,6 +488,11 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [remoteAlarmState, setRemoteAlarmState] = useState<RemoteAlarmSnapshot>(() =>
     remoteAlarmAudio.getSnapshot()
   );
+  const [tamiCloudItems, setTamiCloudItems] = useState<TamiCloudItem[]>([]);
+  const [tamiCloudQuota, setTamiCloudQuota] = useState<TamiCloudQuota | null>(null);
+  const [tamiCloudSettings, setTamiCloudSettings] = useState<TamiCloudSettings | null>(null);
+  const [tamiCloudLimits, setTamiCloudLimits] = useState<TamiCloudLimitsInfo | null>(null);
+  const [tamiCloudLoading, setTamiCloudLoading] = useState(false);
   const gpsPromptedOnceRef = useRef<boolean>(false);
   const lastGeocodePointRef = useRef<{ lat: number; lng: number; atMs: number; address: string }>({
     lat: 0,
@@ -1190,6 +1216,65 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     };
   }, [isAuthenticated, currentUser.id]);
 
+  const isTamiCloudConversation = useCallback((id?: string | null): boolean => {
+    return Boolean(id && id.startsWith(TAMI_CLOUD_CONVERSATION_PREFIX));
+  }, []);
+
+  const refreshTamiCloudSummary = useCallback(async () => {
+    if (!isAuthenticated || !currentUser.id || currentUser.id.startsWith('user-')) return;
+    setTamiCloudLoading(true);
+    try {
+      const summary = await fetchTamiCloudSummary();
+      setTamiCloudItems(summary.items);
+      setTamiCloudQuota(summary.quota);
+      setTamiCloudSettings(summary.settings);
+      setTamiCloudLimits(summary.limits);
+    } catch {
+      // Keep real-time Firestore snapshot fallback
+    } finally {
+      setTamiCloudLoading(false);
+    }
+  }, [isAuthenticated, currentUser.id]);
+
+  // Auto-provision Tami Cloud workspace upon login & subscribe in real time for multi-device sync
+  useEffect(() => {
+    if (!isAuthenticated || !currentUser.id || currentUser.id.startsWith('user-')) {
+      setTamiCloudItems([]);
+      setTamiCloudQuota(null);
+      setTamiCloudSettings(null);
+      setTamiCloudLimits(null);
+      setTamiCloudLoading(false);
+      return;
+    }
+
+    const uid = currentUser.id;
+    setTamiCloudQuota((prev) =>
+      prev?.account_id === uid ? prev : createDefaultTamiCloudQuota(uid)
+    );
+    setTamiCloudSettings((prev) =>
+      prev?.account_id === uid ? prev : createDefaultTamiCloudSettings(uid)
+    );
+
+    void initTamiCloudSpace().catch(() => {});
+    void refreshTamiCloudSummary();
+
+    const unsubCloud = subscribeTamiCloudSpace(uid, {
+      onItems: (items) => {
+        setTamiCloudItems(items);
+      },
+      onQuota: (quota) => {
+        setTamiCloudQuota(quota);
+      },
+      onSettings: (settings) => {
+        setTamiCloudSettings(settings);
+      },
+    });
+
+    return () => {
+      unsubCloud();
+    };
+  }, [isAuthenticated, currentUser.id, refreshTamiCloudSummary]);
+
   const effectiveVerifiedUsersMap = useMemo(() => {
     if (currentUser.verificationStatus === 'verified' && currentUser.id) {
       return {
@@ -1598,7 +1683,12 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   // Subscribe to messages subcollection ONLY when unlocked; purge expired disappearing messages
   useEffect(() => {
     if (!isAuthenticated || !currentUser.id || !activeConversationId) return;
-    if (activeConversationId.startsWith('conv-')) return;
+    if (
+      activeConversationId.startsWith('conv-') ||
+      activeConversationId.startsWith(TAMI_CLOUD_CONVERSATION_PREFIX)
+    ) {
+      return;
+    }
 
     const currentConv = conversations.find((c) => c.id === activeConversationId);
     if (isConversationAccessBlocked(currentConv)) {
@@ -1677,7 +1767,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       const now = Date.now();
       setExpiryTickMs(now);
 
-      if (!activeConversationId || activeConversationId.startsWith('conv-')) return;
+      if (!activeConversationId || activeConversationId.startsWith('conv-') || activeConversationId.startsWith(TAMI_CLOUD_CONVERSATION_PREFIX)) return;
       const list = activeMessagesMap[activeConversationId];
       if (!list || list.length === 0) return;
 
@@ -1702,6 +1792,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         isAuthenticated &&
         activeConversationId &&
         !activeConversationId.startsWith('conv-') &&
+        !activeConversationId.startsWith(TAMI_CLOUD_CONVERSATION_PREFIX) &&
         !isConversationAccessBlocked(activeConv)
       ) {
         void markConversationMessagesRead(activeConversationId, currentUser.id);
@@ -1711,9 +1802,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     return () => document.removeEventListener('visibilitychange', onVisChange);
   }, [route, isAuthenticated, activeConversationId, currentUser.id, conversations, unlockedLockedChatIds]);
 
-  // Merge subcollection messages, apply per-user visibility/cutoff/mute preferences, strip expired items, and mask locked conversations
+  // Merge subcollection messages, apply per-user visibility/cutoff/mute preferences, strip expired items, mask locked conversations, and always prepend system Tami Cloud space
   const hydratedConversations = useMemo(() => {
-    return conversations
+    const regularList = conversations
       .map((conv): ChatConversation | null => {
         const pref = conversationPrefs[conv.id];
         const deletedAtMs = pref?.deletedAtMs || 0;
@@ -1779,11 +1870,52 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         };
       })
       .filter((c): c is ChatConversation => Boolean(c));
+
+    if (isAuthenticated && currentUser.id && !currentUser.id.startsWith('user-')) {
+      const latestItem = tamiCloudItems[0];
+      const quotaText = tamiCloudQuota
+        ? `${formatCloudBytes(tamiCloudQuota.usedBytes)} / 5 GB`
+        : '5 GB miễn phí';
+      const lastSummary = latestItem
+        ? `${latestItem.name} · ${quotaText}`
+        : `Không gian lưu trữ đám mây riêng · ${quotaText}`;
+      const lastTime = latestItem?.createdAtMs
+        ? new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit' }).format(
+            new Date(latestItem.createdAtMs)
+          )
+        : 'Đám mây';
+
+      const tamiCloudSystemConv: ChatConversation = {
+        id: `${TAMI_CLOUD_CONVERSATION_PREFIX}${currentUser.id}`,
+        participantIds: [currentUser.id],
+        participantName: 'Tami Cloud',
+        participantUsername: 'tami_cloud',
+        participantAvatar: TAMI_CLOUD_LOGO_URL,
+        participantRole: 'Hệ thống lưu trữ đám mây',
+        lastMessage: lastSummary,
+        lastMessageAt: lastTime,
+        updatedAtMs: Number.MAX_SAFE_INTEGER,
+        unreadCount: 0,
+        isGroup: false,
+        isHidden: false,
+        isMuted: false,
+        isPinned: true,
+        pinnedAtMs: Number.MAX_SAFE_INTEGER,
+        isFavorite: true,
+        messages: [],
+      };
+      return [tamiCloudSystemConv, ...regularList];
+    }
+
+    return regularList;
   }, [
     conversations,
     activeMessagesMap,
     conversationPrefs,
     currentUser.id,
+    isAuthenticated,
+    tamiCloudItems,
+    tamiCloudQuota,
     unlockedLockedChatIds,
     expiryTickMs,
   ]);
@@ -3134,6 +3266,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   const toggleHideConversation = async (conversationId: string, hidden?: boolean) => {
     if (!conversationId) return;
+    if (conversationId.startsWith(TAMI_CLOUD_CONVERSATION_PREFIX)) {
+      pushToast('Tami Cloud là mục hệ thống cố định và không thể ẩn.', 'info');
+      return;
+    }
     const currentHidden = Boolean(conversationPrefsRef.current[conversationId]?.hidden);
     const nextHidden = typeof hidden === 'boolean' ? hidden : !currentHidden;
     setConversationPrefs((prev) => ({
@@ -3162,6 +3298,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   const togglePinConversation = async (conversationId: string, pinned?: boolean) => {
     if (!conversationId) return;
+    if (conversationId.startsWith(TAMI_CLOUD_CONVERSATION_PREFIX)) {
+      pushToast('Tami Cloud luôn được ghim cố định ở đầu danh sách và không thể bỏ ghim.', 'info');
+      return;
+    }
     const currentPinned = Boolean(conversationPrefsRef.current[conversationId]?.pinned);
     const nextPinned = typeof pinned === 'boolean' ? pinned : !currentPinned;
     const pinnedAtMs = nextPinned ? Date.now() : 0;
@@ -3195,6 +3335,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   const toggleFavoriteConversation = async (conversationId: string, favorite?: boolean) => {
     if (!conversationId) return;
+    if (conversationId.startsWith(TAMI_CLOUD_CONVERSATION_PREFIX)) return;
     const currentFav = Boolean(conversationPrefsRef.current[conversationId]?.favorite);
     const nextFav = typeof favorite === 'boolean' ? favorite : !currentFav;
     const favoriteAtMs = nextFav ? Date.now() : 0;
@@ -3228,6 +3369,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   const deleteConversationForMe = async (conversationId: string) => {
     if (!conversationId) return;
+    if (conversationId.startsWith(TAMI_CLOUD_CONVERSATION_PREFIX)) {
+      pushToast('Tami Cloud là không gian lưu trữ hệ thống cố định và không thể xóa.', 'info');
+      return;
+    }
     const nowMs = Date.now();
     if (isAuthenticated && currentUser.id && !currentUser.id.startsWith('user-')) {
       try {
@@ -3282,7 +3427,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const deleteConversationForEveryone = async (
     conversationId: string
   ): Promise<{ recalledCount: number }> => {
-    if (!conversationId) return { recalledCount: 0 };
+    if (!conversationId || conversationId.startsWith(TAMI_CLOUD_CONVERSATION_PREFIX)) {
+      return { recalledCount: 0 };
+    }
     const conv = hydratedConversations.find((c) => c.id === conversationId);
     if (!conv) return { recalledCount: 0 };
     if (!isAuthenticated || conversationId.startsWith('conv-')) {
@@ -4416,6 +4563,13 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         requestRemoteAudioPermission,
         triggerRemoteDeviceSound,
         stopRemoteDeviceSound,
+        tamiCloudItems,
+        tamiCloudQuota,
+        tamiCloudSettings,
+        tamiCloudLimits,
+        tamiCloudLoading,
+        refreshTamiCloudSummary,
+        isTamiCloudConversation,
       }}
     >
       {children}

@@ -844,3 +844,96 @@ export interface ToastItem {
   message: string;
   tone: 'info' | 'success' | 'warning' | 'error';
 }
+
+// ---------- Tami Cloud Types & Constants ----------
+
+export const TAMI_CLOUD_QUOTA_BYTES = 5 * 1024 * 1024 * 1024; // 5 GB = 5,368,709,120 bytes
+export const TAMI_CLOUD_LOGO_URL =
+  '/assets/aistudio/file_00000000ef8c81fabeb14634868b28bf_a77622f1.png';
+export const TAMI_CLOUD_CONVERSATION_PREFIX = 'cloud_';
+
+export type TamiCloudKind = 'image' | 'video' | 'file' | 'audio' | 'link' | 'text';
+export type TamiCloudCategoryTab = 'all' | 'image' | 'video' | 'file' | 'audio' | 'link' | 'text';
+export type TamiCloudProcessingMode = 'normal' | 'tcloud_plus';
+export type TamiCloudWarningLevel = 'none' | 'warning_80' | 'critical_95' | 'full_100';
+
+export interface TamiCloudLinkPreview {
+  url: string;
+  domain: string;
+  title: string;
+  description: string;
+  imageUrl: string | null;
+  faviconUrl: string | null;
+}
+
+export interface TamiCloudItem {
+  id: string;
+  account_id: string;
+  kind: TamiCloudKind;
+  name: string;
+  extension?: string;
+  mimeType: string;
+  size: number;
+  totalSizeBytes: number;
+  url?: string;
+  storagePath?: string;
+  publicId?: string;
+  resourceType?: 'image' | 'video' | 'raw';
+  deliveryType?: 'upload' | 'authenticated';
+  status: 'uploading' | 'synced' | 'failed';
+  processingMode?: TamiCloudProcessingMode;
+  activeVersion?: 'enhanced' | 'original';
+  originalUrl?: string | null;
+  originalStoragePath?: string | null;
+  originalPublicId?: string | null;
+  originalSize?: number;
+  originalMimeType?: string;
+  originalWidth?: number;
+  originalHeight?: number;
+  width?: number;
+  height?: number;
+  durationSec?: number;
+  thumbnailUrl?: string;
+  content?: string;
+  linkPreview?: TamiCloudLinkPreview;
+  savedToLinks?: boolean;
+  batchId?: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export interface TamiCloudQuota {
+  account_id: string;
+  quotaBytes: number;
+  usedBytes: number;
+  freeBytes: number;
+  percentUsed: number;
+  warningLevel: TamiCloudWarningLevel;
+  itemCount: number;
+  breakdown?: {
+    image: number;
+    video: number;
+    file: number;
+    audio: number;
+    link: number;
+    text: number;
+  };
+  updatedAtMs: number;
+}
+
+export interface TamiCloudSettings {
+  account_id: string;
+  defaultProcessingMode: TamiCloudProcessingMode;
+  keepOriginalOnPlus: boolean;
+  autoSaveLinks: boolean;
+  updatedAtMs: number;
+}
+
+export interface TamiCloudLimitsInfo {
+  quotaBytes: number;
+  maxImageBytes: number;
+  maxVideoAudioBytes: number;
+  maxDocumentBytes: number;
+  provider: string;
+}
+

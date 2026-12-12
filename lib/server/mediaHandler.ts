@@ -47,6 +47,7 @@ export type MediaTargetType =
   | 'cover'
   | 'wallpaper'
   | 'chat'
+  | 'cloud'
   | 'verification_doc';
 
 const VALID_TARGETS = new Set<MediaTargetType>([
@@ -56,6 +57,7 @@ const VALID_TARGETS = new Set<MediaTargetType>([
   'cover',
   'wallpaper',
   'chat',
+  'cloud',
   'verification_doc',
 ]);
 
@@ -100,7 +102,7 @@ function validateMediaRule(params: {
     return { ok: true, normalizedMime: mime };
   }
 
-  if (targetType === 'chat') {
+  if (targetType === 'chat' || targetType === 'cloud') {
     const chatCheck = validateChatFileDescriptor({
       name,
       mimeType: mime,
@@ -113,7 +115,7 @@ function validateMediaRule(params: {
     if (storagePath && !storagePath.includes(`/${uid}/`)) {
       return {
         ok: false,
-        message: 'Đường dẫn lưu trữ tệp chat không khớp tài khoản người gửi.',
+        message: 'Đường dẫn lưu trữ tệp không khớp tài khoản người gửi.',
       };
     }
     return { ok: true, normalizedMime: chatCheck.normalizedMime };
@@ -181,6 +183,7 @@ function validateMediaRule(params: {
       video: `short_videos/${uid}/`,
       verification_doc: `verification_docs/${uid}/`,
       chat: `chat_attachments/`,
+      cloud: `cloud/${uid}/`,
       wallpaper: `chat_wallpapers/`,
     };
     const requiredPrefix = expectedPrefixes[targetType];

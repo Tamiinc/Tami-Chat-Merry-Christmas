@@ -93,6 +93,7 @@ import { TamiStickerArtwork } from '@/src/components/chat/TamiStickerArt';
 import { ImageCropModal } from '@/src/components/media/ImageCropModal';
 import { ChatUtilityModal, type UtilityModalType } from '@/src/components/chat/ChatUtilityModal';
 import { OsmMapView } from '@/src/components/map/OsmMapView';
+import { TamiCloudWorkspace } from '@/src/components/cloud/TamiCloudWorkspace';
 
 const InternalFileViewer = lazy(() =>
   import('@/src/components/chat/InternalFileViewer').then((m) => ({
@@ -166,13 +167,14 @@ import {
   normalizeSearchText,
   searchRegisteredUsersDetailed,
 } from '@/src/lib/firebase/authService';
-import type {
-  ChatConversation,
-  ChatMediaType,
-  ChatMessage,
-  MessageReplyRef,
-  TypingUserState,
-  UserProfile,
+import {
+  TAMI_CLOUD_LOGO_URL,
+  type ChatConversation,
+  type ChatMediaType,
+  type ChatMessage,
+  type MessageReplyRef,
+  type TypingUserState,
+  type UserProfile,
 } from '@/src/types/tami';
 
 interface PendingAttachment {
@@ -1077,6 +1079,7 @@ export function ChatPage() {
     startCall,
     pushToast,
     navigate,
+    isTamiCloudConversation,
   } = useAppState();
   const { language, dict } = useLanguage();
   const isDesktop = useIsDesktop();
@@ -1535,19 +1538,33 @@ export function ChatPage() {
     [tabFilteredConversations]
   );
 
+  const tamiCloudConversation = useMemo(
+    () => visibleFilteredConversations.find((c) => isTamiCloudConversation(c.id)) || null,
+    [visibleFilteredConversations, isTamiCloudConversation]
+  );
+
   const hiddenConversations = useMemo(
-    () => tabFilteredConversations.filter((c) => Boolean(c.isHidden)),
-    [tabFilteredConversations]
+    () =>
+      tabFilteredConversations.filter(
+        (c) => !isTamiCloudConversation(c.id) && Boolean(c.isHidden)
+      ),
+    [tabFilteredConversations, isTamiCloudConversation]
   );
 
   const lockedConversations = useMemo(
-    () => visibleFilteredConversations.filter((c) => isConversationLocked(c)),
-    [visibleFilteredConversations, isConversationLocked]
+    () =>
+      visibleFilteredConversations.filter(
+        (c) => !isTamiCloudConversation(c.id) && isConversationLocked(c)
+      ),
+    [visibleFilteredConversations, isTamiCloudConversation, isConversationLocked]
   );
 
   const regularConversations = useMemo(
-    () => visibleFilteredConversations.filter((c) => !isConversationLocked(c)),
-    [visibleFilteredConversations, isConversationLocked]
+    () =>
+      visibleFilteredConversations.filter(
+        (c) => !isTamiCloudConversation(c.id) && !isConversationLocked(c)
+      ),
+    [visibleFilteredConversations, isTamiCloudConversation, isConversationLocked]
   );
 
   const pinnedConversations = useMemo(
@@ -1955,6 +1972,7 @@ export function ChatPage() {
     clientX: number,
     clientY: number
   ) => {
+    if (isTamiCloudConversation(conv.id)) return;
     const menuWidth = 248;
     const menuHeight = conv.isGroup ? 320 : 410;
     const clampedX = Math.min(
@@ -3117,6 +3135,56 @@ export function ChatPage() {
                 </div>
               ) : (
                 <>
+                  {/* Fixed System Tami Cloud Entry (Always Pinned at Top, Cannot Unpin/Hide/Delete) */}
+                  {tamiCloudConversation && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setContactInfoOpen(false);
+                        handleSelectThread(tamiCloudConversation);
+                      }}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                      }}
+                      className={`w-full p-3 rounded-2xl flex items-center gap-3 text-left transition-all duration-200 active:scale-[0.985] min-h-[68px] backdrop-blur-xl border select-none touch-manipulation ${
+                        activeConversation?.id === tamiCloudConversation.id
+                          ? 'bg-black border-[#FF6A00]/55 shadow-[0_6px_22px_rgba(255,106,0,0.22)] ring-1 ring-white/10'
+                          : 'bg-[#090B0F]/95 hover:bg-black border-white/[0.11] hover:border-white/25 shadow-sm'
+                      }`}
+                    >
+                      <div className="relative shrink-0 w-11 h-11 flex items-center justify-center">
+                        <img
+                          src={TAMI_CLOUD_LOGO_URL}
+                          alt="Tami Cloud"
+                          className="w-11 h-11 object-contain select-none"
+                          draggable={false}
+                        />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-bold text-white truncate flex items-center gap-1.5">
+                            <span className="truncate">Tami Cloud</span>
+                            <Pin
+                              strokeWidth={TAMI_ICON_STROKE}
+                              className="w-3.5 h-3.5 text-[#FF8A00] shrink-0"
+                              aria-label="Ghim cố định"
+                            />
+                            <span className="px-1.5 py-0.5 rounded-md bg-white/[0.08] border border-white/10 text-[9px] font-bold uppercase tracking-wider text-white/75 shrink-0">
+                              Cloud
+                            </span>
+                          </span>
+                          <span className="text-[11px] text-[#9BA3B4] tabular-nums shrink-0 font-medium">
+                            {tamiCloudConversation.lastMessageAt}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#B8BFD0] truncate mt-1">
+                          {tamiCloudConversation.lastMessage}
+                        </p>
+                      </div>
+                    </button>
+                  )}
+
                   {/* Dedicated Locked Chats Folder */}
                   {lockedConversations.length > 0 && (
                     <div className="space-y-1.5">
@@ -3202,7 +3270,8 @@ export function ChatPage() {
                     </div>
                   )}
 
-                  {lockedConversations.length === 0 &&
+                  {!tamiCloudConversation &&
+                    lockedConversations.length === 0 &&
                     pinnedConversations.length === 0 &&
                     unpinnedRegularConversations.length === 0 &&
                     hiddenConversations.length === 0 && (
@@ -3471,6 +3540,13 @@ export function ChatPage() {
             </button>
           )}
           {activeConversation ? (
+            isTamiCloudConversation(activeConversation.id) ? (
+              <TamiCloudWorkspace
+                isSidebarCollapsed={isLgSplit && isSidebarCollapsed}
+                onExpandSidebar={() => toggleSidebarCollapsed(false)}
+                onBackMobile={() => setMobileShowThread(false)}
+              />
+            ) : (
             <>
               {/* Thread Header - Redesigned Pure Dark Mode Liquid Glass Top Bar */}
               <div className="shrink-0 px-3 sm:px-4 py-2.5 bg-[#141722]/94 backdrop-blur-xl border-b border-white/[0.08] flex items-center justify-between gap-2.5 relative z-20 shadow-[0_6px_24px_-12px_rgba(0,0,0,0.65)]">
@@ -5175,6 +5251,7 @@ export function ChatPage() {
                 </>
               )}
             </>
+            )
           ) : isDesktop ? (
             <TamiPcWelcomeScreen
               onSelectFirstChat={() => {
@@ -5196,7 +5273,11 @@ export function ChatPage() {
           </div>
 
           {/* Slide-over Contact Info & Privacy Drawer */}
-          {activeConversation && !isActiveBlocked && contactInfoOpen && !messageSearchOpen && (
+          {activeConversation &&
+            !isTamiCloudConversation(activeConversation.id) &&
+            !isActiveBlocked &&
+            contactInfoOpen &&
+            !messageSearchOpen && (
             <ContactInfoDrawer
               open={true}
               onClose={() => setContactInfoOpen(false)}
@@ -5295,7 +5376,10 @@ export function ChatPage() {
           )}
 
           {/* Slide-over In-Thread Message Search Drawer */}
-          {activeConversation && !isActiveBlocked && messageSearchOpen && (
+          {activeConversation &&
+            !isTamiCloudConversation(activeConversation.id) &&
+            !isActiveBlocked &&
+            messageSearchOpen && (
             <MessageSearchDrawer
               open={true}
               onClose={() => setMessageSearchOpen(false)}
@@ -5308,7 +5392,7 @@ export function ChatPage() {
       </div>
 
       {/* Dedicated Chat Settings Modal (Strict Dark Mode) */}
-      {activeConversation && (
+      {activeConversation && !isTamiCloudConversation(activeConversation.id) && (
         <Modal
           open={chatSettingsModalOpen}
           onClose={() => setChatSettingsModalOpen(false)}
@@ -5908,7 +5992,7 @@ export function ChatPage() {
 
             <div className="max-h-64 overflow-y-auto divide-y divide-[var(--tami-divider)] rounded-2xl border border-[var(--tami-glass-border)]">
               {conversations
-                .filter((c) => !isConversationAccessBlocked(c))
+                .filter((c) => !isTamiCloudConversation(c.id) && !isConversationAccessBlocked(c))
                 .filter((c) => {
                   const q = normalizeSearchText(forwardSearch);
                   if (!q) return true;

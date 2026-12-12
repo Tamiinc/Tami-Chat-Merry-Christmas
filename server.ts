@@ -15,6 +15,7 @@ import { handleJournalsRequest } from './lib/server/journalsHandler.js';
 import { handleEventsRequest } from './lib/server/eventsHandler.js';
 import { handleMediaRequest } from './lib/server/mediaHandler.js';
 import { handleFilesRequest } from './lib/server/filesHandler.js';
+import { handleCloudRequest } from './lib/server/cloudHandler.js';
 import { handleVerificationRequest } from './lib/server/verificationHandler.js';
 import { handleGroupsRequest } from './lib/server/groupsHandler.js';
 import { handleVersionRequest } from './lib/server/versionHandler.js';
@@ -194,6 +195,27 @@ async function startServer() {
       httpMethod: req.method.toUpperCase(),
       headers: req.headers as Record<string, string | string[] | undefined>,
       body: req.method === 'GET' ? null : JSON.stringify(req.body ?? {}),
+      query: req.query as Record<string, string | string[] | undefined>,
+    });
+
+    if (result.headers) {
+      for (const [k, v] of Object.entries(result.headers)) {
+        res.setHeader(k, v);
+      }
+    }
+    if (result.binaryBody) {
+      return res.status(result.statusCode).send(result.binaryBody);
+    }
+    return res.status(result.statusCode).send(result.body);
+  });
+
+  // Personal Tami Cloud Storage, 5 GB Quota, Link Preview & T Cloud+ API
+  app.all('/api/cloud', async (req, res) => {
+    const result = await handleCloudRequest({
+      httpMethod: req.method.toUpperCase(),
+      headers: req.headers as Record<string, string | string[] | undefined>,
+      body: req.method === 'GET' ? null : JSON.stringify(req.body ?? {}),
+      bodyObj: req.method === 'GET' ? undefined : req.body,
       query: req.query as Record<string, string | string[] | undefined>,
     });
 

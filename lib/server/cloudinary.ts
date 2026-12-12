@@ -8,6 +8,7 @@ export type CloudinaryUploadTarget =
   | 'cover'
   | 'wallpaper'
   | 'chat'
+  | 'cloud'
   | 'verification_doc'
   | 'group_avatar'
   | 'group_cover';
@@ -19,6 +20,7 @@ export type FirestoreMediaAssetTarget =
   | 'cover'
   | 'wallpaper'
   | 'chat'
+  | 'cloud'
   | 'verification_doc';
 
 export type CloudinaryResourceType = 'image' | 'video' | 'raw';
@@ -40,6 +42,7 @@ const ALLOWED_TARGET_FOLDERS: Record<
   cover: { folder: 'cover', assetTarget: 'cover' },
   wallpaper: { folder: 'wallpaper', assetTarget: 'wallpaper' },
   chat: { folder: 'chat', assetTarget: 'chat' },
+  cloud: { folder: 'cloud', assetTarget: 'cloud' },
   verification_doc: { folder: 'verification_doc', assetTarget: 'verification_doc' },
   group_avatar: { folder: 'group_avatar', assetTarget: 'avatar' },
   group_cover: { folder: 'group_cover', assetTarget: 'cover' },
@@ -348,7 +351,9 @@ export function classifyCloudinaryResourceType(params: {
   const ext = lastDot > 0 && lastDot < cleanName.length - 1 ? cleanName.slice(lastDot + 1) : '';
   const mime = (params.mimeType || '').trim().toLowerCase().split(';')[0];
   const deliveryType: CloudinaryDeliveryType =
-    params.targetType === 'chat' || params.targetType === 'verification_doc'
+    params.targetType === 'chat' ||
+    params.targetType === 'cloud' ||
+    params.targetType === 'verification_doc'
       ? 'authenticated'
       : 'upload';
 
@@ -834,7 +839,11 @@ export async function uploadImageBufferToCloudinary(params: {
 
   const targetMeta = ALLOWED_TARGET_FOLDERS[targetType] || ALLOWED_TARGET_FOLDERS.post;
   const deliveryType: CloudinaryDeliveryType =
-    targetType === 'chat' || targetType === 'verification_doc' ? 'authenticated' : 'upload';
+    targetType === 'chat' ||
+    targetType === 'cloud' ||
+    targetType === 'verification_doc'
+      ? 'authenticated'
+      : 'upload';
   const folder = `tami-chat/${targetMeta.folder}/${uid}`;
   const publicIdStem = `${Date.now()}_${crypto.randomBytes(6).toString('hex')}`;
 

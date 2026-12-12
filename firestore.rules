@@ -334,6 +334,37 @@ service cloud.firestore {
                                 'contactUid', 'alias', 'originalName', 'createdAtMs', 'updatedAtMs'
                               ]);
       }
+
+      // Personal Tami Cloud storage items (`users/{uid}/cloud_items/{itemId}`) - strictly isolated per account
+      match /cloud_items/{itemId} {
+        allow read: if isOwner(userId) && isValidId(itemId);
+        allow create, update: if isOwner(userId)
+                              && isAccountActive(userId)
+                              && isValidId(itemId)
+                              && request.resource.data.id == itemId
+                              && request.resource.data.account_id == userId
+                              && request.resource.data.kind in ['image', 'video', 'file', 'audio', 'link', 'text']
+                              && request.resource.data.name is string
+                              && request.resource.data.name.size() > 0
+                              && request.resource.data.name.size() <= 240
+                              && request.resource.data.size is number
+                              && request.resource.data.size >= 0
+                              && request.resource.data.totalSizeBytes is number
+                              && request.resource.data.totalSizeBytes >= 0
+                              && request.resource.data.createdAtMs is number
+                              && request.resource.data.updatedAtMs is number;
+        allow delete: if isOwner(userId) && isValidId(itemId);
+      }
+
+      // Personal Tami Cloud quota and settings (`users/{uid}/cloud_meta/{docId}`)
+      match /cloud_meta/{docId} {
+        allow read: if isOwner(userId) && docId in ['quota', 'settings'];
+        allow create, update: if isOwner(userId)
+                              && isAccountActive(userId)
+                              && docId in ['quota', 'settings']
+                              && request.resource.data.account_id == userId;
+        allow delete: if false;
+      }
     }
 
     // Sanitized public profile index for account search & peer lookup (never stores private `email`)
@@ -1439,7 +1470,7 @@ service cloud.firestore {
                     && request.resource.data.storagePath is string
                     && request.resource.data.url is string
                     && request.resource.data.targetType in [
-                      'post', 'video', 'avatar', 'cover', 'wallpaper', 'chat', 'verification_doc'
+                      'post', 'video', 'avatar', 'cover', 'wallpaper', 'chat', 'cloud', 'verification_doc'
                     ]
                     && request.resource.data.createdAtMs is number
                     && request.resource.data.keys().hasOnly([
