@@ -98,6 +98,10 @@ export type SignalingEventMap = {
     targetDeviceId: string;
     stoppedAtMs: number;
   };
+  'auth:session_revoked': {
+    uid: string;
+    revokedAtMs: number;
+  };
 };
 
 type EventKey = keyof SignalingEventMap;
@@ -230,6 +234,7 @@ class CallSignalingClient {
       'device:status_changed',
       'device:play_sound',
       'device:stop_sound',
+      'auth:session_revoked',
     ];
 
     for (const evt of forwardedEvents) {

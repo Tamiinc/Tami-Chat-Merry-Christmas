@@ -402,6 +402,7 @@ async function startServer() {
   mountAccountRoute('/api/account/delete', 'delete');
   mountAccountRoute('/api/account/reactivate', 'reactivate');
   mountAccountRoute('/api/account/recover', 'recover');
+  mountAccountRoute('/api/account/logout-all', 'logout_all_devices');
   mountAccountRoute('/api/cron/account-deletions', 'cron_delete');
   mountAccountRoute('/api/account');
 

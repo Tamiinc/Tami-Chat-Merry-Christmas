@@ -119,17 +119,55 @@ export function getPersistentDeviceId(): string {
   return id;
 }
 
+export interface StoredDeviceMeta {
+  deviceId: string;
+  uid?: string | null;
+  swToken?: string | null;
+  updatedAtMs: number;
+}
+
+export async function getSwMetaFromIdb(): Promise<StoredDeviceMeta | null> {
+  return idbGet<StoredDeviceMeta>('device_meta');
+}
+
 export async function syncDeviceAuthContextToIdb(uid: string | null): Promise<void> {
   const deviceId = getPersistentDeviceId();
+  if (!uid) {
+    await idbSet('device_meta', {
+      deviceId,
+      uid: null,
+      swToken: null,
+      updatedAtMs: Date.now(),
+    });
+    return;
+  }
+  const existing = await idbGet<StoredDeviceMeta>('device_meta');
   await idbSet('device_meta', {
     deviceId,
-    uid: uid || null,
+    uid,
+    swToken: existing?.uid === uid ? existing.swToken ?? null : null,
     updatedAtMs: Date.now(),
   });
 }
 
 export async function saveCachedLocationToIdb(loc: CachedDeviceLocation): Promise<void> {
   await idbSet('last_location', loc);
+}
+
+export async function clearSessionDeviceStateFromIdb(
+  preserveLockTombstone = false
+): Promise<void> {
+  const deviceId = getPersistentDeviceId();
+  await idbSet('device_meta', {
+    deviceId,
+    uid: null,
+    swToken: null,
+    updatedAtMs: Date.now(),
+  });
+  await idbSet('last_location', null);
+  if (!preserveLockTombstone) {
+    await clearLocalLockTombstone();
+  }
 }
 
 export function getLocalLockTombstone(): DeviceLockTombstone | null {

@@ -8,6 +8,7 @@ type AccountActionHint =
   | 'delete'
   | 'reactivate'
   | 'recover'
+  | 'logout_all_devices'
   | 'cron_delete';
 
 function resolveActionHint(
@@ -16,6 +17,9 @@ function resolveActionHint(
 ): AccountActionHint | undefined {
   const rawHint = Array.isArray(query?.action) ? query.action[0] : query?.action;
   const candidate = String(rawHint || '').trim().toLowerCase();
+  if (candidate === 'logout-all' || candidate === 'logout_all_devices') {
+    return 'logout_all_devices';
+  }
   if (
     candidate === 'status' ||
     candidate === 'otp_send' ||
@@ -36,6 +40,7 @@ function resolveActionHint(
     if (pathname.endsWith('/account/delete')) return 'delete';
     if (pathname.endsWith('/account/reactivate')) return 'reactivate';
     if (pathname.endsWith('/account/recover')) return 'recover';
+    if (pathname.endsWith('/account/logout-all')) return 'logout_all_devices';
     if (pathname.endsWith('/cron/account-deletions')) return 'cron_delete';
   }
 

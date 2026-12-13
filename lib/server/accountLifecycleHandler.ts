@@ -35,6 +35,7 @@ import {
   inferCloudinaryResourceFromMessageMeta,
   isOwnedCloudinaryPublicId,
 } from './cloudinary.js';
+import { emitSessionRevokedToUser } from './callSignalingServer.js';
 
 export type AccountLifecycleStatus =
   | 'active'
@@ -1108,6 +1109,55 @@ export function createAccountLifecycleHandlers(deps: AccountLifecycleDependencie
       const userSnap = await store.getUserDoc(user.uid, idToken);
       const userData = userSnap.data;
       const currentStatus = normalizeAccountStatus(userData?.account_status);
+
+      // 0. Logout All Devices (revokes Firebase refresh tokens + stamps sessionRevokedAtMs while keeping active account_status)
+      if (action === 'logout_all_devices' || action === 'logout-all') {
+        assertSessionNotRevoked(user, userData);
+        if (currentStatus !== 'active') {
+          return createJsonResponse(409, {
+            ok: false,
+            error: 'INVALID_ACCOUNT_STATE',
+            message: `Tài khoản đang ở trạng thái "${currentStatus}", không thể thực hiện thao tác này.`,
+            requestId,
+          });
+        }
+
+        await store.patchUserDoc(user.uid, {
+          account_id: user.uid,
+          uid: user.uid,
+          account_status: 'active',
+          sessionRevokedAtMs: currentMs,
+          updated_at: currentIso,
+          updatedAtMs: currentMs,
+        });
+        const revokeRes = await store.revokeAuthTokens(user.uid);
+        emitSessionRevokedToUser(user.uid, currentMs);
+
+        await store.writeAuditLog({
+          account_id: user.uid,
+          action: 'account_logout_all_devices',
+          previous_status: currentStatus,
+          next_status: currentStatus,
+          metadata: {
+            sessionRevokedAtMs: currentMs,
+            tokensRevoked: revokeRes.ok,
+          },
+          created_at: currentIso,
+          created_at_ms: currentMs,
+        });
+
+        return createJsonResponse(200, {
+          ok: true,
+          requestId,
+          account_id: user.uid,
+          account_status: currentStatus,
+          loggedOutAllDevices: true,
+          tokensRevoked: revokeRes.ok,
+          sessionRevokedAtMs: currentMs,
+          updated_at: currentIso,
+        });
+      }
+
       const { email: verifiedEmail } = await requireVerifiedEmailForCaller(user, userData);
 
       // Optional client-supplied email check (for Reactivation/Recovery screen typing confirmation)

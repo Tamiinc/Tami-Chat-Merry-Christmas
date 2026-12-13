@@ -517,7 +517,7 @@ export async function handleDeviceRequest(req: {
     (method === 'GET' ? 'list' : 'register');
   const action = String(rawAction || 'list').toLowerCase();
 
-  // 1. Minimal non-PII lock & alarm check endpoint (works even after remote logout)
+  // 1. Authenticated / SW-token-verified device lock & alarm check endpoint
   if (action === 'check') {
     const rawDeviceId = Array.isArray(req.query?.deviceId)
       ? req.query?.deviceId[0]
@@ -526,26 +526,49 @@ export async function handleDeviceRequest(req: {
       return createJsonResponse(400, { ok: false, error: 'INVALID_DEVICE_ID' });
     }
     const cleanId = rawDeviceId.trim();
-    const nowMs = Date.now();
-    let lock = lockByDeviceIdMap.get(cleanId);
-    let matchedDev: ServerTrackedDeviceRecord | null = null;
-    for (const rec of deviceMap.values()) {
-      if (rec.deviceId === cleanId) {
-        if (!matchedDev || (rec.updatedAtMs || 0) > (matchedDev.updatedAtMs || 0)) {
-          matchedDev = rec;
-        }
+    const swTokenHeader = getRequestHeader(req.headers, 'x-tami-sw-token').trim();
+    const swTokenQuery = Array.isArray(req.query?.swToken)
+      ? req.query?.swToken[0]
+      : req.query?.swToken;
+    const candidateUidRaw = Array.isArray(req.query?.uid)
+      ? req.query?.uid[0]
+      : req.query?.uid || parsedBody.uid;
+    const candidateUid = sanitizeString(candidateUidRaw, 128);
+    const swTokenCandidate = swTokenHeader || sanitizeString(swTokenQuery || parsedBody.swToken, 128);
+
+    let authorizedUid = '';
+    let idToken: string | undefined;
+    try {
+      const caller = await requireAuthenticatedCaller(req.headers);
+      authorizedUid = caller.user.uid;
+      idToken = caller.idToken;
+    } catch {
+      if (candidateUid && verifyDeviceSwToken(candidateUid, cleanId, swTokenCandidate)) {
+        authorizedUid = candidateUid;
+      } else {
+        return createJsonResponse(401, {
+          ok: false,
+          error: 'UNAUTHORIZED_DEVICE_CHECK',
+          known: false,
+          isRestricted: false,
+          status: 'active',
+          lostMessage: '',
+          updatedAtMs: 0,
+        });
       }
     }
 
-    if (!matchedDev) {
-      try {
-        const caller = await requireAuthenticatedCaller(req.headers);
-        matchedDev = await findOrHydrateUserDevice(caller.user.uid, cleanId, caller.idToken);
-        if (matchedDev) {
-          lock = lockByDeviceIdMap.get(cleanId);
-        }
-      } catch {
-        // Optional auth fallback only
+    const nowMs = Date.now();
+    const scopedKey = makeStoreKey(authorizedUid, cleanId);
+    let matchedDev: ServerTrackedDeviceRecord | null = deviceMap.get(scopedKey) || null;
+    const rawLock = lockByDeviceIdMap.get(cleanId);
+    let lock = rawLock && rawLock.uid === authorizedUid ? rawLock : undefined;
+
+    if (!matchedDev && idToken) {
+      matchedDev = await findOrHydrateUserDevice(authorizedUid, cleanId, idToken).catch(() => null);
+      if (matchedDev) {
+        const refreshedLock = lockByDeviceIdMap.get(cleanId);
+        lock = refreshedLock && refreshedLock.uid === authorizedUid ? refreshedLock : undefined;
       }
     }
 

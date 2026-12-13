@@ -3,6 +3,7 @@ import { callSignalingClient } from '@/src/lib/call/signalingClient';
 import {
   detectDeviceMetadata,
   getPersistentDeviceId,
+  getSwMetaFromIdb,
   saveCachedLocationToIdb,
   syncDeviceAuthContextToIdb,
   TAMI_DEVICE_IDB_NAME,
@@ -343,9 +344,20 @@ export async function checkCurrentDeviceLockStatus(): Promise<{
   const deviceId = getPersistentDeviceId();
   try {
     const token = await getBearer().catch(() => null);
-    const res = await fetch(`/api/devices/check?deviceId=${encodeURIComponent(deviceId)}`, {
+    const swMeta = !token ? await getSwMetaFromIdb().catch(() => null) : null;
+    const headers: Record<string, string> = {};
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    } else if (swMeta?.swToken) {
+      headers['x-tami-sw-token'] = swMeta.swToken;
+    }
+    const qs = new URLSearchParams({ deviceId });
+    if (!token && swMeta?.uid) {
+      qs.set('uid', swMeta.uid);
+    }
+    const res = await fetch(`/api/devices/check?${qs.toString()}`, {
       method: 'GET',
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      headers: Object.keys(headers).length > 0 ? headers : undefined,
       cache: 'no-store',
     });
     if (!res.ok) {

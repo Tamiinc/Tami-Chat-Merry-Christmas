@@ -260,7 +260,7 @@
         "url": { "type": "string" },
         "targetType": {
           "type": "string",
-          "enum": ["post", "video", "avatar", "cover", "wallpaper", "chat", "verification_doc"]
+          "enum": ["post", "video", "avatar", "cover", "wallpaper", "chat", "cloud", "verification_doc"]
         },
         "createdAtMs": { "type": "number" }
       },

@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import {
-  ArrowLeft,
   Eye,
   EyeOff,
   Github,
@@ -852,14 +851,6 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
               <p className="text-[11px] text-[var(--tami-text-muted)] leading-relaxed px-2">
                 Tài khoản đã vô hiệu hóa hoặc đang trong thời hạn 30 ngày chờ xóa có thể đăng nhập lại tại đây để xác thực OTP email và kích hoạt/khôi phục.
               </p>
-              <button
-                type="button"
-                onClick={() => navigate('chat')}
-                className="w-full min-h-[40px] rounded-full tami-glass-subtle text-xs font-bold text-[var(--tami-text-primary)] inline-flex items-center justify-center gap-2 hover:bg-[var(--tami-glass)] transition"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                <span>{dict.auth.continueAsGuest}</span>
-              </button>
             </div>
           </div>
         )}
@@ -1011,14 +1002,6 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
                   {dict.auth.switchToLogin}
                 </button>
               </div>
-              <button
-                type="button"
-                onClick={() => navigate('chat')}
-                className="w-full min-h-[40px] rounded-full tami-glass-subtle text-xs font-bold text-[var(--tami-text-primary)] inline-flex items-center justify-center gap-2 hover:bg-[var(--tami-glass)] transition"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                <span>{dict.auth.continueAsGuest}</span>
-              </button>
             </div>
           </div>
         )}

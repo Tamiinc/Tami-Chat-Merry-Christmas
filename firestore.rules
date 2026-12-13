@@ -274,7 +274,8 @@ service cloud.firestore {
 
       // Real-time tracked devices for OpenStreetMap location & remote lock/logout (strictly owner-only)
       match /tracked_devices/{deviceId} {
-        allow read, delete: if isOwner(userId) && isValidId(deviceId);
+        allow get, delete: if isOwner(userId) && isValidId(deviceId);
+        allow list: if isOwner(userId);
         allow create, update: if isOwner(userId)
                               && isAccountActive(userId)
                               && isValidId(deviceId)
@@ -337,7 +338,8 @@ service cloud.firestore {
 
       // Personal Tami Cloud storage items (`users/{uid}/cloud_items/{itemId}`) - strictly isolated per account
       match /cloud_items/{itemId} {
-        allow read: if isOwner(userId) && isValidId(itemId);
+        allow get: if isOwner(userId) && isValidId(itemId);
+        allow list: if isOwner(userId);
         allow create, update: if isOwner(userId)
                               && isAccountActive(userId)
                               && isValidId(itemId)
@@ -463,7 +465,10 @@ service cloud.firestore {
                       && (!('businessAdmins' in request.resource.data) || request.resource.data.businessAdmins == null || (request.resource.data.businessAdmins is list && request.resource.data.businessAdmins.size() <= 20))
                       && (!('businessAdminUids' in request.resource.data) || request.resource.data.businessAdminUids == null || (request.resource.data.businessAdminUids is list && request.resource.data.businessAdminUids.size() <= 20))
                       && validSearchableEmailPolicy()
-                      && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['account_status'])
+                      && (
+                        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['account_status'])
+                        || (!('account_status' in resource.data) && request.resource.data.account_status == 'active')
+                      )
                       && request.resource.data.keys().hasOnly([
                         'uid', 'name', 'displayName', 'username', 'bio', 'location',
                         'publicPhone', 'showPhoneTo',
@@ -716,6 +721,27 @@ service cloud.firestore {
 
     // Profile & Business Events (`events/{eventId}`) with RSVP participation
     match /events/{eventId} {
+      function isSelfListToggle(afterList, beforeList) {
+        return afterList is list
+          && beforeList is list
+          && afterList.size() <= 5000
+          && (
+            afterList == beforeList
+            || (
+              afterList.size() == beforeList.size() + 1
+              && afterList.hasAll(beforeList)
+              && request.auth.uid in afterList
+              && !(request.auth.uid in beforeList)
+            )
+            || (
+              beforeList.size() == afterList.size() + 1
+              && beforeList.hasAll(afterList)
+              && request.auth.uid in beforeList
+              && !(request.auth.uid in afterList)
+            )
+          );
+      }
+
       allow read: if canReadEventData(resource.data);
 
       allow create: if isAuthenticated()
@@ -753,8 +779,8 @@ service cloud.firestore {
                         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
                           'attendeeIds', 'interestedIds', 'updatedAtMs'
                         ])
-                        && request.resource.data.attendeeIds is list
-                        && request.resource.data.interestedIds is list
+                        && isSelfListToggle(request.resource.data.get('attendeeIds', []), resource.data.get('attendeeIds', []))
+                        && isSelfListToggle(request.resource.data.get('interestedIds', []), resource.data.get('interestedIds', []))
                       )
                     );
 
@@ -1021,7 +1047,7 @@ service cloud.firestore {
                       && request.resource.data.status == 'pending'
                       && request.resource.data.targetType == 'group'
                       && request.resource.data.targetId == convId;
-        allow update: if isConversationParticipant(convId)
+        allow update: if isGroupManagerData(conversationData(convId))
                       && request.resource.data.status in ['approved', 'rejected'];
         allow delete: if isAuthenticated() && resource.data.requesterId == request.auth.uid;
       }
@@ -1040,7 +1066,7 @@ service cloud.firestore {
         allow create: if isConversationParticipant(convId)
                       && request.resource.data.reporterId == request.auth.uid
                       && request.resource.data.status == 'pending';
-        allow update: if isConversationParticipant(convId)
+        allow update: if isGroupManagerData(conversationData(convId))
                       && request.resource.data.status in ['resolved', 'dismissed'];
         allow delete: if false;
       }
@@ -1186,12 +1212,26 @@ service cloud.firestore {
                         // Pinning / unpinning message in chat
                         || (
                           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isPinned', 'pinnedBy', 'pinnedAtMs'])
+                          && request.resource.data.isPinned is bool
+                          && (!('pinnedBy' in request.resource.data) || request.resource.data.pinnedBy == null || request.resource.data.pinnedBy == request.auth.uid)
+                          && (
+                            conversationData(convId).get('isGroup', false) == false
+                            || isConvModerator(conversationData(convId), request.auth.uid)
+                            || conversationData(convId).get('permissions', {}).get('allowPin', false) == true
+                          )
                         )
-                        // Voting on an in-chat poll
+                        // Voting on an in-chat poll (metadata immutable)
                         || (
                           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['poll'])
                           && ('poll' in resource.data)
+                          && resource.data.poll is map
                           && request.resource.data.poll is map
+                          && request.resource.data.poll.get('id', '') == resource.data.poll.get('id', '')
+                          && request.resource.data.poll.get('question', '') == resource.data.poll.get('question', '')
+                          && request.resource.data.poll.get('createdBy', '') == resource.data.poll.get('createdBy', '')
+                          && request.resource.data.poll.options is list
+                          && resource.data.poll.options is list
+                          && request.resource.data.poll.options.size() == resource.data.poll.options.size()
                         )
                         || (
                           // Participant updating delivery/read receipts strictly appending request.auth.uid
@@ -1255,23 +1295,56 @@ service cloud.firestore {
         );
       }
 
+      function isCommunitySelfMemberToggle(afterList, beforeList) {
+        return afterList is list
+          && beforeList is list
+          && afterList.size() <= 5000
+          && (
+            afterList == beforeList
+            || (
+              afterList.size() == beforeList.size() + 1
+              && afterList.hasAll(beforeList)
+              && request.auth.uid in afterList
+              && !(request.auth.uid in beforeList)
+            )
+            || (
+              beforeList.size() == afterList.size() + 1
+              && beforeList.hasAll(afterList)
+              && request.auth.uid in beforeList
+              && !(request.auth.uid in afterList)
+            )
+          );
+      }
+
       allow read: if isAuthenticated();
 
       allow create: if isAuthenticated()
+                    && isAccountActive(request.auth.uid)
                     && isValidId(communityId)
                     && request.resource.data.name is string
                     && request.resource.data.name.size() > 0
                     && request.resource.data.name.size() <= 120
-                    && (!('ownerId' in request.resource.data) || request.resource.data.ownerId == request.auth.uid);
+                    && request.resource.data.ownerId == request.auth.uid;
 
       allow update: if isAuthenticated()
+                    && isAccountActive(request.auth.uid)
                     && (
-                      isCommunityManager(resource.data)
+                      (
+                        isCommunityManager(resource.data)
+                        && (
+                          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerId'])
+                          || resource.data.get('ownerId', '') == request.auth.uid
+                        )
+                      )
                       || (
-                        // Member self-join / self-leave
-                        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-                          'memberIds', 'membersCount', 'roles', 'memberDetails', 'pendingMemberIds', 'updatedAtMs', 'updatedAt'
+                        // Member self-join / self-leave ONLY (never modifies roles, ownerId, or subGroupIds)
+                        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['roles', 'ownerId', 'subGroupIds'])
+                        && !(request.auth.uid in resource.data.get('bannedUsers', []))
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                          'memberIds', 'membersCount', 'memberDetails', 'pendingMemberIds', 'updatedAtMs', 'updatedAt'
                         ])
+                        && isCommunitySelfMemberToggle(request.resource.data.get('memberIds', []), resource.data.get('memberIds', []))
+                        && isCommunitySelfMemberToggle(request.resource.data.get('pendingMemberIds', []), resource.data.get('pendingMemberIds', []))
                       )
                     );
 

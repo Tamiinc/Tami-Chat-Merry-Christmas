@@ -169,3 +169,11 @@ export async function recoverAccountDeletion(params: {
     },
   });
 }
+
+export async function revokeAllAccountSessions(): Promise<AccountActionResponse> {
+  return requestAccountEndpoint<AccountActionResponse>('/api/account/logout-all', {
+    method: 'POST',
+    body: { action: 'logout_all_devices' },
+    forceRefreshToken: true,
+  });
+}

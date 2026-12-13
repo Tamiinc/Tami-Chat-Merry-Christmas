@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Ban,
   Bell,
   Check,
@@ -7,6 +8,7 @@ import {
   Eye,
   FileText,
   Languages,
+  Loader2,
   LogIn,
   LogOut,
   MessageSquare,
@@ -16,6 +18,7 @@ import {
   Save,
   Shield,
   ShieldCheck,
+  Smartphone,
   Sparkles,
   Square,
   Sun,
@@ -29,6 +32,7 @@ import { GlassCard } from '@/src/components/ui/GlassCard';
 import { Avatar } from '@/src/components/ui/Avatar';
 import { IOSToggleSwitch } from '@/src/components/ui/IOSToggleSwitch';
 import { LiquidGlassSegmentedDock } from '@/src/components/ui/LiquidGlassSegmentedDock';
+import { Modal } from '@/src/components/ui/Modal';
 import { PWAInstallButton } from '@/src/components/ui/PWAInstallButton';
 import { SolidPhoneSvgIcon } from '@/src/components/ui/TamiIcons';
 import { AccountVerificationSection } from '@/src/components/settings/AccountVerificationSection';
@@ -70,6 +74,7 @@ export function SettingsPage() {
     navigate,
     openUserProfile,
     logoutSession,
+    logoutAllDevices,
     updateProfile,
     compactFeed,
     setCompactFeed,
@@ -90,6 +95,9 @@ export function SettingsPage() {
   const [isPushBusy, setIsPushBusy] = useState(false);
   const [blockedProfilesMap, setBlockedProfilesMap] = useState<Record<string, UserProfile>>({});
   const [policyModalTab, setPolicyModalTab] = useState<PolicyDocumentId | null>(null);
+  const [logoutAllOpen, setLogoutAllOpen] = useState(false);
+  const [isRevokingAll, setIsRevokingAll] = useState(false);
+  const [logoutAllError, setLogoutAllError] = useState<string | null>(null);
 
   useEffect(() => {
     void inspectWebPushStatus().then(setWebPushStatus);
@@ -367,6 +375,17 @@ export function SettingsPage() {
                 >
                   <LogOut className="w-3.5 h-3.5" />
                   <span>{dict.nav.logout}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLogoutAllError(null);
+                    setLogoutAllOpen(true);
+                  }}
+                  className="min-h-[40px] px-4 rounded-full bg-red-500/12 hover:bg-red-500/20 border border-red-500/30 text-xs font-bold text-red-500 inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <Smartphone className="w-3.5 h-3.5" />
+                  <span>Đăng xuất tất cả thiết bị</span>
                 </button>
               </>
             ) : (
@@ -1071,6 +1090,66 @@ export function SettingsPage() {
         initialTab={policyModalTab ?? 'terms'}
         onClose={() => setPolicyModalTab(null)}
       />
+
+      <Modal
+        open={logoutAllOpen}
+        onClose={() => {
+          if (!isRevokingAll) setLogoutAllOpen(false);
+        }}
+        title="Đăng xuất tất cả thiết bị"
+        maxWidthClass="max-w-md"
+      >
+        <div className="space-y-4">
+          <div className="p-3.5 rounded-2xl bg-red-500/10 border border-red-500/30 flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-red-500 shrink-0 mt-0.5" />
+            <div className="text-xs text-[var(--tami-text-primary)] space-y-1 leading-relaxed">
+              <p className="font-bold">Thu hồi toàn bộ phiên đăng nhập hiện có</p>
+              <p className="text-[var(--tami-text-secondary)]">
+                Thao tác này sẽ thu hồi mã làm mới Firebase Auth và buộc tất cả các thiết bị, trình duyệt hoặc tab khác đang đăng nhập tài khoản của bạn phải đăng xuất ngay lập tức.
+              </p>
+            </div>
+          </div>
+
+          {logoutAllError && (
+            <div className="p-3 rounded-2xl bg-red-500/12 border border-red-500/35 text-xs text-red-500 font-semibold">
+              {logoutAllError}
+            </div>
+          )}
+
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <button
+              type="button"
+              disabled={isRevokingAll}
+              onClick={() => setLogoutAllOpen(false)}
+              className="min-h-[40px] px-4 rounded-full tami-glass-subtle text-xs font-bold text-[var(--tami-text-secondary)] hover:text-[var(--tami-text-primary)] transition-colors disabled:opacity-50"
+            >
+              Hủy
+            </button>
+            <button
+              type="button"
+              disabled={isRevokingAll}
+              onClick={async () => {
+                setLogoutAllError(null);
+                setIsRevokingAll(true);
+                try {
+                  await logoutAllDevices();
+                  setLogoutAllOpen(false);
+                } catch (err: any) {
+                  setLogoutAllError(
+                    err?.message || 'Không thể thu hồi phiên trên các thiết bị. Vui lòng thử lại.'
+                  );
+                } finally {
+                  setIsRevokingAll(false);
+                }
+              }}
+              className="min-h-[40px] px-5 rounded-full bg-red-600 hover:bg-red-700 text-white text-xs font-bold inline-flex items-center gap-2 transition-colors disabled:opacity-50"
+            >
+              {isRevokingAll && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              <span>Xác nhận đăng xuất tất cả</span>
+            </button>
+          </div>
+        </div>
+      </Modal>
     </motion.div>
   );
 }

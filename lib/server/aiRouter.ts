@@ -1,8 +1,8 @@
 import { GoogleGenAI, ThinkingLevel, Type, type FunctionDeclaration } from '@google/genai';
 import * as mammoth from 'mammoth';
-import * as XLSX from 'xlsx';
 import JSZip from 'jszip';
 import crypto from 'crypto';
+import { extractSpreadsheetText } from '../shared/xlsxReader.js';
 import {
   createRequestId,
   extractBearerToken,
@@ -443,22 +443,8 @@ async function extractPptxText(buffer: Buffer): Promise<string> {
   return sections.join('\n\n').trim();
 }
 
-function extractWorkbookText(buffer: Buffer): string {
-  const workbook = XLSX.read(buffer, { type: 'buffer' });
-  const sheetNames = workbook.SheetNames.slice(0, 15);
-  if (sheetNames.length === 0) {
-    throw new Error('Tệp bảng tính không có trang tính (sheet) nào.');
-  }
-  const blocks: string[] = [];
-  for (const name of sheetNames) {
-    const sheet = workbook.Sheets[name];
-    if (!sheet) continue;
-    const csv = XLSX.utils.sheet_to_csv(sheet, { blankrows: false }).trim();
-    if (csv) {
-      blocks.push(`--- Sheet: ${name} ---\n${csv}`);
-    }
-  }
-  return blocks.join('\n\n').trim();
+async function extractWorkbookText(buffer: Buffer, filename = 'workbook.xlsx'): Promise<string> {
+  return extractSpreadsheetText(buffer, filename);
 }
 
 interface ProcessedAttachmentsResult {
@@ -581,7 +567,7 @@ async function processRequestAttachments(
       }
 
       if (ext === 'xlsx' || ext === 'xls') {
-        const text = extractWorkbookText(buffer);
+        const text = await extractWorkbookText(buffer, safeName);
         extractedBlocks.push({
           name: safeName,
           formatLabel: ext.toUpperCase(),

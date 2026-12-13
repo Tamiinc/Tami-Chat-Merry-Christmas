@@ -17,7 +17,10 @@ import {
   updateUserProfile as updateFirebaseUserProfile,
   type MutableProfilePatch,
 } from '@/src/lib/firebase/authService';
-import { fetchAccountLifecycleStatus } from '@/src/lib/firebase/accountLifecycleService';
+import {
+  fetchAccountLifecycleStatus,
+  revokeAllAccountSessions,
+} from '@/src/lib/firebase/accountLifecycleService';
 import {
   subscribeUserConversations,
   subscribeConversationMessages,
@@ -120,6 +123,7 @@ import {
 import { useLanguage } from '@/src/context/LanguageContext';
 import {
   clearLocalLockTombstone,
+  clearSessionDeviceStateFromIdb,
   getLocalLockTombstone,
   getLockTombstoneAsync,
   getPersistentDeviceId,
@@ -250,6 +254,7 @@ interface AppStateContextValue {
   loginWithGithub: () => Promise<void>;
   sendPasswordReset: (email: string) => Promise<void>;
   logoutSession: () => Promise<void>;
+  logoutAllDevices: () => Promise<void>;
   verifiedUsersMap: Record<string, UserVerificationSummary>;
   refreshCurrentUserProfile: () => Promise<UserProfile | null>;
   updateProfile: (patch: MutableProfilePatch) => Promise<void>;
@@ -419,6 +424,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [route, setRoute] = useState<RouteId>(() => parseHashRoute());
   const [viewedProfileId, setViewedProfileId] = useState<string | null>(() => parseHashProfileUid());
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const isAuthenticatedRef = useRef(false);
+  isAuthenticatedRef.current = isAuthenticated;
   const [isAuthLoading, setIsAuthLoading] = useState(true);
   const [accountLifecycleGate, setAccountLifecycleGate] = useState<AccountLifecycleState | null>(
     null
@@ -429,17 +436,12 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [feedPermissionWarning, setFeedPermissionWarning] = useState<string | null>(null);
   const [feedRefreshSeed, setFeedRefreshSeed] = useState(0);
   const [followingIds, setFollowingIds] = useState<string[]>([]);
-  const [communities, setCommunities] = useState<CommunityGroup[]>(initialCommunities);
+  const [communities, setCommunities] = useState<CommunityGroup[]>([]);
   const [focusedCommunityId, setFocusedCommunityId] = useState<string | null>(null);
-  const [conversations, setConversations] = useState<ChatConversation[]>(initialConversations);
+  const [conversations, setConversations] = useState<ChatConversation[]>([]);
   const [activeMessagesMap, setActiveMessagesMap] = useState<Record<string, ChatMessage[]>>({});
-  const [activeConversationId, setActiveConversationId] = useState<string>(() => {
-    if (typeof window !== 'undefined' && detectPlatform().isDesktop) {
-      return '';
-    }
-    return initialConversations[0]?.id ?? '';
-  });
-  const [notifications, setNotifications] = useState<NotificationItem[]>(initialNotifications);
+  const [activeConversationId, setActiveConversationId] = useState<string>('');
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [activeCapabilityNotice, setActiveCapabilityNotice] =
     useState<FutureCapabilityKey | null>(null);
@@ -907,9 +909,27 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       const isSessionRevoked = Boolean(serverState?.sessionRevoked || isRevokedByDoc);
 
       if (isSessionRevoked) {
+        callSignalingClient.disconnect();
+        remoteAlarmAudio.stop();
+        callAudioManager.stopAll();
         setAccountLifecycleGate(null);
         setIsAuthenticated(false);
+        isAuthenticatedRef.current = false;
         setCurrentUser(defaultProfile);
+        setConversations([]);
+        setActiveConversationId('');
+        setActiveMessagesMap({});
+        setNotifications([]);
+        setCommunities([]);
+        setFollowingIds([]);
+        setTrackedDevices([]);
+        setTamiCloudItems([]);
+        setTamiCloudQuota(null);
+        setTamiCloudSettings(null);
+        setTamiCloudLimits(null);
+        try {
+          await clearSessionDeviceStateFromIdb(false);
+        } catch {}
         try {
           await signOutUser();
         } catch {}
@@ -990,6 +1010,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
             }
 
             setCurrentUser(profile);
+            isAuthenticatedRef.current = true;
             setIsAuthenticated(true);
             setIsAuthLoading(false);
             void ensureDeviceIdentity(firebaseUser.uid);
@@ -1000,55 +1021,61 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
               .catch(() => {});
           } catch (err: any) {
             if (!mounted || seq !== authSyncSeq) return;
-            console.warn('[Firebase Auth state sync warning]:', err);
-            const fallbackUsername =
-              firebaseUser.email?.split('@')[0]?.toLowerCase() || firebaseUser.uid.slice(0, 8);
-            const fallbackProfile: UserProfile = {
-              ...defaultProfile,
-              id: firebaseUser.uid,
-              name: firebaseUser.displayName || fallbackUsername || defaultProfile.name,
-              username: fallbackUsername,
-              email: firebaseUser.email || '',
-              avatarUrl: firebaseUser.photoURL || defaultProfile.avatarUrl,
-              showLastSeen: true,
-            };
-            const gateCheck = await evaluateAccountLifecycle(firebaseUser, fallbackProfile);
-            if (!mounted || seq !== authSyncSeq) return;
-            if (gateCheck.allowed) {
-              setCurrentUser(fallbackProfile);
-              setIsAuthenticated(true);
-            }
-            setIsAuthLoading(false);
+            const rawMsg = String(err?.message || err?.code || 'Lỗi tải hồ sơ tài khoản.');
+            console.error('[Firebase Auth state sync error]:', err);
             const isPerm =
               err?.code === 'permission-denied' ||
-              String(err?.message || '').includes('PERMISSION_DENIED') ||
-              String(err?.message || '').includes('permission-denied');
-            if (isPerm) {
-              pushToast(
-                'Quyền Firestore bị từ chối. Hãy xuất bản Firestore Rules trên Firebase Console.',
-                'warning'
-              );
-            }
+              rawMsg.includes('PERMISSION_DENIED') ||
+              rawMsg.includes('permission-denied') ||
+              rawMsg.includes('Missing or insufficient permissions');
+            setIsAuthenticated(false);
+            isAuthenticatedRef.current = false;
+            setCurrentUser(defaultProfile);
+            setIsAuthLoading(false);
+            pushToast(
+              isPerm
+                ? 'Không thể tải hồ sơ do thiếu quyền truy cập Firestore (Missing or insufficient permissions).'
+                : `Không thể khởi tạo phiên tài khoản: ${rawMsg}`,
+              'error'
+            );
           }
         })();
       } else {
+        callSignalingClient.disconnect();
+        remoteAlarmAudio.stop();
+        callAudioManager.stopAll();
         void syncDeviceAuthContextToIdb(null);
         setTrackedDevices([]);
+        setCurrentLiveGps(null);
+        isAuthenticatedRef.current = false;
         setIsAuthenticated(false);
         setAccountLifecycleGate(null);
         setCurrentUser(defaultProfile);
+        setViewedProfileId(null);
+        setPosts([]);
         setFollowingIds([]);
-        setConversations(initialConversations);
-        setActiveConversationId(initialConversations[0]?.id ?? '');
+        setCommunities([]);
+        setFocusedCommunityId(null);
+        setConversations([]);
+        setActiveConversationId('');
         setCallHistory([]);
-        setNotifications(initialNotifications);
+        setNotifications([]);
+        setVerifiedUsersMap({});
+        setBlockedUserIds([]);
+        setBlockedByUserIds([]);
+        setContactAliases({});
         setChatSecurityConfig(null);
         setUnlockedLockedChatIds([]);
         setActiveMessagesMap({});
         setConversationPrefs({});
         setHiddenChatPinConfig({ hasPin: false });
         setIsHiddenFolderUnlocked(false);
+        setTamiCloudItems([]);
+        setTamiCloudQuota(null);
+        setTamiCloudSettings(null);
+        setTamiCloudLimits(null);
         setIsAuthLoading(false);
+        setRoute((prev) => (prev === 'register' ? 'register' : 'login'));
       }
     });
 
@@ -1082,6 +1109,53 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       })
       .catch(() => {});
 
+    const handleForcedSessionEnd = () => {
+      if (cancelled) return;
+      void (async () => {
+        try {
+          await markUserOffline(currentUser.id, 'nobody');
+        } catch {}
+        callSignalingClient.disconnect();
+        remoteAlarmAudio.stop();
+        callAudioManager.stopAll();
+        try {
+          await clearSessionDeviceStateFromIdb(false);
+        } catch {}
+        try {
+          await signOutUser();
+        } catch {}
+        if (cancelled) return;
+        setActiveCall(null);
+        activeCallRef.current = null;
+        isAuthenticatedRef.current = false;
+        setIsAuthenticated(false);
+        setAccountLifecycleGate(null);
+        setCurrentUser(defaultProfile);
+        setConversations([]);
+        setActiveConversationId('');
+        setActiveMessagesMap({});
+        setNotifications([]);
+        setCommunities([]);
+        setTrackedDevices([]);
+        setCurrentLiveGps(null);
+        setTamiCloudItems([]);
+        setTamiCloudQuota(null);
+        setTamiCloudSettings(null);
+        setTamiCloudLimits(null);
+        pushToast(
+          'Phiên đăng nhập đã kết thúc do tài khoản bị vô hiệu hóa hoặc đã đăng xuất khỏi tất cả thiết bị.',
+          'warning'
+        );
+        navigate('login');
+      })();
+    };
+
+    const unsubSocketRevoked = callSignalingClient.on('auth:session_revoked', (evt) => {
+      if (evt?.uid === currentUser.id) {
+        handleForcedSessionEnd();
+      }
+    });
+
     const unsubDoc = onSnapshot(
       doc(db, 'users', currentUser.id),
       (snap) => {
@@ -1095,27 +1169,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         );
 
         if (nextStatus !== 'active' || tokenWasRevoked) {
-          void (async () => {
-            try {
-              await markUserOffline(currentUser.id, 'nobody');
-            } catch {}
-            try {
-              await signOutUser();
-            } catch {}
-            if (cancelled) return;
-            setActiveCall(null);
-            activeCallRef.current = null;
-            setIsAuthenticated(false);
-            setAccountLifecycleGate(null);
-            setCurrentUser(defaultProfile);
-            setConversations(initialConversations);
-            setActiveMessagesMap({});
-            pushToast(
-              'Phiên đăng nhập đã kết thúc do tài khoản bị vô hiệu hóa hoặc đã đăng xuất khỏi tất cả thiết bị.',
-              'warning'
-            );
-            navigate('login');
-          })();
+          handleForcedSessionEnd();
         }
       },
       () => {}
@@ -1123,6 +1177,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
     return () => {
       cancelled = true;
+      unsubSocketRevoked();
       unsubDoc();
     };
   }, [isAuthenticated, currentUser.id]);
@@ -1167,7 +1222,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       setBlockedUserIds([]);
       setBlockedByUserIds([]);
       setContactAliases({});
-      setCommunities(initialCommunities);
+      setCommunities([]);
       return;
     }
 
@@ -1179,14 +1234,14 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     const unsubConvPrefs = subscribeUserConversationPrefs(currentUser.id, setConversationPrefs);
     const unsubHiddenPin = subscribeHiddenChatPinConfig(currentUser.id, setHiddenChatPinConfig);
     const unsubCommunities = subscribeCommunities(currentUser.id, (list) => {
-      if (list.length > 0) {
-        setCommunities(list);
-      } else {
-        setCommunities(initialCommunities);
-      }
+      setCommunities(list);
     });
     const unsubVerified = onSnapshot(
-      query(collection(db, 'public_profiles'), where('verificationStatus', '==', 'verified')),
+      query(
+        collection(db, 'public_profiles'),
+        where('account_status', '==', 'active'),
+        where('verificationStatus', '==', 'verified')
+      ),
       (snap) => {
         const next: Record<string, UserVerificationSummary> = {};
         snap.docs.forEach((d) => {
@@ -2101,7 +2156,11 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const onHashChange = () => {
-      const nextRoute = parseHashRoute();
+      const parsed = parseHashRoute();
+      const nextRoute: RouteId =
+        !isAuthenticatedRef.current && parsed !== 'login' && parsed !== 'register'
+          ? 'login'
+          : parsed;
       setRoute(nextRoute);
       if (nextRoute === 'profile') {
         const uid = parseHashProfileUid();
@@ -2113,11 +2172,13 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   }, [currentUser.id]);
 
   const navigate = (next: RouteId) => {
-    if (next === 'profile') {
+    const targetRoute: RouteId =
+      !isAuthenticatedRef.current && next !== 'login' && next !== 'register' ? 'login' : next;
+    if (targetRoute === 'profile') {
       setViewedProfileId(null);
     }
-    setRoute(next);
-    const targetHash = `#/${next}`;
+    setRoute(targetRoute);
+    const targetHash = `#/${targetRoute}`;
     if (window.location.hash !== targetHash) {
       window.location.hash = targetHash;
     }
@@ -2125,6 +2186,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   };
 
   const openUserProfile = (uid: string) => {
+    if (!isAuthenticatedRef.current) {
+      navigate('login');
+      return;
+    }
     if (!uid || uid.startsWith('user-')) {
       pushToast('Hồ sơ này thuộc tài khoản mẫu chưa liên kết Firebase.', 'info');
       return;
@@ -2145,26 +2210,18 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     try {
       resolvedProfile = await upsertUserProfile(user);
     } catch (err: any) {
+      const rawMsg = String(err?.message || err?.code || 'Lỗi tải hồ sơ tài khoản.');
       const isPerm =
         err?.code === 'permission-denied' ||
-        String(err?.message || '').includes('PERMISSION_DENIED') ||
-        String(err?.message || '').includes('permission-denied') ||
-        String(err?.message || '').includes('Missing or insufficient permissions');
-      if (isPerm) {
-        pushToast(
-          'Quyền Firestore bị từ chối khi đồng bộ hồ sơ. Hãy xuất bản Firestore Rules trên Firebase Console.',
-          'warning'
-        );
-      }
-      resolvedProfile = {
-        ...defaultProfile,
-        id: user.uid,
-        name: user.displayName || user.email?.split('@')[0] || defaultProfile.name,
-        username: user.email?.split('@')[0] || user.uid.slice(0, 8),
-        email: user.email || '',
-        avatarUrl: user.photoURL || defaultProfile.avatarUrl,
-        showLastSeen: true,
-      };
+        rawMsg.includes('PERMISSION_DENIED') ||
+        rawMsg.includes('permission-denied') ||
+        rawMsg.includes('Missing or insufficient permissions');
+      await signOutUser().catch(() => {});
+      throw new Error(
+        isPerm
+          ? 'Không thể tải hồ sơ người dùng do thiếu quyền truy cập Firestore (Missing or insufficient permissions).'
+          : `Không thể đồng bộ hồ sơ tài khoản: ${rawMsg}`
+      );
     }
 
     const gateCheck = await evaluateAccountLifecycle(user, resolvedProfile);
@@ -2173,6 +2230,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     }
 
     setCurrentUser(resolvedProfile);
+    isAuthenticatedRef.current = true;
     setIsAuthenticated(true);
     pushToast(dict.auth.loginSuccessToast, 'success');
     navigate('chat');
@@ -2271,6 +2329,103 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     navigate('chat');
   };
 
+  const purgeClientSessionStorage = (preserveLockTombstone = false) => {
+    if (typeof window === 'undefined') return;
+    const USER_STORAGE_PREFIXES = [
+      'tami_e2ee_priv_',
+      'tami_e2ee_pub_',
+      'tami_e2ee_convs_',
+      'tami_e2ee_verified_',
+      'tami_guest_hidden_pin_',
+      'tami_journal_draft_',
+      'tami_post_draft_',
+      'tami_ai_consent_',
+      'firebase:authUser:',
+    ];
+    const USER_STORAGE_EXACT = new Set([
+      'tami_avatar_protection',
+      'tami_default_disappearing',
+      'tami_device_custom_name_v1',
+    ]);
+    if (!preserveLockTombstone) {
+      USER_STORAGE_EXACT.add('tami_device_lock_tombstone_v1');
+    }
+
+    try {
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < window.localStorage.length; i++) {
+        const key = window.localStorage.key(i);
+        if (!key) continue;
+        if (
+          USER_STORAGE_EXACT.has(key) ||
+          USER_STORAGE_PREFIXES.some((prefix) => key.startsWith(prefix))
+        ) {
+          keysToRemove.push(key);
+        }
+      }
+      for (const k of keysToRemove) {
+        window.localStorage.removeItem(k);
+      }
+    } catch {
+      // Ignore storage access restrictions
+    }
+
+    try {
+      const sessionKeys: string[] = [];
+      for (let i = 0; i < window.sessionStorage.length; i++) {
+        const key = window.sessionStorage.key(i);
+        if (key && key !== 'tami_chunk_reload_v1') {
+          sessionKeys.push(key);
+        }
+      }
+      for (const k of sessionKeys) {
+        window.sessionStorage.removeItem(k);
+      }
+    } catch {
+      // Ignore sessionStorage restrictions
+    }
+  };
+
+  const resetAllClientUserState = async (preserveLockTombstone = false) => {
+    callSignalingClient.disconnect();
+    remoteAlarmAudio.stop();
+    callAudioManager.stopAll();
+    purgeClientSessionStorage(preserveLockTombstone);
+    await clearSessionDeviceStateFromIdb(preserveLockTombstone).catch(() => {});
+
+    setActiveCall(null);
+    activeCallRef.current = null;
+    isAuthenticatedRef.current = false;
+    setIsAuthenticated(false);
+    setAccountLifecycleGate(null);
+    setCurrentUser(defaultProfile);
+    setViewedProfileId(null);
+    setPosts([]);
+    setFollowingIds([]);
+    setCommunities([]);
+    setFocusedCommunityId(null);
+    setConversations([]);
+    setActiveConversationId('');
+    setActiveMessagesMap({});
+    setNotifications([]);
+    setCallHistory([]);
+    setVerifiedUsersMap({});
+    setChatSecurityConfig(null);
+    setUnlockedLockedChatIds([]);
+    setBlockedUserIds([]);
+    setBlockedByUserIds([]);
+    setContactAliases({});
+    setConversationPrefs({});
+    setHiddenChatPinConfig({ hasPin: false });
+    setIsHiddenFolderUnlocked(false);
+    setTrackedDevices([]);
+    setCurrentLiveGps(null);
+    setTamiCloudItems([]);
+    setTamiCloudQuota(null);
+    setTamiCloudSettings(null);
+    setTamiCloudLimits(null);
+  };
+
   const logoutSession = async () => {
     try {
       if (currentUser.id && auth.currentUser?.uid === currentUser.id) {
@@ -2280,21 +2435,34 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Non-fatal
     }
-    setActiveCall(null);
-    activeCallRef.current = null;
-    setIsAuthenticated(false);
-    setAccountLifecycleGate(null);
-    setCurrentUser(defaultProfile);
-    setViewedProfileId(null);
-    setActiveMessagesMap({});
-    setChatSecurityConfig(null);
-    setUnlockedLockedChatIds([]);
-    setBlockedUserIds([]);
-    setBlockedByUserIds([]);
-    setContactAliases({});
-    setConversationPrefs({});
+    await resetAllClientUserState(false);
     pushToast(dict.auth.logoutToast, 'info');
-    navigate('chat');
+    if (typeof window !== 'undefined' && window.history?.replaceState) {
+      window.history.replaceState(null, '', '#/login');
+    }
+    navigate('login');
+  };
+
+  const logoutAllDevices = async () => {
+    if (!auth.currentUser) {
+      await logoutSession();
+      return;
+    }
+    await revokeAllAccountSessions();
+    try {
+      if (currentUser.id && auth.currentUser?.uid === currentUser.id) {
+        await markUserOffline(currentUser.id, effectivePresencePrivacy);
+      }
+      await signOutUser();
+    } catch {
+      // Non-fatal
+    }
+    await resetAllClientUserState(false);
+    pushToast('Đã đăng xuất tài khoản khỏi tất cả thiết bị.', 'success');
+    if (typeof window !== 'undefined' && window.history?.replaceState) {
+      window.history.replaceState(null, '', '#/login');
+    }
+    navigate('login');
   };
 
   const updateProfile = async (patch: MutableProfilePatch) => {
@@ -4453,6 +4621,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         loginWithGithub,
         sendPasswordReset,
         logoutSession,
+        logoutAllDevices,
         verifiedUsersMap: effectiveVerifiedUsersMap,
         refreshCurrentUserProfile,
         updateProfile,

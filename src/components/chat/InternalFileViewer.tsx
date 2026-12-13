@@ -753,20 +753,12 @@ export function InternalFileViewer({
 
         if (mode === 'spreadsheet') {
           const buffer = await blob.arrayBuffer();
-          const XLSX = await import('xlsx');
-          const workbook = XLSX.read(buffer, { type: 'array' });
-          const sheets: ParsedSheet[] = workbook.SheetNames.map((name) => {
-            const sheet = workbook.Sheets[name];
-            const rawRows = XLSX.utils.sheet_to_json<any[]>(sheet, {
-              header: 1,
-              defval: '',
-              blankrows: false,
-            });
-            const normalizedRows = rawRows.slice(0, 1000).map((r) =>
-              Array.isArray(r) ? r.map((cell) => (cell === null || cell === undefined ? '' : String(cell))) : []
-            );
-            return { name, rows: normalizedRows };
-          });
+          const { parseSpreadsheetBuffer } = await import('@/lib/shared/xlsxReader');
+          const workbook = await parseSpreadsheetBuffer(buffer, msg.mediaName || 'workbook.xlsx');
+          const sheets: ParsedSheet[] = workbook.sheets.map((sheet) => ({
+            name: sheet.name,
+            rows: sheet.rows.slice(0, 1000),
+          }));
           if (cancelled) return;
           setData({ mode: 'spreadsheet', sheets });
           setLoading(false);

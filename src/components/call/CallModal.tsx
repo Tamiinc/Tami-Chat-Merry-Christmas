@@ -44,10 +44,12 @@ import {
 import { sendFirestoreMessage } from '@/src/lib/firebase/chatService';
 import { callSignalingClient } from '@/src/lib/call/signalingClient';
 import {
+  VIDEO_CALL_CONSTRAINTS,
   WebRtcCallSession,
   type WebRtcRouteKind,
 } from '@/src/lib/call/webrtcManager';
 import {
+  isResolutionHd,
   startRoomNetworkMonitor,
   type CallNetworkHealth,
   type NetworkEvaluationResult,
@@ -175,7 +177,7 @@ export function CallModal({ call, onClose, diagnosticOverride }: CallModalProps)
   const [showParticipants, setShowParticipants] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [audioMenuOpen, setAudioMenuOpen] = useState(false);
-  const [skinSmoothing, setSkinSmoothing] = useState(true);
+  const [skinSmoothing, setSkinSmoothing] = useState(false);
   const [audioCapability, setAudioCapability] = useState<AudioOutputCapabilityReport>({
     sinkIdSupported:
       typeof HTMLMediaElement !== 'undefined' && 'setSinkId' in HTMLMediaElement.prototype,
@@ -206,6 +208,10 @@ export function CallModal({ call, onClose, diagnosticOverride }: CallModalProps)
   const [isMinimized, setIsMinimized] = useState(false);
   const [webrtcRemoteHasVideo, setWebrtcRemoteHasVideo] = useState(false);
   const [webrtcRoute, setWebrtcRoute] = useState<WebRtcRouteKind>('checking');
+  const [remoteVideoResolution, setRemoteVideoResolution] = useState<{
+    width: number;
+    height: number;
+  } | null>(null);
 
   const modalRootRef = useRef<HTMLDivElement | null>(null);
   const roomRef = useRef<Room | null>(null);
@@ -370,8 +376,9 @@ export function CallModal({ call, onClose, diagnosticOverride }: CallModalProps)
           stream = await navigator.mediaDevices.getUserMedia({
             video: {
               facingMode: { ideal: mode },
-              width: { ideal: 1280 },
-              height: { ideal: 720 },
+              width: VIDEO_CALL_CONSTRAINTS.width,
+              height: VIDEO_CALL_CONSTRAINTS.height,
+              frameRate: VIDEO_CALL_CONSTRAINTS.frameRate,
             },
             audio: false,
           });
@@ -453,6 +460,7 @@ export function CallModal({ call, onClose, diagnosticOverride }: CallModalProps)
     setErrorBanner(null);
     setWebrtcRemoteHasVideo(false);
     setWebrtcRoute('checking');
+    setRemoteVideoResolution(null);
     setNetworkState({ health: 'good', affectedTarget: null, metrics: null });
     setCallState(call);
     setCamOff(!call.isVideo);
@@ -1012,11 +1020,18 @@ export function CallModal({ call, onClose, diagnosticOverride }: CallModalProps)
           },
           videoCaptureDefaults: {
             facingMode: facingModeRef.current,
-            resolution: VideoPresets.h720.resolution,
+            resolution: {
+              width: VideoPresets.h720.resolution.width,
+              height: VideoPresets.h720.resolution.height,
+              frameRate: 30,
+            },
           },
           publishDefaults: {
             simulcast: true,
-            videoSimulcastLayers: [VideoPresets.h180, VideoPresets.h360],
+            videoEncoding: VideoPresets.h720.encoding,
+            screenShareEncoding: VideoPresets.h1080.encoding,
+            degradationPreference: 'maintain-framerate',
+            videoSimulcastLayers: [VideoPresets.h180, VideoPresets.h360, VideoPresets.h720],
           },
         });
 
@@ -1707,6 +1722,39 @@ export function CallModal({ call, onClose, diagnosticOverride }: CallModalProps)
     return 'WebRTC';
   })();
 
+  const measuredVideoWidth =
+    (networkState.metrics?.width && networkState.metrics.width > 0
+      ? networkState.metrics.width
+      : remoteVideoResolution?.width) || 0;
+  const measuredVideoHeight =
+    (networkState.metrics?.height && networkState.metrics.height > 0
+      ? networkState.metrics.height
+      : remoteVideoResolution?.height) || 0;
+  const isMeasuredHdVideo =
+    hasRemoteVideo &&
+    measuredVideoWidth > 0 &&
+    measuredVideoHeight > 0 &&
+    isResolutionHd(measuredVideoWidth, measuredVideoHeight);
+
+  const videoQualityBadgeText = (() => {
+    if (!isVideoMode || !isActiveCall || isTerminal) return null;
+    const metrics = networkState.metrics;
+    const parts: string[] = [];
+    if (hasRemoteVideo && measuredVideoHeight > 0) {
+      parts.push(isMeasuredHdVideo ? `HD ${measuredVideoHeight}p` : `${measuredVideoHeight}p`);
+    }
+    if (metrics?.fps && metrics.fps > 0) {
+      parts.push(`${metrics.fps}fps`);
+    }
+    if (metrics?.bitrateKbps && metrics.bitrateKbps > 0) {
+      parts.push(`${metrics.bitrateKbps} kbps`);
+    }
+    if (metrics?.rttMs && metrics.rttMs > 0) {
+      parts.push(`${metrics.rttMs}ms`);
+    }
+    return parts.length > 0 ? parts.join(' · ') : null;
+  })();
+
   const statusText = (() => {
     if (acceptedOnOtherDevice) {
       return 'Cuộc gọi đã được nhận trên thiết bị khác';
@@ -1837,6 +1885,18 @@ export function CallModal({ call, onClose, diagnosticOverride }: CallModalProps)
               ref={remoteVideoRef}
               autoPlay
               playsInline
+              onLoadedMetadata={(e) => {
+                const v = e.currentTarget;
+                if (v.videoWidth > 0 && v.videoHeight > 0) {
+                  setRemoteVideoResolution({ width: v.videoWidth, height: v.videoHeight });
+                }
+              }}
+              onResize={(e) => {
+                const v = e.currentTarget;
+                if (v.videoWidth > 0 && v.videoHeight > 0) {
+                  setRemoteVideoResolution({ width: v.videoWidth, height: v.videoHeight });
+                }
+              }}
               className={`absolute inset-0 z-[1] w-full h-full ${
                 hasRemoteScreenShare ? 'object-contain bg-black' : 'object-cover'
               } transition-opacity duration-200 ${
@@ -1890,7 +1950,7 @@ export function CallModal({ call, onClose, diagnosticOverride }: CallModalProps)
               muted
               style={
                 skinSmoothing
-                  ? { filter: 'brightness(1.04) contrast(0.96) saturate(1.06) blur(0.35px)' }
+                  ? { filter: 'brightness(1.04) contrast(1.02) saturate(1.05)' }
                   : undefined
               }
               className={`w-full h-full object-cover ${
@@ -1948,14 +2008,28 @@ export function CallModal({ call, onClose, diagnosticOverride }: CallModalProps)
                   <p className="text-sm font-bold text-white truncate leading-tight drop-shadow-sm">
                     {peerName}
                   </p>
-                  <p
-                    data-testid="call-duration-timer"
-                    className={`text-xs font-semibold tabular-nums truncate drop-shadow-sm ${
-                      isTimerYellow ? 'text-[#FFF700]' : 'text-white/90'
-                    }`}
-                  >
-                    {statusText}
-                  </p>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <p
+                      data-testid="call-duration-timer"
+                      className={`text-xs font-semibold tabular-nums truncate drop-shadow-sm ${
+                        isTimerYellow ? 'text-[#FFF700]' : 'text-white/90'
+                      }`}
+                    >
+                      {statusText}
+                    </p>
+                    {videoQualityBadgeText && (
+                      <span
+                        data-testid="call-video-quality-readout"
+                        className={`text-[10px] font-semibold tabular-nums px-1.5 py-0.5 rounded-md border whitespace-nowrap ${
+                          isMeasuredHdVideo
+                            ? 'bg-emerald-500/25 border-emerald-400/50 text-emerald-100'
+                            : 'bg-black/45 border-white/20 text-white/85'
+                        }`}
+                      >
+                        {videoQualityBadgeText}
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
             ) : (

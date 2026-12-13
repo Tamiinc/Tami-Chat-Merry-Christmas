@@ -362,15 +362,30 @@ export async function syncPublicProfileDoc(profile: UserProfile): Promise<void> 
       ? 'business'
       : 'personal';
 
+  const resolvedRoleLabel =
+    typeof existingData?.roleLabel === 'string' && existingData.roleLabel
+      ? existingData.roleLabel
+      : profile.roleLabel || 'Thành viên';
+  const resolvedPostsCount =
+    typeof existingData?.postsCount === 'number' ? existingData.postsCount : profile.postsCount ?? 0;
+  const resolvedFollowersCount =
+    typeof existingData?.followersCount === 'number'
+      ? existingData.followersCount
+      : profile.followersCount ?? 0;
+  const resolvedFollowingCount =
+    typeof existingData?.followingCount === 'number'
+      ? existingData.followingCount
+      : profile.followingCount ?? 0;
+
   const publicProfilePayload: Record<string, any> = {
     uid: profile.id,
-    account_status: 'active',
+    account_status: existingData?.account_status || 'active',
     name: displayName,
     displayName,
     username: cleanUsername,
     bio: (profile.bio || '').slice(0, 500),
     location: profile.location || '',
-    roleLabel: profile.roleLabel || 'Thành viên',
+    roleLabel: resolvedRoleLabel,
     accountKind: resolvedAccountKind,
     category: (profile.category || '').slice(0, 100),
     website: cleanWebsite,
@@ -387,9 +402,9 @@ export async function syncPublicProfileDoc(profile: UserProfile): Promise<void> 
     coverUrl: profile.coverUrl || null,
     customBackgroundUrl: profile.customBackgroundUrl || null,
     joinedAt: profile.joinedAt || '',
-    postsCount: profile.postsCount ?? 0,
-    followersCount: profile.followersCount ?? 0,
-    followingCount: profile.followingCount ?? 0,
+    postsCount: resolvedPostsCount,
+    followersCount: resolvedFollowersCount,
+    followingCount: resolvedFollowingCount,
     showLastSeen: profile.showLastSeen ?? true,
     presencePrivacy:
       profile.presencePrivacy || (profile.showLastSeen === false ? 'nobody' : 'everyone'),
@@ -829,6 +844,7 @@ export async function searchRegisteredUsersDetailed(
           runQuery(
             query(
               collection(db, PUBLIC_PROFILES_COLLECTION),
+              where('account_status', '==', 'active'),
               where('searchUsername', '>=', compactUserQuery),
               where('searchUsername', '<=', `${compactUserQuery}\uf8ff`),
               limit(maxResults)
@@ -842,6 +858,7 @@ export async function searchRegisteredUsersDetailed(
         runQuery(
           query(
             collection(db, PUBLIC_PROFILES_COLLECTION),
+            where('account_status', '==', 'active'),
             where('searchName', '>=', normTerm),
             where('searchName', '<=', `${normTerm}\uf8ff`),
             limit(maxResults)
@@ -856,6 +873,7 @@ export async function searchRegisteredUsersDetailed(
           runQuery(
             query(
               collection(db, PUBLIC_PROFILES_COLLECTION),
+              where('account_status', '==', 'active'),
               where('searchTokens', 'array-contains', firstToken),
               limit(maxResults)
             )
@@ -869,6 +887,7 @@ export async function searchRegisteredUsersDetailed(
           runQuery(
             query(
               collection(db, PUBLIC_PROFILES_COLLECTION),
+              where('account_status', '==', 'active'),
               where('searchableEmail', '==', normTerm),
               limit(10)
             )
@@ -877,9 +896,15 @@ export async function searchRegisteredUsersDetailed(
       }
     }
 
-    // 5. Broad scan on `public_profiles` for empty queries or mid-string matches
+    // 5. Broad scan on `public_profiles` (single-field index on `account_status` works even before composite index rollout)
     queryTasks.push(
-      runQuery(query(collection(db, PUBLIC_PROFILES_COLLECTION), limit(200)))
+      runQuery(
+        query(
+          collection(db, PUBLIC_PROFILES_COLLECTION),
+          where('account_status', '==', 'active'),
+          limit(200)
+        )
+      )
     );
 
     await Promise.all(queryTasks);

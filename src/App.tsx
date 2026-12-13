@@ -51,10 +51,11 @@ function RouteSkeletonFallback() {
 }
 
 function TamiRouter() {
-  const { route } = useAppState();
+  const { route, isAuthenticated, isAuthLoading } = useAppState();
 
-  // Warm secondary route chunks during browser idle time so opening Location/Settings/Calls feels instant
+  // Warm secondary route chunks only after user is authenticated
   useEffect(() => {
+    if (!isAuthenticated) return;
     const win = window as Window & {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
       cancelIdleCallback?: (id: number) => void;
@@ -71,13 +72,14 @@ function TamiRouter() {
     }
     const timer = window.setTimeout(prefetch, 600);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [isAuthenticated]);
 
   // Update window title on desktop computers when navigating secondary routes
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const isDesktop = detectPlatform().isDesktop;
     if (!isDesktop) return;
+    const effectiveRoute = !isAuthenticated && route !== 'register' ? 'login' : route;
     const routeTitles: Record<string, string> = {
       location: 'Định vị · Tami PC',
       calls: 'Cuộc gọi · Tami PC',
@@ -87,42 +89,48 @@ function TamiRouter() {
       login: 'Đăng nhập · Tami PC',
       register: 'Đăng ký · Tami PC',
     };
-    if (route !== 'chat' && routeTitles[route]) {
-      document.title = routeTitles[route];
+    if (effectiveRoute !== 'chat' && routeTitles[effectiveRoute]) {
+      document.title = routeTitles[effectiveRoute];
     }
-  }, [route]);
+  }, [route, isAuthenticated]);
 
-  let page: React.ReactNode;
-  switch (route) {
-    case 'location':
-      page = <LocationPage />;
-      break;
-    case 'calls':
-      page = <CallsPage />;
-      break;
-    case 'profile':
-      page = <ProfilePage />;
-      break;
-    case 'notifications':
-      page = <NotificationsPage />;
-      break;
-    case 'settings':
-      page = <SettingsPage />;
-      break;
-    case 'login':
-      page = <LoginPage />;
-      break;
-    case 'register':
-      page = <RegisterPage />;
-      break;
-    case 'chat':
-    default:
-      page = <ChatPage />;
-      break;
+  if (isAuthLoading) {
+    return <RouteSkeletonFallback />;
   }
 
+  let page: React.ReactNode;
+  if (!isAuthenticated) {
+    page = route === 'register' ? <RegisterPage /> : <LoginPage />;
+  } else {
+    switch (route) {
+      case 'location':
+        page = <LocationPage />;
+        break;
+      case 'calls':
+        page = <CallsPage />;
+        break;
+      case 'profile':
+        page = <ProfilePage />;
+        break;
+      case 'notifications':
+        page = <NotificationsPage />;
+        break;
+      case 'settings':
+        page = <SettingsPage />;
+        break;
+      case 'login':
+      case 'register':
+      case 'chat':
+      default:
+        page = <ChatPage />;
+        break;
+    }
+  }
+
+  const effectiveResetKey = !isAuthenticated ? (route === 'register' ? 'register' : 'login') : route;
+
   return (
-    <ErrorBoundary scope="route" resetKey={route}>
+    <ErrorBoundary scope="route" resetKey={effectiveResetKey}>
       <Suspense fallback={<RouteSkeletonFallback />}>{page}</Suspense>
     </ErrorBoundary>
   );

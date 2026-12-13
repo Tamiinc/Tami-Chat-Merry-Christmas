@@ -92,6 +92,14 @@ export function emitEventToDevice(deviceId: string, event: string, payload: unkn
   return online;
 }
 
+export function emitSessionRevokedToUser(uid: string, revokedAtMs: number): void {
+  if (!ioInstance || !uid) return;
+  ioInstance.to(`user:${uid}`).emit('auth:session_revoked', {
+    uid,
+    revokedAtMs,
+  });
+}
+
 // Sliding-window rate limit per caller UID: max 8 outgoing calls / 60 seconds
 const callRateBuckets = new Map<string, number[]>();
 
@@ -231,13 +239,77 @@ function clearDisconnectGrace(callId: string, uid: string) {
   }
 }
 
+const STATIC_ALLOWED_SOCKET_ORIGINS = new Set([
+  'https://tami-chat.vercel.app',
+  'https://tami-chat.firebaseapp.com',
+  'https://tami-chat.web.app',
+  'http://localhost:3000',
+  'http://127.0.0.1:3000',
+]);
+
+export function isAllowedSocketOrigin(origin?: string | null): boolean {
+  if (!origin || typeof origin !== 'string') return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(origin.trim());
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    return false;
+  }
+  const normalizedOrigin = parsed.origin.toLowerCase();
+  if (STATIC_ALLOWED_SOCKET_ORIGINS.has(normalizedOrigin)) {
+    return true;
+  }
+
+  const envOriginsRaw = [
+    process.env.APP_URL,
+    process.env.VITE_APP_URL,
+    process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined,
+    ...(process.env.ALLOWED_ORIGINS || '').split(','),
+  ];
+  for (const candidate of envOriginsRaw) {
+    const trimmed = candidate?.trim();
+    if (!trimmed) continue;
+    try {
+      const candidateOrigin = new URL(
+        trimmed.startsWith('http://') || trimmed.startsWith('https://')
+          ? trimmed
+          : `https://${trimmed}`
+      ).origin.toLowerCase();
+      if (candidateOrigin === normalizedOrigin) return true;
+    } catch {
+      // Ignore malformed env entry
+    }
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  if (parsed.protocol === 'https:') {
+    if (host.endsWith('.run.app') && host.includes('ais-')) return true;
+    if (/^tami-chat(?:-[a-z0-9-]+)?\.vercel\.app$/.test(host)) return true;
+    if (/^tami-chat--[a-z0-9-]+\.web\.app$/.test(host)) return true;
+  }
+  return false;
+}
+
 export function initCallSignalingServer(httpServer: HttpServer): SocketIOServer {
   if (ioInstance) return ioInstance;
 
   const io = new SocketIOServer(httpServer, {
     path: '/socket.io',
     cors: {
-      origin: true,
+      origin: (origin, callback) => {
+        if (!origin) {
+          callback(null, true);
+          return;
+        }
+        if (isAllowedSocketOrigin(origin)) {
+          callback(null, true);
+          return;
+        }
+        callback(new Error('CORS_ORIGIN_NOT_ALLOWED'), false);
+      },
       credentials: true,
     },
     transports: ['websocket', 'polling'],

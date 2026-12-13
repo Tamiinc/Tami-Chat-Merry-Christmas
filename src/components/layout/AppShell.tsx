@@ -16,6 +16,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     activeCall,
     endCall,
     isChatThreadOpen,
+    isAuthenticated,
+    isAuthLoading,
   } = useAppState();
 
   const touchStartX = useRef<number>(0);
@@ -23,7 +25,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const touchInDockRef = useRef<boolean>(false);
 
   const handleTouchStart = (e: React.TouchEvent) => {
-    if (route === 'chat' && isChatThreadOpen) return;
+    if (!isAuthenticated || (route === 'chat' && isChatThreadOpen)) return;
     const target = e.target as HTMLElement | null;
     if (target?.closest?.('#bottomDockContainer') || target?.closest?.('[data-swipe-ignore]')) {
       touchInDockRef.current = true;
@@ -37,14 +39,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   const handleTouchMove = (e: React.TouchEvent) => {
-    if (touchInDockRef.current || (route === 'chat' && isChatThreadOpen)) return;
+    if (!isAuthenticated || touchInDockRef.current || (route === 'chat' && isChatThreadOpen)) return;
     const touch = e.targetTouches?.[0];
     if (!touch) return;
     touchEndX.current = touch.clientX;
   };
 
   const handleTouchEnd = () => {
-    if (route === 'chat' && isChatThreadOpen) return;
+    if (!isAuthenticated || (route === 'chat' && isChatThreadOpen)) return;
     if (touchInDockRef.current) {
       touchInDockRef.current = false;
       return;
@@ -62,9 +64,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const isAuthPage = route === 'login' || route === 'register';
+  const isAuthView = isAuthLoading || !isAuthenticated || route === 'login' || route === 'register';
 
-  if (isAuthPage) {
+  if (isAuthView) {
     return (
       <div className="min-h-screen flex flex-col pt-[env(safe-area-inset-top,0px)]">
         <main className="flex-1 flex items-center justify-center px-4 py-6 sm:py-10">

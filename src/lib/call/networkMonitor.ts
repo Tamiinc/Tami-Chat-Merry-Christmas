@@ -19,7 +19,21 @@ export interface WebRtcQualitySample {
   rttMs: number;
   jitterMs: number;
   bitrateKbps: number;
+  sendKbps?: number;
+  recvKbps?: number;
+  width?: number;
+  height?: number;
+  fps?: number;
+  codec?: string;
+  iceRoute?: string;
+  isHdVerified?: boolean;
   timestampMs: number;
+}
+
+export function isResolutionHd(width?: number | null, height?: number | null): boolean {
+  const w = typeof width === 'number' && Number.isFinite(width) ? width : 0;
+  const h = typeof height === 'number' && Number.isFinite(height) ? height : 0;
+  return h >= 720 || w >= 1280;
 }
 
 export interface NetworkEvaluationResult {
@@ -237,8 +251,22 @@ async function collectRoomWebRtcSample(
   let maxJitterMs = 0;
   let totalDeltaPackets = 0;
   let totalDeltaLost = 0;
-  let totalBitrateKbps = 0;
+  let sendKbps = 0;
+  let recvKbps = 0;
+  let videoWidth = 0;
+  let videoHeight = 0;
+  let videoFps = 0;
+  let videoCodec: string | undefined;
+  const codecMap = new Map<string, string>();
   const nowMs = Date.now();
+
+  for (const report of reports) {
+    report.forEach((stat: any) => {
+      if (stat.type === 'codec' && stat.id && typeof stat.mimeType === 'string') {
+        codecMap.set(stat.id, stat.mimeType.replace(/^video\/|^audio\//i, '').toUpperCase());
+      }
+    });
+  }
 
   for (const report of reports) {
     report.forEach((stat: any) => {
@@ -257,6 +285,20 @@ async function collectRoomWebRtcSample(
         if (typeof stat.jitter === 'number') {
           maxJitterMs = Math.max(maxJitterMs, stat.jitter * 1000);
         }
+        if (stat.kind === 'video' || stat.mediaType === 'video') {
+          if (typeof stat.frameWidth === 'number' && typeof stat.frameHeight === 'number') {
+            if (stat.frameHeight >= videoHeight) {
+              videoWidth = stat.frameWidth;
+              videoHeight = stat.frameHeight;
+            }
+          }
+          if (typeof stat.framesPerSecond === 'number' && stat.framesPerSecond > 0) {
+            videoFps = Math.max(videoFps, Math.round(stat.framesPerSecond));
+          }
+          if (!videoCodec && stat.codecId && codecMap.has(stat.codecId)) {
+            videoCodec = codecMap.get(stat.codecId);
+          }
+        }
         const key = `in_${stat.id}`;
         const packetsReceived = Number(stat.packetsReceived || 0);
         const packetsLost = Number(stat.packetsLost || 0);
@@ -271,7 +313,7 @@ async function collectRoomWebRtcSample(
           totalDeltaPackets += dPkt + dLost;
           totalDeltaLost += dLost;
           if (dSec > 0) {
-            totalBitrateKbps += (dBytes * 8) / dSec / 1000;
+            recvKbps += (dBytes * 8) / dSec / 1000;
           }
         }
         prevCounters.set(key, {
@@ -281,6 +323,18 @@ async function collectRoomWebRtcSample(
           timestampMs: ts,
         });
       } else if (stat.type === 'outbound-rtp') {
+        if ((stat.kind === 'video' || stat.mediaType === 'video') && !videoCodec && stat.codecId && codecMap.has(stat.codecId)) {
+          videoCodec = codecMap.get(stat.codecId);
+        }
+        if ((stat.kind === 'video' || stat.mediaType === 'video') && videoHeight === 0) {
+          if (typeof stat.frameWidth === 'number' && typeof stat.frameHeight === 'number') {
+            videoWidth = stat.frameWidth;
+            videoHeight = stat.frameHeight;
+          }
+          if (typeof stat.framesPerSecond === 'number' && stat.framesPerSecond > 0) {
+            videoFps = Math.max(videoFps, Math.round(stat.framesPerSecond));
+          }
+        }
         const key = `out_${stat.id}`;
         const packetsSent = Number(stat.packetsSent || 0);
         const bytesSent = Number(stat.bytesSent || 0);
@@ -290,7 +344,7 @@ async function collectRoomWebRtcSample(
           const dBytes = Math.max(0, bytesSent - prev.bytes);
           const dSec = (ts - prev.timestampMs) / 1000;
           if (dSec > 0) {
-            totalBitrateKbps += (dBytes * 8) / dSec / 1000;
+            sendKbps += (dBytes * 8) / dSec / 1000;
           }
         }
         prevCounters.set(key, {
@@ -305,6 +359,7 @@ async function collectRoomWebRtcSample(
 
   const packetLossPct =
     totalDeltaPackets > 0 ? Math.min(100, (totalDeltaLost / totalDeltaPackets) * 100) : 0;
+  const totalBitrateKbps = sendKbps + recvKbps;
 
   return {
     hasActiveMediaTrack,
@@ -313,6 +368,13 @@ async function collectRoomWebRtcSample(
       rttMs: Math.round(maxRttMs),
       jitterMs: Math.round(maxJitterMs),
       bitrateKbps: Math.round(totalBitrateKbps),
+      sendKbps: Math.round(sendKbps),
+      recvKbps: Math.round(recvKbps),
+      width: videoWidth > 0 ? videoWidth : undefined,
+      height: videoHeight > 0 ? videoHeight : undefined,
+      fps: videoFps > 0 ? videoFps : undefined,
+      codec: videoCodec,
+      isHdVerified: isResolutionHd(videoWidth, videoHeight),
       timestampMs: nowMs,
     },
   };

@@ -96,12 +96,43 @@ export function OsmMapView({
   onSelectMarkerRef.current = onSelectMarker;
   onPickLocationRef.current = onPickLocation;
 
+  const validMarkers = markers.filter(
+    (m) =>
+      m &&
+      typeof m.lat === 'number' &&
+      typeof m.lng === 'number' &&
+      Number.isFinite(m.lat) &&
+      Number.isFinite(m.lng) &&
+      !Number.isNaN(m.lat) &&
+      !Number.isNaN(m.lng) &&
+      m.lat >= -90 &&
+      m.lat <= 90 &&
+      m.lng >= -180 &&
+      m.lng <= 180 &&
+      !(m.lat === 0 && m.lng === 0)
+  );
+
+  const hasValidCenter =
+    center &&
+    typeof center[0] === 'number' &&
+    typeof center[1] === 'number' &&
+    Number.isFinite(center[0]) &&
+    Number.isFinite(center[1]) &&
+    !Number.isNaN(center[0]) &&
+    !Number.isNaN(center[1]) &&
+    center[0] >= -90 &&
+    center[0] <= 90 &&
+    center[1] >= -180 &&
+    center[1] <= 180;
+
+  const safeCenter: [number, number] = hasValidCenter ? [center[0], center[1]] : [10.776889, 106.700806];
+
   useEffect(() => {
     const el = containerRef.current;
     if (!el || mapRef.current) return;
 
     const map = L.map(el, {
-      center,
+      center: safeCenter,
       zoom,
       zoomControl: interactiveControls,
       attributionControl: true,
@@ -145,10 +176,12 @@ export function OsmMapView({
 
     const handleClick = (e: L.LeafletMouseEvent) => {
       if (!interactivePick) return;
-      onPickLocationRef.current?.(
-        Number(e.latlng.lat.toFixed(6)),
-        Number(e.latlng.lng.toFixed(6))
-      );
+      if (e?.latlng && Number.isFinite(e.latlng.lat) && Number.isFinite(e.latlng.lng)) {
+        onPickLocationRef.current?.(
+          Number(e.latlng.lat.toFixed(6)),
+          Number(e.latlng.lng.toFixed(6))
+        );
+      }
     };
 
     map.on('click', handleClick);
@@ -164,10 +197,6 @@ export function OsmMapView({
 
     group.clearLayers();
     markerInstancesRef.current.clear();
-
-    const validMarkers = markers.filter(
-      (m) => Number.isFinite(m.lat) && Number.isFinite(m.lng) && !(m.lat === 0 && m.lng === 0)
-    );
 
     for (const m of validMarkers) {
       const isSelected = selectedMarkerId === m.id;
@@ -221,18 +250,18 @@ export function OsmMapView({
       map.setView([validMarkers[0].lat, validMarkers[0].lng], zoom);
       hasFittedOnceRef.current = true;
     }
-  }, [markers, selectedMarkerId, fitBounds, zoom]);
+  }, [validMarkers, selectedMarkerId, fitBounds, zoom]);
 
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
     if (selectedMarkerId) return;
-    if (center && Number.isFinite(center[0]) && Number.isFinite(center[1]) && !(center[0] === 0 && center[1] === 0)) {
-      if (markers.length === 0) {
-        map.setView(center, zoom, { animate: true });
+    if (hasValidCenter) {
+      if (validMarkers.length === 0) {
+        map.setView(safeCenter, zoom, { animate: true });
       }
     }
-  }, [center[0], center[1], zoom, selectedMarkerId, markers.length]);
+  }, [safeCenter[0], safeCenter[1], zoom, selectedMarkerId, validMarkers.length, hasValidCenter]);
 
   return (
     <div
@@ -243,6 +272,14 @@ export function OsmMapView({
       {interactivePick && (
         <div className="pointer-events-none absolute top-2.5 left-1/2 -translate-x-1/2 z-[400] px-3 py-1 rounded-full bg-black/75 backdrop-blur-md border border-white/15 text-[11px] font-semibold text-white shadow-lg">
           Chạm lên bản đồ OpenStreetMap để chọn vị trí
+        </div>
+      )}
+      {markers.length > 0 && validMarkers.length === 0 && (
+        <div className="absolute inset-0 z-[410] bg-black/75 backdrop-blur-sm flex flex-col items-center justify-center p-4 text-center">
+          <p className="text-xs font-bold text-amber-400 mb-1">Chưa có dữ liệu tọa độ hợp lệ</p>
+          <p className="text-[11px] text-white/70 max-w-xs">
+            Dữ liệu vị trí hiện tại không hợp lệ hoặc chứa giá trị NaN. Vui lòng bấm cập nhật GPS mới.
+          </p>
         </div>
       )}
     </div>
