@@ -52,6 +52,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   } else if (endpoint === 'maintenance') {
     result = await handleMaintenanceRequest({
       httpMethod: method,
+      headers: req.headers as Record<string, string | string[] | undefined>,
+      body: method === 'GET' || method === 'HEAD' ? null : normalizeBody(req.body),
+      bodyObj: method === 'GET' || method === 'HEAD' ? undefined : req.body,
     });
   } else if (endpoint === 'ip-location') {
     result = await handleIpLocationRequest({

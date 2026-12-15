@@ -345,10 +345,14 @@ async function startServer() {
   mountDeviceRoute('/api/devices/action', 'action');
   mountDeviceRoute('/api/devices');
 
-  // Authoritative server clock & scheduled maintenance window status API
+  // Authoritative server clock & admin-controllable maintenance window status API
   app.all('/api/maintenance', async (req, res) => {
+    const method = req.method.toUpperCase();
     const result = await handleMaintenanceRequest({
-      httpMethod: req.method.toUpperCase(),
+      httpMethod: method,
+      headers: req.headers as Record<string, string | string[] | undefined>,
+      body: method === 'GET' || method === 'HEAD' ? null : JSON.stringify(req.body ?? {}),
+      bodyObj: method === 'GET' || method === 'HEAD' ? undefined : req.body,
     });
     for (const [k, v] of Object.entries(result.headers)) {
       res.setHeader(k, v);

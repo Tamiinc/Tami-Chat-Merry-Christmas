@@ -38,6 +38,7 @@ import { SolidPhoneSvgIcon } from '@/src/components/ui/TamiIcons';
 import { AccountVerificationSection } from '@/src/components/settings/AccountVerificationSection';
 import { AccountLifecycleSection } from '@/src/components/settings/AccountLifecycleSection';
 import { TamiOsVersionCard } from '@/src/components/settings/TamiOsVersionCard';
+import { useMaintenanceContext } from '@/src/components/maintenance/MaintenanceSystemGate';
 import { PolicyModal } from '@/src/components/legal/PolicyModal';
 import type { PolicyDocumentId } from '@/src/data/policies';
 import { useTheme } from '@/src/context/ThemeContext';
@@ -98,6 +99,7 @@ export function SettingsPage() {
   const [logoutAllOpen, setLogoutAllOpen] = useState(false);
   const [isRevokingAll, setIsRevokingAll] = useState(false);
   const [logoutAllError, setLogoutAllError] = useState<string | null>(null);
+  const maintenanceCtx = useMaintenanceContext();
 
   useEffect(() => {
     void inspectWebPushStatus().then(setWebPushStatus);
@@ -973,6 +975,31 @@ export function SettingsPage() {
 
       {/* Mục 6: Xác minh tài khoản & Doanh nghiệp (QR Tami + Kiểm duyệt) */}
       <AccountVerificationSection />
+
+      {maintenanceCtx?.callerIsAdmin && (
+        <GlassCard padding="md" className="space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="text-base font-bold text-[var(--tami-text-primary)] flex items-center gap-2">
+                <Shield className="w-4 h-4 text-[var(--tami-accent-text)] shrink-0" />
+                <span>Quản trị chế độ bảo trì hệ thống</span>
+              </h2>
+              <p className="text-xs text-[var(--tami-text-muted)] mt-0.5">
+                {maintenanceCtx.isMaintenanceActive
+                  ? 'Hệ thống đang ở chế độ khóa bảo trì.'
+                  : 'Bật, tắt, gia hạn lịch bảo trì và kiểm tra trạng thái máy chủ.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => maintenanceCtx.openAdminPanel()}
+              className="min-h-[40px] px-4 rounded-full tami-gradient text-white text-xs font-bold shrink-0 shadow-sm hover:opacity-95 transition-opacity"
+            >
+              Mở bảng bảo trì
+            </button>
+          </div>
+        </GlassCard>
+      )}
 
       {/* System-Wide Multi-Language Selector (9 Languages) */}
       <GlassCard padding="md" className="space-y-4">

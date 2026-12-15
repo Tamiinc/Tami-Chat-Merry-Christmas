@@ -16,6 +16,7 @@ import { ErrorBoundary } from '@/src/components/ui/ErrorBoundary';
 import { TamiGradientSpinner } from '@/src/components/ui/TamiGradientSpinner';
 import { AccountLifecycleGateModal } from '@/src/components/auth/AccountLifecycleGateModal';
 import { DeviceLostLockScreen } from '@/src/components/device/DeviceLostLockScreen';
+import { MaintenanceSystemGate } from '@/src/components/maintenance/MaintenanceSystemGate';
 import { detectPlatform } from '@/src/lib/platform/platformDetection';
 import { ChatPage } from '@/src/pages/ChatPage';
 
@@ -239,30 +240,32 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <ThemeProvider>
-        <LanguageProvider>
-          <LiquidGlassProvider>
-            <AppStateProvider>
-              <div className="tami-ambient-canvas" aria-hidden="true">
-                <div className="tami-ambient-orb-1" />
-                <div className="tami-ambient-orb-2" />
-              </div>
-              <AppShell>
-                <TamiRouter />
-              </AppShell>
-              <AccountLifecycleOverlay />
-              <DeviceLockOverlay />
-              <RemoteSoundOverlay />
-              <TamiScrollbar />
-              <TamiGlobalLoader onComplete={handleIntroComplete} />
-              <ChristmasSnowfall active={introLoaded} />
-              <OfflineIndicator />
-              <ToastContainer />
-              <CapabilityNoticeModal />
-            </AppStateProvider>
-          </LiquidGlassProvider>
-        </LanguageProvider>
-      </ThemeProvider>
+      <MaintenanceSystemGate>
+        <ThemeProvider>
+          <LanguageProvider>
+            <LiquidGlassProvider>
+              <AppStateProvider>
+                <div className="tami-ambient-canvas" aria-hidden="true">
+                  <div className="tami-ambient-orb-1" />
+                  <div className="tami-ambient-orb-2" />
+                </div>
+                <AppShell>
+                  <TamiRouter />
+                </AppShell>
+                <AccountLifecycleOverlay />
+                <DeviceLockOverlay />
+                <RemoteSoundOverlay />
+                <TamiScrollbar />
+                <TamiGlobalLoader onComplete={handleIntroComplete} />
+                <ChristmasSnowfall active={introLoaded} />
+                <OfflineIndicator />
+                <ToastContainer />
+                <CapabilityNoticeModal />
+              </AppStateProvider>
+            </LiquidGlassProvider>
+          </LanguageProvider>
+        </ThemeProvider>
+      </MaintenanceSystemGate>
     </MotionConfig>
   );
 }

@@ -1877,6 +1877,38 @@ service cloud.firestore {
       allow delete: if isAuthenticated() && resource.data.uid == request.auth.uid;
     }
 
+    // System-wide maintenance configuration (`system_config/maintenance`) — public read, strictly verified Admin write
+    match /system_config/maintenance {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if isAdmin()
+                            && request.resource.data.maintenance_enabled is bool
+                            && request.resource.data.maintenance_mode in ['scheduled', 'manual_on', 'manual_off']
+                            && request.resource.data.maintenance_start_at is string
+                            && request.resource.data.maintenance_start_at.size() > 0
+                            && request.resource.data.maintenance_start_at.size() <= 64
+                            && request.resource.data.maintenance_end_at is string
+                            && request.resource.data.maintenance_end_at.size() > 0
+                            && request.resource.data.maintenance_end_at.size() <= 64
+                            && request.resource.data.maintenance_timezone is string
+                            && request.resource.data.maintenance_timezone.size() > 0
+                            && request.resource.data.maintenance_timezone.size() <= 64
+                            && request.resource.data.maintenance_image is string
+                            && request.resource.data.maintenance_image.size() > 0
+                            && request.resource.data.maintenance_image.size() <= 500
+                            && request.resource.data.maintenance_message is string
+                            && request.resource.data.maintenance_message.size() <= 500
+                            && (!('updated_by_uid' in request.resource.data) || request.resource.data.updated_by_uid == request.auth.uid)
+                            && request.resource.data.keys().hasOnly([
+                              'maintenance_enabled', 'maintenance_mode',
+                              'maintenance_start_at', 'maintenance_end_at',
+                              'maintenance_timezone', 'maintenance_image',
+                              'maintenance_message', 'updated_at',
+                              'updated_at_ms', 'updated_by_uid'
+                            ]);
+      allow delete: if false;
+    }
+
     // Default deny for all other collections
     match /{document=**} {
       allow read, write: if false;
