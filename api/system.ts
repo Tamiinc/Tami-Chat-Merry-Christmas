@@ -1,7 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { handleVersionRequest } from '../lib/server/versionHandler.js';
 import { handleIpLocationRequest } from '../lib/server/ipLocationHandler.js';
-import { handleMaintenanceRequest } from '../lib/server/maintenanceHandler.js';
 import { handleCleanupExpiredRequest } from '../lib/server/cleanupExpiredMessages.js';
 
 function normalizeBody(body: unknown): string | null {
@@ -13,24 +12,21 @@ function normalizeBody(body: unknown): string | null {
 
 function resolveSystemEndpoint(
   req: VercelRequest
-): 'version' | 'ip-location' | 'maintenance' | 'cleanup' {
+): 'version' | 'ip-location' | 'cleanup' {
   const endpoint = req.query?.endpoint || req.query?.target;
   if (endpoint === 'cleanup') return 'cleanup';
-  if (endpoint === 'maintenance') return 'maintenance';
   if (endpoint === 'ip-location' || endpoint === 'location') return 'ip-location';
   if (endpoint === 'version') return 'version';
   const url = typeof req.url === 'string' ? req.url.toLowerCase() : '';
   if (url.includes('cleanup')) return 'cleanup';
-  if (url.includes('maintenance')) return 'maintenance';
   if (url.includes('ip-location')) return 'ip-location';
   return 'version';
 }
 
 /**
- * Unified System, Diagnostics & Maintenance/Cleanup Serverless Function:
+ * Unified System, Diagnostics & Cleanup Serverless Function:
  * - GET /api/version | /api/system?endpoint=version -> returns live build version metadata
  * - GET /api/ip-location | /api/system?endpoint=ip-location -> resolves client IP & geolocation for TamiOS
- * - GET /api/maintenance | /api/system?endpoint=maintenance -> returns authoritative server time & maintenance window status
  * - /api/cleanup | /api/cleanup-expired -> executes expired messages & files cleanup
  */
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -49,13 +45,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       },
       source
     );
-  } else if (endpoint === 'maintenance') {
-    result = await handleMaintenanceRequest({
-      httpMethod: method,
-      headers: req.headers as Record<string, string | string[] | undefined>,
-      body: method === 'GET' || method === 'HEAD' ? null : normalizeBody(req.body),
-      bodyObj: method === 'GET' || method === 'HEAD' ? undefined : req.body,
-    });
   } else if (endpoint === 'ip-location') {
     result = await handleIpLocationRequest({
       httpMethod: method,

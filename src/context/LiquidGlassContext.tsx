@@ -6,19 +6,20 @@ import React, {
   useMemo,
   useState,
 } from 'react';
+import { LiquidGlassOpticsSvg } from '@/src/components/ui/LiquidGlassOpticsSvg';
 
 export interface DockGlassSettings {
   /** 0 - 100 (%) background glass tint density */
   opacity: number;
   /** 0 - 40 (px) backdrop blur radius */
   blur: number;
-  /** 0 - 100 (%) optical refraction & convex magnification */
+  /** 0 - 100 (%) optical refraction & convex meniscus curvature */
   glassIntensity: number;
-  /** 0 - 100 (%) rainbow prismatic edge dispersion */
+  /** 0 - 100 (%) delicate edge dispersion */
   dispersion: number;
-  /** 1 - 12 (px) prismatic chromatic rim width */
+  /** 1 - 12 (px) rim bevel width */
   edgeWidth: number;
-  /** 0 - 100 (%) specular lighting, crown reflection & rim glow */
+  /** 0 - 100 (%) specular rim lighting intensity */
   lightingIntensity: number;
 }
 
@@ -27,15 +28,15 @@ export interface SystemGlassSettings {
   opacity: number;
   /** 2. 0 - 40 (px) backdrop blur radius */
   blur: number;
-  /** 3. 0 - 100 (%) refraction & optical saturation */
+  /** 3. 0 - 100 (%) curvature refraction & optical clarity */
   refraction: number;
-  /** 4. 0 - 100 (%) rainbow prismatic spectral dispersion */
+  /** 4. 0 - 100 (%) subtle edge dispersion */
   dispersion: number;
-  /** 5. 1 - 12 (px) prismatic edge width */
+  /** 5. 1 - 12 (px) rim highlight thickness */
   edgeWidth: number;
-  /** 6. 0 - 100 (%) light reflection & specular highlight */
+  /** 6. 0 - 100 (%) specular rim highlight */
   highlight: number;
-  /** 7. 0 - 100 (%) elevation & drop shadow depth */
+  /** 7. 0 - 100 (%) elevation shadow depth */
   shadow: number;
 }
 
@@ -45,22 +46,22 @@ export interface LiquidGlassSettings {
 }
 
 export const DEFAULT_DOCK_GLASS_SETTINGS: DockGlassSettings = {
-  opacity: 34,
-  blur: 10,
-  glassIntensity: 96,
-  dispersion: 92,
-  edgeWidth: 5,
-  lightingIntensity: 88,
+  opacity: 22,
+  blur: 6,
+  glassIntensity: 94,
+  dispersion: 34,
+  edgeWidth: 2,
+  lightingIntensity: 68,
 };
 
 export const DEFAULT_SYSTEM_GLASS_SETTINGS: SystemGlassSettings = {
-  opacity: 62,
-  blur: 22,
-  refraction: 60,
-  dispersion: 65,
-  edgeWidth: 3,
-  highlight: 65,
-  shadow: 55,
+  opacity: 32,
+  blur: 9,
+  refraction: 62,
+  dispersion: 24,
+  edgeWidth: 2,
+  highlight: 52,
+  shadow: 36,
 };
 
 export const DEFAULT_LIQUID_GLASS_SETTINGS: LiquidGlassSettings = {
@@ -68,7 +69,19 @@ export const DEFAULT_LIQUID_GLASS_SETTINGS: LiquidGlassSettings = {
   system: { ...DEFAULT_SYSTEM_GLASS_SETTINGS },
 };
 
-const STORAGE_KEY = 'tami_chat_liquid_glass_prismatic_v3';
+const STORAGE_KEY = 'tami_chat_liquid_glass_ios26_v4';
+
+function detectChromiumBackdropSvgOptics(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  const isFirefox = /Firefox|FxiOS/i.test(ua);
+  const isIosWebKit = /iPhone|iPad|iPod/i.test(ua) || /CriOS|EdgiOS/i.test(ua);
+  if (isFirefox || isIosWebKit) return false;
+  const isBlink =
+    Boolean((window as unknown as { chrome?: unknown }).chrome) ||
+    /Chrome|Chromium|Edg|OPR|SamsungBrowser/i.test(ua);
+  return isBlink;
+}
 
 function clamp(value: number, min: number, max: number): number {
   if (!Number.isFinite(value)) return min;
@@ -169,6 +182,15 @@ export function LiquidGlassProvider({ children }: { children: React.ReactNode })
   });
 
   useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (detectChromiumBackdropSvgOptics()) {
+      document.documentElement.classList.add('tami-optics-svg');
+    } else {
+      document.documentElement.classList.remove('tami-optics-svg');
+    }
+  }, []);
+
+  useEffect(() => {
     applyCssTokens(settings);
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
@@ -242,7 +264,10 @@ export function LiquidGlassProvider({ children }: { children: React.ReactNode })
   );
 
   return (
-    <LiquidGlassContext.Provider value={value}>{children}</LiquidGlassContext.Provider>
+    <LiquidGlassContext.Provider value={value}>
+      <LiquidGlassOpticsSvg />
+      {children}
+    </LiquidGlassContext.Provider>
   );
 }
 

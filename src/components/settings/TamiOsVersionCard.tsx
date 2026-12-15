@@ -210,7 +210,7 @@ export function TamiOsVersionCard() {
 
       <div className="relative z-10 flex flex-col items-center space-y-4">
         {/* Top OS Label */}
-        <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-black/40 backdrop-blur-md border border-white/20 text-[11px] font-bold tracking-[0.18em] uppercase text-white shadow-sm">
+        <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-black/45 border border-white/20 text-[11px] font-bold tracking-[0.18em] uppercase text-white shadow-sm">
           <ShieldCheck strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5 text-[#4ADE80]" />
           <span>{detectPlatform().isDesktop ? 'TAMI PC · 27 DESKTOP' : dict.tamiOs.badgeLabel}</span>
         </span>
@@ -229,14 +229,14 @@ export function TamiOsVersionCard() {
 
         {/* Fast Update Check Status */}
         {status === 'checking' && (
-          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-black/45 backdrop-blur-md border border-white/20 text-xs font-bold text-white shadow-sm">
+          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-black/50 border border-white/20 text-xs font-bold text-white shadow-sm">
             <TamiGradientSpinner size={15} />
             <span>Đang kiểm tra cập nhật...</span>
           </div>
         )}
 
         {status === 'update_available' && (
-          <div className="w-full max-w-md rounded-3xl bg-black/60 backdrop-blur-xl border border-emerald-400/50 px-4 py-3.5 text-left space-y-2.5 shadow-xl">
+          <div className="w-full max-w-md rounded-3xl bg-black/68 border border-emerald-400/50 px-4 py-3.5 text-left space-y-2.5 shadow-xl">
             <div className="flex items-start gap-2.5">
               <Sparkles className="w-4 h-4 text-[#4ADE80] shrink-0 mt-0.5" />
               <div className="min-w-0 flex-1 space-y-0.5">
@@ -263,14 +263,14 @@ export function TamiOsVersionCard() {
         )}
 
         {status === 'up_to_date' && (
-          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-500/25 backdrop-blur-md border border-emerald-300/40 text-xs font-bold text-white shadow-sm">
+          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-500/25 border border-emerald-300/40 text-xs font-bold text-white shadow-sm">
             <CheckCircle2 strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-emerald-300 shrink-0" />
             <span>{dict.tamiOs.upToDate}</span>
           </div>
         )}
 
         {status === 'error' && (
-          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-red-500/28 backdrop-blur-md border border-red-300/40 text-xs font-bold text-white shadow-sm">
+          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-red-500/28 border border-red-300/40 text-xs font-bold text-white shadow-sm">
             <WifiOff strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-red-200 shrink-0" />
             <span>Không thể kiểm tra cập nhật. Nhấn để thử lại.</span>
           </div>
@@ -282,7 +282,7 @@ export function TamiOsVersionCard() {
             type="button"
             disabled={status === 'checking' || reloading}
             onClick={() => void handleCheckForUpdates()}
-            className="w-full min-h-[44px] px-5 rounded-full bg-black/45 hover:bg-black/60 backdrop-blur-xl border border-white/25 text-sm font-bold text-white inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-60 cursor-pointer shadow-lg"
+            className="w-full min-h-[44px] px-5 rounded-full bg-black/50 hover:bg-black/65 border border-white/25 text-sm font-bold text-white inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-60 cursor-pointer shadow-lg"
           >
             {status === 'checking' ? (
               <>

@@ -380,10 +380,10 @@ function ConversationPresenceRow({
         clearRowHold();
         longPressFiredRef.current = false;
       }}
-      className={`w-full p-3 rounded-2xl flex items-center gap-3 text-left transition-all duration-200 active:scale-[0.985] min-h-[66px] backdrop-blur-xl border select-none touch-manipulation ${
+      className={`w-full p-3 rounded-2xl flex items-center gap-3 text-left transition-all duration-150 active:scale-[0.985] min-h-[66px] border select-none touch-manipulation ${
         isSelected
-          ? 'bg-gradient-to-r from-[#16A34A]/20 via-[#22C55E]/12 to-[#DC2626]/18 border-[#22C55E]/45 shadow-[0_4px_16px_rgba(22,163,74,0.18)]'
-          : 'bg-[#151822]/85 hover:bg-[#1B1F2D]/95 border-white/[0.06] hover:border-white/[0.14] shadow-sm'
+          ? 'bg-gradient-to-r from-[#16A34A]/18 via-[#22C55E]/10 to-[#DC2626]/16 border-[#22C55E]/45 shadow-[0_4px_14px_rgba(22,163,74,0.16)]'
+          : 'bg-[#151822]/76 hover:bg-[#1B1F2D]/90 border-white/[0.06] hover:border-white/[0.14]'
       }`}
     >
       <div className="relative shrink-0">
@@ -3147,10 +3147,10 @@ export function ChatPage() {
                         e.preventDefault();
                         e.stopPropagation();
                       }}
-                      className={`w-full p-3 rounded-2xl flex items-center gap-3 text-left transition-all duration-200 active:scale-[0.985] min-h-[68px] backdrop-blur-xl border select-none touch-manipulation ${
+                      className={`w-full p-3 rounded-2xl flex items-center gap-3 text-left transition-all duration-150 active:scale-[0.985] min-h-[68px] border select-none touch-manipulation ${
                         activeConversation?.id === tamiCloudConversation.id
-                          ? 'bg-black border-[#FF6A00]/55 shadow-[0_6px_22px_rgba(255,106,0,0.22)] ring-1 ring-white/10'
-                          : 'bg-[#090B0F]/95 hover:bg-black border-white/[0.11] hover:border-white/25 shadow-sm'
+                          ? 'bg-black/90 border-[#FF6A00]/55 shadow-[0_6px_20px_rgba(255,106,0,0.20)] ring-1 ring-white/10'
+                          : 'bg-[#090B0F]/88 hover:bg-black/95 border-white/[0.10] hover:border-white/22'
                       }`}
                     >
                       <div className="relative shrink-0 w-11 h-11 rounded-full overflow-hidden bg-gradient-to-tr from-[#1E2330] to-[#121622] border border-white/15 shadow-md flex items-center justify-center">
@@ -3170,9 +3170,6 @@ export function ChatPage() {
                               className="w-3.5 h-3.5 text-[#FF8A00] shrink-0"
                               aria-label="Ghim cố định"
                             />
-                            <span className="px-1.5 py-0.5 rounded-md bg-white/[0.08] border border-white/10 text-[9px] font-bold uppercase tracking-wider text-white/75 shrink-0">
-                              Cloud
-                            </span>
                           </span>
                           <span className="text-[11px] text-[#9BA3B4] tabular-nums shrink-0 font-medium">
                             {tamiCloudConversation.lastMessageAt}
@@ -3549,7 +3546,7 @@ export function ChatPage() {
             ) : (
             <>
               {/* Thread Header - Redesigned Pure Dark Mode Liquid Glass Top Bar */}
-              <div className="shrink-0 px-3 sm:px-4 py-2.5 bg-[#141722]/94 backdrop-blur-xl border-b border-white/[0.08] flex items-center justify-between gap-2.5 relative z-20 shadow-[0_6px_24px_-12px_rgba(0,0,0,0.65)]">
+              <div className="shrink-0 px-3 sm:px-4 py-2.5 bg-[#141722]/78 backdrop-blur-md border-b border-white/[0.08] flex items-center justify-between gap-2.5 relative z-20">
                 <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
                   <button
                     type="button"
@@ -4514,7 +4511,7 @@ export function ChatPage() {
               {/* Composer Area - Pure Dark Mode, Pinned flush to bottom edge */}
               <div
                 style={keyboardOffsetPx > 0 ? { paddingBottom: `${keyboardOffsetPx + 8}px` } : undefined}
-                className="shrink-0 relative z-30 px-2.5 sm:px-4 pb-[max(12px,env(safe-area-inset-bottom,0px))] sm:pb-3.5 pt-2.5 space-y-2 bg-[#12151E]/96 backdrop-blur-xl border-t border-white/[0.08]"
+                className="shrink-0 relative z-30 px-2.5 sm:px-4 pb-[max(12px,env(safe-area-inset-bottom,0px))] sm:pb-3.5 pt-2.5 space-y-2 bg-[#12151E]/78 backdrop-blur-md border-t border-white/[0.08]"
               >
                 {/* Emoji & Custom SVG Sticker Popover */}
                 {pickerOpen && (

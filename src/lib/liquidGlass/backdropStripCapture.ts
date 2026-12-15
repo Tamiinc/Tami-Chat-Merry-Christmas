@@ -18,6 +18,8 @@ let offscreenCanvas: HTMLCanvasElement | null = null;
 let currentCaptured: CapturedStrip | null = null;
 let versionCounter = 0;
 let rafPending = false;
+let throttleTimerId: number | null = null;
+let lastCaptureMs = 0;
 let observer: MutationObserver | null = null;
 let activeSubscriptions = 0;
 
@@ -132,22 +134,27 @@ export function captureBottomDockStrip(): CapturedStrip | null {
   const dockWrap = document.querySelector('.tami-bottom-bar-wrap') as HTMLElement | null;
   const dockRect = dockWrap?.getBoundingClientRect();
 
+  const scale = 0.5;
   const pad = 28;
   const stripLeft = 0;
   const stripTop = Math.max(0, Math.floor((dockRect ? dockRect.top : vh - 76) - pad));
   const stripWidth = Math.max(1, vw);
   const stripHeight = Math.max(64, Math.ceil(vh - stripTop));
+  const canvasWidth = Math.max(2, Math.floor(stripWidth * scale));
+  const canvasHeight = Math.max(2, Math.floor(stripHeight * scale));
 
   if (!offscreenCanvas) {
     offscreenCanvas = document.createElement('canvas');
   }
-  if (offscreenCanvas.width !== stripWidth || offscreenCanvas.height !== stripHeight) {
-    offscreenCanvas.width = stripWidth;
-    offscreenCanvas.height = stripHeight;
+  if (offscreenCanvas.width !== canvasWidth || offscreenCanvas.height !== canvasHeight) {
+    offscreenCanvas.width = canvasWidth;
+    offscreenCanvas.height = canvasHeight;
   }
 
   const ctx = offscreenCanvas.getContext('2d', { alpha: false });
   if (!ctx) return null;
+
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
 
   const isDark = document.documentElement.classList.contains('dark');
   const rootBg = getComputedStyle(document.body).backgroundColor || (isDark ? '#08090d' : '#f4f5f8');
@@ -304,11 +311,26 @@ export function getLatestCapturedStrip(): CapturedStrip | null {
   return currentCaptured;
 }
 
-export function requestStripCapture() {
+export function requestStripCapture(cooldownMs = 32) {
   if (typeof window === 'undefined' || rafPending || document.visibilityState === 'hidden') return;
+
+  const now = performance.now();
+  const elapsed = now - lastCaptureMs;
+
+  if (elapsed < cooldownMs) {
+    if (throttleTimerId === null) {
+      throttleTimerId = window.setTimeout(() => {
+        throttleTimerId = null;
+        requestStripCapture(cooldownMs);
+      }, Math.max(16, cooldownMs - elapsed));
+    }
+    return;
+  }
+
   rafPending = true;
   window.requestAnimationFrame(() => {
     rafPending = false;
+    lastCaptureMs = performance.now();
     const captured = captureBottomDockStrip();
     if (captured) {
       listeners.forEach((fn) => fn(captured));
@@ -319,12 +341,13 @@ export function requestStripCapture() {
 function attachGlobalCaptureWatchers() {
   if (typeof window === 'undefined') return;
 
-  const onDirty = () => requestStripCapture();
-  window.addEventListener('scroll', onDirty, { passive: true });
-  window.addEventListener('resize', onDirty, { passive: true });
-  window.addEventListener('hashchange', onDirty);
-  window.addEventListener('load', onDirty, true);
-  document.addEventListener('visibilitychange', onDirty);
+  const onScrollOrResize = () => requestStripCapture(32);
+  const onImmediate = () => requestStripCapture(0);
+  window.addEventListener('scroll', onScrollOrResize, { passive: true });
+  window.addEventListener('resize', onScrollOrResize, { passive: true });
+  window.addEventListener('hashchange', onImmediate);
+  window.addEventListener('load', onImmediate, true);
+  document.addEventListener('visibilitychange', onImmediate);
 
   observer = new MutationObserver((mutations) => {
     for (const m of mutations) {
@@ -338,7 +361,7 @@ function attachGlobalCaptureWatchers() {
       ) {
         continue;
       }
-      requestStripCapture();
+      requestStripCapture(150);
       break;
     }
   });
@@ -348,19 +371,22 @@ function attachGlobalCaptureWatchers() {
     attributeFilter: ['class', 'style'],
     childList: true,
     subtree: true,
-    characterData: true,
   });
 
   if (document.fonts?.ready) {
-    document.fonts.ready.then(onDirty).catch(() => {});
+    document.fonts.ready.then(onImmediate).catch(() => {});
   }
 
   return () => {
-    window.removeEventListener('scroll', onDirty);
-    window.removeEventListener('resize', onDirty);
-    window.removeEventListener('hashchange', onDirty);
-    window.removeEventListener('load', onDirty, true);
-    document.removeEventListener('visibilitychange', onDirty);
+    if (throttleTimerId !== null) {
+      window.clearTimeout(throttleTimerId);
+      throttleTimerId = null;
+    }
+    window.removeEventListener('scroll', onScrollOrResize);
+    window.removeEventListener('resize', onScrollOrResize);
+    window.removeEventListener('hashchange', onImmediate);
+    window.removeEventListener('load', onImmediate, true);
+    document.removeEventListener('visibilitychange', onImmediate);
     observer?.disconnect();
     observer = null;
   };

@@ -2,48 +2,47 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  /* Centralized Liquid Glass Prismatic Design Tokens (System + Dock) */
-  --glass-opacity: 0.62;
-  --glass-blur: 22px;
-  --glass-refraction: 0.60;
-  --glass-dispersion: 0.65;
-  --glass-edge-width: 3px;
-  --glass-highlight: 0.65;
-  --glass-shadow: 0.55;
-  --glass-border: 0.60;
+  /* Centralized Liquid Glass Optical Design Tokens (System + Dock) */
+  --glass-opacity: 0.32;
+  --glass-blur: 9px;
+  --glass-refraction: 0.62;
+  --glass-dispersion: 0.24;
+  --glass-edge-width: 2px;
+  --glass-highlight: 0.52;
+  --glass-shadow: 0.36;
+  --glass-border: 0.44;
 
-  --dock-glass-opacity: 0.34;
-  --dock-glass-blur: 10px;
-  --dock-glass-intensity: 0.96;
-  --dock-glass-dispersion: 0.92;
-  --dock-glass-edge-width: 5px;
-  --dock-glass-lighting: 0.88;
+  --dock-glass-opacity: 0.22;
+  --dock-glass-blur: 6px;
+  --dock-glass-intensity: 0.94;
+  --dock-glass-dispersion: 0.34;
+  --dock-glass-edge-width: 2px;
+  --dock-glass-lighting: 0.68;
 
   --tami-canvas: #f4f5f8;
   --tami-canvas-elevated: #ffffff;
-  --tami-glass: rgb(255 255 255 / calc(var(--glass-opacity) * 0.92));
-  --tami-glass-strong: rgb(255 255 255 / calc(min(0.97, var(--glass-opacity) * 1.12 + 0.08)));
-  --tami-glass-subtle: rgb(255 255 255 / calc(var(--glass-opacity) * 0.64));
-  --tami-glass-border: rgb(15 23 42 / calc(0.02 + var(--glass-border) * 0.16));
-  --tami-glass-specular: rgb(255 255 255 / calc(0.14 + var(--glass-highlight) * 0.82));
+  --tami-glass: rgb(255 255 255 / calc(0.28 + var(--glass-opacity) * 0.72));
+  --tami-glass-strong: rgb(255 255 255 / calc(min(0.88, 0.42 + var(--glass-opacity) * 0.78)));
+  --tami-glass-subtle: rgb(255 255 255 / calc(0.32 + var(--glass-opacity) * 0.44));
+  --tami-glass-border: rgb(15 23 42 / calc(0.05 + var(--glass-border) * 0.14));
+  --tami-glass-specular: rgb(255 255 255 / calc(0.28 + var(--glass-highlight) * 0.68));
   --tami-text-primary: #111318;
   --tami-text-secondary: #4a5160;
   --tami-text-muted: #6e7687;
   --tami-accent-text: #15803d;
   --tami-divider: rgba(15, 23, 42, 0.08);
   --tami-shadow:
-    0 calc(6px + var(--glass-shadow) * 20px) calc(14px + var(--glass-shadow) * 38px) -10px rgb(15 23 42 / calc(var(--glass-shadow) * 0.24)),
-    inset 0 1px calc(var(--glass-highlight) * 2px) 0 rgb(255 255 255 / calc(0.14 + var(--glass-highlight) * 0.78));
+    0 calc(8px + var(--glass-shadow) * 18px) calc(18px + var(--glass-shadow) * 28px) -10px rgb(15 23 42 / calc(0.08 + var(--glass-shadow) * 0.22));
 }
 
 .dark {
   --tami-canvas: #14161D;
   --tami-canvas-elevated: #1B1E28;
-  --tami-glass: rgb(28 31 44 / calc(var(--glass-opacity) * 0.90));
-  --tami-glass-strong: rgb(33 37 52 / calc(min(0.95, var(--glass-opacity) * 1.06)));
-  --tami-glass-subtle: rgb(255 255 255 / calc(var(--glass-opacity) * 0.14));
-  --tami-glass-border: rgb(255 255 255 / calc(0.04 + var(--glass-border) * 0.20));
-  --tami-glass-specular: rgb(255 255 255 / calc(0.05 + var(--glass-highlight) * 0.30));
+  --tami-glass: rgb(22 25 36 / calc(0.26 + var(--glass-opacity) * 0.78));
+  --tami-glass-strong: rgb(26 30 44 / calc(min(0.86, 0.38 + var(--glass-opacity) * 0.85)));
+  --tami-glass-subtle: rgb(255 255 255 / calc(0.03 + var(--glass-opacity) * 0.10));
+  --tami-glass-border: rgb(255 255 255 / calc(0.08 + var(--glass-border) * 0.18));
+  --tami-glass-specular: rgb(255 255 255 / calc(0.12 + var(--glass-highlight) * 0.34));
   --tami-text-primary: #f4f6fb;
   --tami-text-secondary: #b8bfd0;
   --tami-text-muted: #8a93a6;
@@ -51,26 +50,24 @@
   --tami-divider: rgba(255, 255, 255, 0.08);
   color-scheme: dark;
   --tami-shadow:
-    0 calc(8px + var(--glass-shadow) * 24px) calc(16px + var(--glass-shadow) * 42px) -12px rgb(10 12 18 / calc(var(--glass-shadow) * 0.78)),
-    inset 0 1px calc(var(--glass-highlight) * 2px) 0 rgb(255 255 255 / calc(var(--glass-highlight) * 0.26));
+    0 calc(10px + var(--glass-shadow) * 20px) calc(20px + var(--glass-shadow) * 32px) -12px rgb(6 8 14 / calc(0.45 + var(--glass-shadow) * 0.45));
 }
 
 html.night {
   --tami-canvas: #181920;
   --tami-canvas-elevated: #20222B;
-  --tami-glass: rgb(30 32 42 / calc(var(--glass-opacity) * 0.90));
-  --tami-glass-strong: rgb(36 38 50 / calc(min(0.95, var(--glass-opacity) * 1.06)));
-  --tami-glass-subtle: rgb(255 245 220 / calc(var(--glass-opacity) * 0.11));
-  --tami-glass-border: rgb(255 240 215 / calc(0.04 + var(--glass-border) * 0.18));
-  --tami-glass-specular: rgb(255 240 210 / calc(0.05 + var(--glass-highlight) * 0.28));
+  --tami-glass: rgb(26 28 38 / calc(0.28 + var(--glass-opacity) * 0.78));
+  --tami-glass-strong: rgb(32 34 46 / calc(min(0.88, 0.40 + var(--glass-opacity) * 0.85)));
+  --tami-glass-subtle: rgb(255 245 220 / calc(0.025 + var(--glass-opacity) * 0.09));
+  --tami-glass-border: rgb(255 240 215 / calc(0.07 + var(--glass-border) * 0.16));
+  --tami-glass-specular: rgb(255 240 210 / calc(0.10 + var(--glass-highlight) * 0.30));
   --tami-text-primary: #ece8e1;
   --tami-text-secondary: #b8b1a5;
   --tami-text-muted: #8b8579;
   --tami-accent-text: #4ade80;
   --tami-divider: rgba(255, 240, 215, 0.08);
   --tami-shadow:
-    0 calc(8px + var(--glass-shadow) * 24px) calc(16px + var(--glass-shadow) * 42px) -12px rgb(10 12 18 / calc(var(--glass-shadow) * 0.80)),
-    inset 0 1px calc(var(--glass-highlight) * 2px) 0 rgb(255 240 210 / calc(var(--glass-highlight) * 0.22));
+    0 calc(10px + var(--glass-shadow) * 20px) calc(20px + var(--glass-shadow) * 32px) -12px rgb(6 8 14 / calc(0.45 + var(--glass-shadow) * 0.45));
 }
 
 @layer base {
@@ -246,94 +243,60 @@ html:not(.dark) .dark .tami-gradient-text,
   color: transparent;
 }
 
-/* Centralized Liquid Glass Prismatic Surface Classes (iOS 26 Bevel & Specular) */
+/* Centralized Optical Liquid Glass Surface Classes (iOS 26 High-Curvature Meniscus) */
 .tami-glass {
-  background:
-    linear-gradient(
-      148deg,
-      rgb(255 255 255 / calc(0.10 + var(--glass-highlight) * 0.12)) 0%,
-      rgb(255 255 255 / 0) 48%,
-      rgb(56 189 248 / calc(var(--glass-dispersion) * 0.025)) 100%
-    ),
-    var(--tami-glass);
-  backdrop-filter: blur(var(--glass-blur)) saturate(calc(135% + var(--glass-refraction) * 145%)) contrast(1.03);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(calc(135% + var(--glass-refraction) * 145%)) contrast(1.03);
+  background: var(--tami-glass);
+  backdrop-filter: blur(var(--glass-blur)) saturate(calc(132% + var(--glass-refraction) * 78%)) contrast(1.04);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(calc(132% + var(--glass-refraction) * 78%)) contrast(1.04);
   border: 1px solid var(--tami-glass-border);
   box-shadow:
     var(--tami-shadow),
-    inset 0 1px calc(var(--glass-edge-width) * 1.4) 0 rgb(255 255 255 / calc(0.24 + var(--glass-highlight) * 0.68)),
-    inset 0 -1px 1.5px 0 rgb(255 255 255 / 0.16),
-    inset 1px 0 calc(var(--glass-edge-width) * 1.8) 0 rgb(56 189 248 / calc(var(--glass-dispersion) * 0.22)),
-    inset -1px 0 calc(var(--glass-edge-width) * 1.8) 0 rgb(168 85 247 / calc(var(--glass-dispersion) * 0.22));
+    inset 0 1px 0 0 rgb(255 255 255 / calc(0.18 + var(--glass-highlight) * 0.56)),
+    inset 0 -1px 0 0 rgb(255 255 255 / calc(0.06 + var(--glass-highlight) * 0.18));
 }
 
 .tami-glass-strong {
-  background:
-    linear-gradient(
-      148deg,
-      rgb(255 255 255 / calc(0.12 + var(--glass-highlight) * 0.14)) 0%,
-      rgb(255 255 255 / 0) 52%,
-      rgb(56 189 248 / calc(var(--glass-dispersion) * 0.03)) 100%
-    ),
-    var(--tami-glass-strong);
-  backdrop-filter: blur(calc(var(--glass-blur) * 1.22)) saturate(calc(140% + var(--glass-refraction) * 155%)) contrast(1.04);
-  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 1.22)) saturate(calc(140% + var(--glass-refraction) * 155%)) contrast(1.04);
+  background: var(--tami-glass-strong);
+  backdrop-filter: blur(calc(var(--glass-blur) * 1.15)) saturate(calc(138% + var(--glass-refraction) * 84%)) contrast(1.05);
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 1.15)) saturate(calc(138% + var(--glass-refraction) * 84%)) contrast(1.05);
   border: 1px solid var(--tami-glass-border);
   box-shadow:
     var(--tami-shadow),
-    inset 0 1.5px calc(var(--glass-edge-width) * 1.6) 0 rgb(255 255 255 / calc(0.28 + var(--glass-highlight) * 0.70)),
-    inset 0 -1px 2px 0 rgb(255 255 255 / 0.20),
-    inset 1.5px 0 calc(var(--glass-edge-width) * 2.2) 0 rgb(56 189 248 / calc(var(--glass-dispersion) * 0.28)),
-    inset -1.5px 0 calc(var(--glass-edge-width) * 2.2) 0 rgb(168 85 247 / calc(var(--glass-dispersion) * 0.28));
+    inset 0 1px 0 0 rgb(255 255 255 / calc(0.22 + var(--glass-highlight) * 0.62)),
+    inset 0 -1px 0 0 rgb(255 255 255 / calc(0.08 + var(--glass-highlight) * 0.22));
 }
 
+/* Chromium real optical perimeter curvature via sRGB SVG feDisplacementMap */
+html.tami-optics-svg .tami-glass {
+  backdrop-filter: url(#tami-glass-optics-card) blur(var(--glass-blur)) saturate(calc(132% + var(--glass-refraction) * 78%)) contrast(1.04);
+}
+
+html.tami-optics-svg .tami-glass-strong {
+  backdrop-filter: url(#tami-glass-optics-card) blur(calc(var(--glass-blur) * 1.15)) saturate(calc(138% + var(--glass-refraction) * 84%)) contrast(1.05);
+}
+
+/* Lightweight inner surfaces: zero nested backdrop-filter so nested lists/rows stay 60fps */
 .tami-glass-subtle {
-  background:
-    linear-gradient(
-      155deg,
-      rgb(255 255 255 / calc(0.08 + var(--glass-highlight) * 0.08)) 0%,
-      rgb(255 255 255 / 0) 65%
-    ),
-    var(--tami-glass-subtle);
-  backdrop-filter: blur(calc(var(--glass-blur) * 0.76)) saturate(calc(125% + var(--glass-refraction) * 125%));
-  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.76)) saturate(calc(125% + var(--glass-refraction) * 125%));
+  background: var(--tami-glass-subtle);
   border: 1px solid var(--tami-glass-border);
-  box-shadow:
-    inset 0 1px 0 0 rgb(255 255 255 / calc(0.14 + var(--glass-highlight) * 0.30)),
-    inset 0 -1px 0 0 rgb(255 255 255 / 0.08),
-    inset 1px 0 calc(var(--glass-edge-width) * 1.2) 0 rgb(56 189 248 / calc(var(--glass-dispersion) * 0.14)),
-    inset -1px 0 calc(var(--glass-edge-width) * 1.2) 0 rgb(168 85 247 / calc(var(--glass-dispersion) * 0.14));
+  box-shadow: inset 0 1px 0 0 rgb(255 255 255 / calc(0.08 + var(--glass-highlight) * 0.18));
 }
 
 /* Dedicated Liquid Glass Buttons */
 .tami-glass-btn {
-  background:
-    linear-gradient(
-      160deg,
-      rgb(255 255 255 / calc(0.14 + var(--glass-highlight) * 0.14)) 0%,
-      rgb(255 255 255 / 0) 60%
-    ),
-    var(--tami-glass-subtle);
-  backdrop-filter: blur(calc(var(--glass-blur) * 0.80)) saturate(calc(130% + var(--glass-refraction) * 135%));
-  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.80)) saturate(calc(130% + var(--glass-refraction) * 135%));
+  background: var(--tami-glass-subtle);
+  backdrop-filter: blur(calc(var(--glass-blur) * 0.72)) saturate(145%);
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.72)) saturate(145%);
   border: 1px solid var(--tami-glass-border);
   box-shadow:
-    inset 0 1px calc(var(--glass-edge-width)) 0 rgb(255 255 255 / calc(0.32 + var(--glass-highlight) * 0.62)),
-    inset 0 -1px 1.5px 0 rgb(255 255 255 / 0.18),
-    inset 1px 0 calc(var(--glass-edge-width) * 1.6) 0 rgb(56 189 248 / calc(var(--glass-dispersion) * 0.22)),
-    inset -1px 0 calc(var(--glass-edge-width) * 1.6) 0 rgb(168 85 247 / calc(var(--glass-dispersion) * 0.22)),
-    0 4px 14px rgb(0 0 0 / calc(var(--glass-shadow) * 0.14));
-  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s ease, background 0.18s ease;
+    0 4px 14px rgb(0 0 0 / calc(var(--glass-shadow) * 0.16)),
+    inset 0 1px 0 0 rgb(255 255 255 / calc(0.20 + var(--glass-highlight) * 0.48)),
+    inset 0 -1px 0 0 rgb(255 255 255 / 0.10);
+  transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.16s ease;
 }
 
 .tami-glass-btn:hover {
   background: var(--tami-glass);
-  box-shadow:
-    inset 0 1px calc(var(--glass-edge-width)) 0 rgb(255 255 255 / calc(0.46 + var(--glass-highlight) * 0.54)),
-    inset 0 -1px 2px 0 rgb(255 255 255 / 0.24),
-    inset 1.5px 0 calc(var(--glass-edge-width) * 2) 0 rgb(56 189 248 / calc(var(--glass-dispersion) * 0.32)),
-    inset -1.5px 0 calc(var(--glass-edge-width) * 2) 0 rgb(168 85 247 / calc(var(--glass-dispersion) * 0.32)),
-    0 8px 22px rgb(0 0 0 / calc(var(--glass-shadow) * 0.20));
   transform: translateY(-0.5px);
 }
 
@@ -520,67 +483,59 @@ html:not(.dark) .tami-ambient-orb-2 {
   display: block;
 }
 
-/* Liquid Glass Dock Shell (iOS 26 Milky / Smoked Optical Glass) */
-.liquid-dock-shell.dock-webgl-active,
+/* Liquid Glass Dock Shell (Whisper-light CSS coat so WebGL curved refraction shines clearly) */
+.liquid-dock-shell.dock-webgl-active {
+  backdrop-filter: blur(4px) saturate(140%);
+  -webkit-backdrop-filter: blur(4px) saturate(140%);
+}
+
 .liquid-dock-shell.dock-webgl-fallback {
-  backdrop-filter: blur(calc(var(--dock-glass-blur) * 1.45)) saturate(calc(165% + var(--dock-glass-intensity) * 165%)) contrast(1.06) brightness(1.04);
-  -webkit-backdrop-filter: blur(calc(var(--dock-glass-blur) * 1.45)) saturate(calc(165% + var(--dock-glass-intensity) * 165%)) contrast(1.06) brightness(1.04);
+  backdrop-filter: blur(calc(var(--dock-glass-blur) * 1.15)) saturate(calc(150% + var(--dock-glass-intensity) * 90%)) contrast(1.05);
+  -webkit-backdrop-filter: blur(calc(var(--dock-glass-blur) * 1.15)) saturate(calc(150% + var(--dock-glass-intensity) * 90%)) contrast(1.05);
+}
+
+html.tami-optics-svg .liquid-dock-shell.dock-webgl-fallback {
+  backdrop-filter: url(#tami-glass-optics-pill) blur(calc(var(--dock-glass-blur) * 1.15)) saturate(calc(150% + var(--dock-glass-intensity) * 90%)) contrast(1.05);
 }
 
 html.dark .liquid-dock-shell.dock-webgl-active,
 .dark .liquid-dock-shell.dock-webgl-active,
 .liquid-dock-shell.is-tone-dark.dock-webgl-active {
-  background: linear-gradient(
-    180deg,
-    rgb(38 43 58 / calc(0.46 + var(--dock-glass-opacity) * 0.25)) 0%,
-    rgb(22 25 36 / calc(0.52 + var(--dock-glass-opacity) * 0.22)) 100%
-  );
-  border: 1px solid rgb(255 255 255 / calc(0.18 + var(--dock-glass-lighting) * 0.14));
+  background: rgb(14 17 25 / calc(0.10 + var(--dock-glass-opacity) * 0.24));
+  border: 1px solid rgb(255 255 255 / calc(0.22 + var(--dock-glass-lighting) * 0.16));
   box-shadow:
-    0 16px 38px rgb(0 0 0 / 0.42),
-    inset 0 1.5px 2px rgb(255 255 255 / calc(0.24 + var(--dock-glass-lighting) * 0.18)),
-    inset 0 -1px 1.5px rgb(255 255 255 / 0.10);
+    0 14px 34px rgb(0 0 0 / 0.38),
+    inset 0 1px 0 rgb(255 255 255 / calc(0.26 + var(--dock-glass-lighting) * 0.20)),
+    inset 0 -1px 0 rgb(255 255 255 / 0.12);
 }
 
 html.dark .liquid-dock-shell.dock-webgl-fallback,
 .dark .liquid-dock-shell.dock-webgl-fallback,
 .liquid-dock-shell.is-tone-dark.dock-webgl-fallback {
-  background: linear-gradient(
-    180deg,
-    rgb(42 47 64 / calc(0.58 + var(--dock-glass-opacity) * 0.20)) 0%,
-    rgb(24 27 38 / calc(0.66 + var(--dock-glass-opacity) * 0.16)) 100%
-  );
-  border: 1px solid rgb(255 255 255 / calc(0.20 + var(--dock-glass-lighting) * 0.14));
+  background: rgb(22 25 36 / calc(0.32 + var(--dock-glass-opacity) * 0.32));
+  border: 1px solid rgb(255 255 255 / calc(0.24 + var(--dock-glass-lighting) * 0.16));
   box-shadow:
-    0 16px 38px rgb(0 0 0 / 0.42),
-    inset 0 1.5px 2px rgb(255 255 255 / calc(0.26 + var(--dock-glass-lighting) * 0.18)),
-    inset 0 -1px 1.5px rgb(255 255 255 / 0.10);
+    0 14px 34px rgb(0 0 0 / 0.38),
+    inset 0 1px 0 rgb(255 255 255 / calc(0.28 + var(--dock-glass-lighting) * 0.20)),
+    inset 0 -1px 0 rgb(255 255 255 / 0.12);
 }
 
 html:not(.dark) .liquid-dock-shell:not(.is-tone-dark).dock-webgl-active {
-  background: linear-gradient(
-    180deg,
-    rgb(255 255 255 / calc(0.46 + var(--dock-glass-opacity) * 0.36)) 0%,
-    rgb(245 247 252 / calc(0.36 + var(--dock-glass-opacity) * 0.32)) 100%
-  );
-  border: 1px solid rgb(255 255 255 / calc(0.55 + var(--glass-border) * 0.35));
+  background: rgb(255 255 255 / calc(0.14 + var(--dock-glass-opacity) * 0.24));
+  border: 1px solid rgb(255 255 255 / calc(0.62 + var(--glass-border) * 0.28));
   box-shadow:
-    0 14px 36px rgb(15 23 42 / calc(0.10 + var(--glass-shadow) * 0.10)),
-    inset 0 1.5px 2px rgb(255 255 255 / 0.88),
-    inset 0 -1px 1.5px rgb(255 255 255 / 0.46);
+    0 12px 32px rgb(15 23 42 / calc(0.08 + var(--glass-shadow) * 0.10)),
+    inset 0 1px 0 rgb(255 255 255 / 0.86),
+    inset 0 -1px 0 rgb(255 255 255 / 0.44);
 }
 
 html:not(.dark) .liquid-dock-shell:not(.is-tone-dark).dock-webgl-fallback {
-  background: linear-gradient(
-    180deg,
-    rgb(255 255 255 / calc(0.62 + var(--dock-glass-opacity) * 0.28)) 0%,
-    rgb(245 247 252 / calc(0.52 + var(--dock-glass-opacity) * 0.24)) 100%
-  );
-  border: 1px solid rgb(255 255 255 / 0.85);
+  background: rgb(255 255 255 / calc(0.38 + var(--dock-glass-opacity) * 0.34));
+  border: 1px solid rgb(255 255 255 / 0.88);
   box-shadow:
-    0 14px 36px rgb(15 23 42 / 0.11),
-    inset 0 1.5px 2px rgb(255 255 255 / 0.94),
-    inset 0 -1px 1.5px rgb(255 255 255 / 0.52);
+    0 12px 32px rgb(15 23 42 / 0.10),
+    inset 0 1px 0 rgb(255 255 255 / 0.92),
+    inset 0 -1px 0 rgb(255 255 255 / 0.50);
 }
 
 /* Layer A: SVG Gooey Liquid Stage Neutralized */
@@ -589,7 +544,7 @@ html:not(.dark) .liquid-dock-shell:not(.is-tone-dark).dock-webgl-fallback {
   display: none !important;
 }
 
-/* Layer B: iOS 26 Optical Liquid Glass Sliding Capsule (Rest: Frosted Crystal Pill -> Hold/Drag: Clear Refractive Lens) */
+/* Layer B: iOS 26 Optical Liquid Glass Sliding Capsule */
 #dockSlidingPill,
 .tami-sliding-pill {
   position: absolute;
@@ -608,7 +563,7 @@ html:not(.dark) .liquid-dock-shell:not(.is-tone-dark).dock-webgl-fallback {
     opacity 0.16s ease,
     border-color 0.20s ease,
     box-shadow 0.20s ease,
-    background 0.20s ease;
+    background-color 0.20s ease;
 }
 
 .liquid-dock-shell.dock-compact #dockSlidingPill {
@@ -617,83 +572,68 @@ html:not(.dark) .liquid-dock-shell:not(.is-tone-dark).dock-webgl-fallback {
 }
 
 #dockSlidingPill.pill-webgl-fallback {
-  backdrop-filter: blur(calc(10px - var(--dock-lens-pulse, 0) * 8px)) saturate(185%) contrast(1.06) brightness(1.06);
-  -webkit-backdrop-filter: blur(calc(10px - var(--dock-lens-pulse, 0) * 8px)) saturate(185%) contrast(1.06) brightness(1.06);
+  backdrop-filter: blur(calc(8px - var(--dock-lens-pulse, 0) * 7px)) saturate(175%) contrast(1.05);
+  -webkit-backdrop-filter: blur(calc(8px - var(--dock-lens-pulse, 0) * 7px)) saturate(175%) contrast(1.05);
 }
 
-/* Rest state: crisp milky crystal pill (light) / frosted luminous smoked crystal pill (dark) */
+html.tami-optics-svg #dockSlidingPill.pill-webgl-fallback {
+  backdrop-filter: url(#tami-glass-optics-pill) blur(calc(8px - var(--dock-lens-pulse, 0) * 7px)) saturate(175%) contrast(1.05);
+}
+
 html.dark #dockSlidingPill.pill-webgl-active,
 .dark #dockSlidingPill.pill-webgl-active,
 .liquid-dock-shell.is-tone-dark #dockSlidingPill.pill-webgl-active {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.20) 0%,
-    rgba(255, 255, 255, 0.11) 100%
-  );
-  border: 1px solid rgba(255, 255, 255, 0.36);
+  background: rgba(255, 255, 255, 0.10);
+  border: 1px solid rgba(255, 255, 255, 0.34);
   box-shadow:
-    0 6px 18px rgba(0, 0, 0, 0.32),
-    inset 0 1.5px 2px rgba(255, 255, 255, 0.42),
-    inset 0 -1px 1.5px rgba(255, 255, 255, 0.18);
+    0 6px 18px rgba(0, 0, 0, 0.30),
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.16);
 }
 
 html:not(.dark) .liquid-dock-shell:not(.is-tone-dark) #dockSlidingPill.pill-webgl-active {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.94) 0%,
-    rgba(248, 250, 255, 0.86) 100%
-  );
-  border: 1px solid rgba(255, 255, 255, 0.98);
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.96);
   box-shadow:
-    0 3px 12px rgba(15, 23, 42, 0.10),
-    0 1px 3px rgba(15, 23, 42, 0.06),
-    inset 0 1.5px 2px rgba(255, 255, 255, 1);
+    0 3px 12px rgba(15, 23, 42, 0.09),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
 }
 
 html.dark #dockSlidingPill.pill-webgl-fallback,
 .dark #dockSlidingPill.pill-webgl-fallback,
 .liquid-dock-shell.is-tone-dark #dockSlidingPill.pill-webgl-fallback {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.22) 0%,
-    rgba(255, 255, 255, 0.12) 100%
-  );
-  border: 1px solid rgba(255, 255, 255, 0.36);
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.34);
   box-shadow:
-    0 6px 18px rgba(0, 0, 0, 0.34),
-    inset 0 1.5px 2px rgba(255, 255, 255, 0.44),
-    inset 0 -1px 1.5px rgba(255, 255, 255, 0.18);
+    0 6px 18px rgba(0, 0, 0, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.16);
 }
 
 html:not(.dark) .liquid-dock-shell:not(.is-tone-dark) #dockSlidingPill.pill-webgl-fallback {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.95) 0%,
-    rgba(248, 250, 255, 0.88) 100%
-  );
-  border: 1px solid rgba(255, 255, 255, 0.98);
+  background: rgba(255, 255, 255, 0.80);
+  border: 1px solid rgba(255, 255, 255, 0.96);
   box-shadow:
-    0 3px 12px rgba(15, 23, 42, 0.10),
-    inset 0 1.5px 2px rgba(255, 255, 255, 1);
+    0 3px 12px rgba(15, 23, 42, 0.09),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
 }
 
-/* Delicate 1px optical glass dispersion hairline */
+/* Delicate 1px optical glass specular edge rim */
 .dock-glass-edge-sheen {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  padding: 1.5px;
+  padding: 1px;
   pointer-events: none;
   z-index: 3;
-  opacity: calc((0.28 + var(--dock-lens-pulse, 0) * 0.56) * var(--dock-glass-dispersion, 0.92));
+  opacity: calc((0.24 + var(--dock-lens-pulse, 0) * 0.48) * var(--dock-glass-dispersion, 0.34));
   background: conic-gradient(
     from var(--dock-lens-angle, 115deg),
-    rgba(255, 255, 255, 0.65) 0deg,
-    rgba(190, 228, 255, 0.52) 70deg,
-    rgba(255, 255, 255, 0.30) 145deg,
-    rgba(205, 215, 255, 0.48) 225deg,
-    rgba(255, 238, 210, 0.44) 300deg,
-    rgba(255, 255, 255, 0.65) 360deg
+    rgba(255, 255, 255, 0.72) 0deg,
+    rgba(210, 234, 255, 0.46) 80deg,
+    rgba(255, 255, 255, 0.25) 160deg,
+    rgba(220, 224, 255, 0.44) 245deg,
+    rgba(255, 255, 255, 0.72) 360deg
   );
   -webkit-mask:
     linear-gradient(#fff 0 0) content-box,
@@ -728,47 +668,38 @@ html:not(.dark) .liquid-dock-shell:not(.is-tone-dark) #dockSlidingPill.pill-webg
   }
 }
 
-/* Hold / Drag State: Crystal-Clear Magnifying Lens Optics (replaces flat fill with refractive bevel) */
+/* Hold / Drag State: Crystal-Clear Optical Magnifying Lens */
 html.dark #dockSlidingPill.dock-lens-active,
 html.dark #dockSlidingPill.dock-pill-held,
 .dark #dockSlidingPill.dock-lens-active,
 .dark #dockSlidingPill.dock-pill-held,
 .liquid-dock-shell.is-tone-dark #dockSlidingPill.dock-lens-active,
 .liquid-dock-shell.is-tone-dark #dockSlidingPill.dock-pill-held {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.15) 0%,
-    rgba(255, 255, 255, 0.04) 48%,
-    rgba(255, 255, 255, 0.10) 100%
-  );
+  background: rgba(255, 255, 255, 0.06);
   border-color: rgba(255, 255, 255, 0.48);
-  backdrop-filter: blur(2.5px) saturate(200%) brightness(1.14) contrast(1.08);
-  -webkit-backdrop-filter: blur(2.5px) saturate(200%) brightness(1.14) contrast(1.08);
+  backdrop-filter: blur(2px) saturate(185%) brightness(1.08) contrast(1.06);
+  -webkit-backdrop-filter: blur(2px) saturate(185%) brightness(1.08) contrast(1.06);
   box-shadow:
     0 10px 26px rgba(0, 0, 0, 0.36),
-    inset 0 2px 3px rgba(255, 255, 255, 0.56),
-    inset 0 -1.5px 2.5px rgba(255, 255, 255, 0.24),
-    inset 2px 0 4px rgba(147, 197, 253, 0.24),
-    inset -2px 0 4px rgba(196, 181, 253, 0.24);
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.56),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.24);
 }
 
 html:not(.dark) .liquid-dock-shell:not(.is-tone-dark) #dockSlidingPill.dock-lens-active,
 html:not(.dark) .liquid-dock-shell:not(.is-tone-dark) #dockSlidingPill.dock-pill-held {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.44) 0%,
-    rgba(255, 255, 255, 0.18) 52%,
-    rgba(255, 255, 255, 0.36) 100%
-  );
+  background: rgba(255, 255, 255, 0.22);
   border-color: rgba(255, 255, 255, 0.96);
-  backdrop-filter: blur(2px) saturate(195%) brightness(1.08) contrast(1.06);
-  -webkit-backdrop-filter: blur(2px) saturate(195%) brightness(1.08) contrast(1.06);
+  backdrop-filter: blur(1.5px) saturate(180%) brightness(1.06) contrast(1.05);
+  -webkit-backdrop-filter: blur(1.5px) saturate(180%) brightness(1.06) contrast(1.05);
   box-shadow:
-    0 10px 26px rgba(15, 23, 42, 0.16),
-    inset 0 2px 3px rgba(255, 255, 255, 0.96),
-    inset 0 -1.5px 2.5px rgba(255, 255, 255, 0.65),
-    inset 2px 0 4px rgba(56, 189, 248, 0.18),
-    inset -2px 0 4px rgba(168, 85, 247, 0.18);
+    0 10px 26px rgba(15, 23, 42, 0.15),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.65);
+}
+
+html.tami-optics-svg #dockSlidingPill.dock-lens-active,
+html.tami-optics-svg #dockSlidingPill.dock-pill-held {
+  backdrop-filter: url(#tami-glass-optics-pill-hold) blur(2px) saturate(185%) brightness(1.08);
 }
 
 /* Layer C: Balanced Foreground Tab Items Row (4 tabs equally divided) */
@@ -1064,9 +995,13 @@ html.dark .dock-item.is-active .dock-item-label,
   transform-origin: center center;
   will-change: transform;
   --seg-morph: 0;
-  backdrop-filter: blur(18px) saturate(180%) contrast(1.05);
-  -webkit-backdrop-filter: blur(18px) saturate(180%) contrast(1.05);
-  transition: box-shadow 0.20s ease, border-color 0.20s ease, background 0.20s ease;
+  backdrop-filter: blur(10px) saturate(160%) contrast(1.04);
+  -webkit-backdrop-filter: blur(10px) saturate(160%) contrast(1.04);
+  transition: box-shadow 0.20s ease, border-color 0.20s ease, background-color 0.20s ease;
+}
+
+html.tami-optics-svg .tami-liquid-seg-shell {
+  backdrop-filter: url(#tami-glass-optics-pill) blur(10px) saturate(160%) contrast(1.04);
 }
 
 .tami-liquid-seg-shell.is-held,
@@ -1076,31 +1011,23 @@ html.dark .dock-item.is-active .dock-item-label,
 
 html:not(.dark) .tami-liquid-seg-shell:not(.is-tone-dark),
 .tami-liquid-seg-shell.is-tone-light {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.62) 0%,
-    rgba(241, 245, 252, 0.50) 100%
-  );
+  background: rgba(255, 255, 255, 0.44);
   border: 1px solid rgba(255, 255, 255, 0.88);
   box-shadow:
     0 6px 20px rgba(15, 23, 42, 0.08),
-    inset 0 1.5px 2px rgba(255, 255, 255, 0.92),
-    inset 0 -1px 1.5px rgba(255, 255, 255, 0.45);
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.42);
 }
 
 html.dark .tami-liquid-seg-shell:not(.is-tone-light),
 .dark .tami-liquid-seg-shell:not(.is-tone-light),
 .tami-liquid-seg-shell.is-tone-dark {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.09) 0%,
-    rgba(255, 255, 255, 0.04) 100%
-  );
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   box-shadow:
-    0 8px 24px rgba(0, 0, 0, 0.28),
-    inset 0 1px 1.5px rgba(255, 255, 255, 0.20),
-    inset 0 -1px 1px rgba(255, 255, 255, 0.07);
+    0 8px 22px rgba(0, 0, 0, 0.26),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08);
 }
 
 .tami-liquid-seg-pill {
@@ -1115,89 +1042,77 @@ html.dark .tami-liquid-seg-shell:not(.is-tone-light),
   will-change: transform, width;
   --seg-morph: 0;
   --seg-prism-angle: 115deg;
-  transition: background 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  transition: background-color 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
 }
 
 html:not(.dark) .tami-liquid-seg-shell:not(.is-tone-dark) .tami-liquid-seg-pill,
 .tami-liquid-seg-shell.is-tone-light .tami-liquid-seg-pill {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.96) 0%,
-    rgba(248, 250, 255, 0.88) 100%
-  );
+  background: rgba(255, 255, 255, 0.86);
   border: 1px solid rgba(255, 255, 255, 0.98);
   box-shadow:
     0 3px 10px rgba(15, 23, 42, 0.10),
-    inset 0 1.5px 2px rgba(255, 255, 255, 1);
+    inset 0 1px 0 rgba(255, 255, 255, 1);
 }
 
 html:not(.dark) .tami-liquid-seg-shell:not(.is-tone-dark) .tami-liquid-seg-pill.is-morphed,
 .tami-liquid-seg-shell.is-tone-light .tami-liquid-seg-pill.is-morphed {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.44) 0%,
-    rgba(255, 255, 255, 0.18) 52%,
-    rgba(255, 255, 255, 0.34) 100%
-  );
-  backdrop-filter: blur(2.5px) saturate(195%) brightness(1.08);
-  -webkit-backdrop-filter: blur(2.5px) saturate(195%) brightness(1.08);
+  background: rgba(255, 255, 255, 0.26);
+  backdrop-filter: blur(2px) saturate(185%) brightness(1.06);
+  -webkit-backdrop-filter: blur(2px) saturate(185%) brightness(1.06);
   box-shadow:
-    0 8px 22px rgba(15, 23, 42, 0.16),
-    inset 0 2px 3px rgba(255, 255, 255, 0.96),
-    inset 0 -1.5px 2px rgba(255, 255, 255, 0.65);
+    0 8px 20px rgba(15, 23, 42, 0.14),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.65);
+}
+
+html.tami-optics-svg .tami-liquid-seg-shell.is-tone-light .tami-liquid-seg-pill.is-morphed,
+html.tami-optics-svg:not(.dark) .tami-liquid-seg-shell:not(.is-tone-dark) .tami-liquid-seg-pill.is-morphed {
+  backdrop-filter: url(#tami-glass-optics-pill-hold) blur(2px) saturate(185%) brightness(1.06);
 }
 
 html.dark .tami-liquid-seg-shell:not(.is-tone-light) .tami-liquid-seg-pill,
 .dark .tami-liquid-seg-shell:not(.is-tone-light) .tami-liquid-seg-pill,
 .tami-liquid-seg-shell.is-tone-dark .tami-liquid-seg-pill {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.22) 0%,
-    rgba(255, 255, 255, 0.12) 100%
-  );
+  background: rgba(255, 255, 255, 0.15);
   border: 1px solid rgba(255, 255, 255, 0.34);
-  backdrop-filter: blur(8px) saturate(180%);
-  -webkit-backdrop-filter: blur(8px) saturate(180%);
   box-shadow:
-    0 4px 14px rgba(0, 0, 0, 0.28),
-    inset 0 1.5px 2px rgba(255, 255, 255, 0.40),
-    inset 0 -1px 1.5px rgba(255, 255, 255, 0.14);
+    0 4px 14px rgba(0, 0, 0, 0.26),
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.14);
 }
 
 html.dark .tami-liquid-seg-shell:not(.is-tone-light) .tami-liquid-seg-pill.is-morphed,
 .dark .tami-liquid-seg-shell:not(.is-tone-light) .tami-liquid-seg-pill.is-morphed,
 .tami-liquid-seg-shell.is-tone-dark .tami-liquid-seg-pill.is-morphed {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.16) 0%,
-    rgba(255, 255, 255, 0.05) 48%,
-    rgba(255, 255, 255, 0.11) 100%
-  );
+  background: rgba(255, 255, 255, 0.08);
   border-color: rgba(255, 255, 255, 0.50);
-  backdrop-filter: blur(2.5px) saturate(200%) brightness(1.14);
-  -webkit-backdrop-filter: blur(2.5px) saturate(200%) brightness(1.14);
+  backdrop-filter: blur(2px) saturate(190%) brightness(1.10);
+  -webkit-backdrop-filter: blur(2px) saturate(190%) brightness(1.10);
   box-shadow:
-    0 8px 24px rgba(0, 0, 0, 0.36),
-    inset 0 2px 3px rgba(255, 255, 255, 0.56),
-    inset 0 -1.5px 2px rgba(255, 255, 255, 0.22),
-    inset 2px 0 4px rgba(147, 197, 253, 0.22),
-    inset -2px 0 4px rgba(196, 181, 253, 0.22);
+    0 8px 22px rgba(0, 0, 0, 0.34),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.56),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.22);
+}
+
+html.tami-optics-svg.dark .tami-liquid-seg-shell:not(.is-tone-light) .tami-liquid-seg-pill.is-morphed,
+html.tami-optics-svg .tami-liquid-seg-shell.is-tone-dark .tami-liquid-seg-pill.is-morphed {
+  backdrop-filter: url(#tami-glass-optics-pill-hold) blur(2px) saturate(190%) brightness(1.10);
 }
 
 .tami-liquid-seg-pill-edge {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  padding: 1.5px;
+  padding: 1px;
   pointer-events: none;
-  opacity: calc(0.24 + var(--seg-morph, 0) * 0.58);
+  opacity: calc(0.22 + var(--seg-morph, 0) * 0.48);
   background: conic-gradient(
     from var(--seg-prism-angle, 115deg),
-    rgba(255, 255, 255, 0.65) 0deg,
-    rgba(185, 226, 255, 0.48) 80deg,
-    rgba(255, 255, 255, 0.26) 170deg,
-    rgba(210, 200, 255, 0.46) 260deg,
-    rgba(255, 255, 255, 0.65) 360deg
+    rgba(255, 255, 255, 0.68) 0deg,
+    rgba(195, 228, 255, 0.44) 85deg,
+    rgba(255, 255, 255, 0.24) 170deg,
+    rgba(215, 215, 255, 0.44) 260deg,
+    rgba(255, 255, 255, 0.68) 360deg
   );
   -webkit-mask:
     linear-gradient(#fff 0 0) content-box,
@@ -1267,53 +1182,41 @@ html.dark .tami-liquid-seg-shell:not(.is-tone-light) .tami-liquid-seg-item.is-ac
   -webkit-tap-highlight-color: transparent;
   will-change: transform;
   --lg-btn-morph: 0;
-  backdrop-filter: blur(16px) saturate(185%) contrast(1.06);
-  -webkit-backdrop-filter: blur(16px) saturate(185%) contrast(1.06);
-  transition: box-shadow 0.18s ease, border-color 0.18s ease, color 0.18s ease, background 0.18s ease;
+  backdrop-filter: blur(8px) saturate(165%) contrast(1.04);
+  -webkit-backdrop-filter: blur(8px) saturate(165%) contrast(1.04);
+  transition: box-shadow 0.18s ease, border-color 0.18s ease, color 0.18s ease, background-color 0.18s ease;
+}
+
+html.tami-optics-svg .tami-liquid-close-btn {
+  backdrop-filter: url(#tami-glass-optics-pill) blur(8px) saturate(165%) contrast(1.04);
 }
 
 html:not(.dark) .tami-liquid-close-btn:not(.is-tone-dark),
 .tami-liquid-close-btn.is-tone-light {
   color: #1c1c1e;
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.84) 0%,
-    rgba(244, 247, 252, 0.72) 100%
-  );
-  border: 1px solid rgba(255, 255, 255, 0.94);
+  background: rgba(255, 255, 255, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.92);
   box-shadow:
     0 4px 14px rgba(15, 23, 42, 0.10),
-    inset 0 1.5px 2px rgba(255, 255, 255, 0.96),
-    inset 0 -1px 1.5px rgba(255, 255, 255, 0.56);
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.56);
 }
 
 html:not(.dark) .tami-liquid-close-btn:not(.is-tone-dark):hover,
 .tami-liquid-close-btn.is-tone-light:hover {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.94) 0%,
-    rgba(248, 250, 255, 0.84) 100%
-  );
-  box-shadow:
-    0 6px 18px rgba(15, 23, 42, 0.14),
-    inset 0 1.5px 2.5px rgba(255, 255, 255, 1),
-    inset 0 -1px 2px rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.84);
 }
 
 html.dark .tami-liquid-close-btn:not(.is-tone-light),
 .dark .tami-liquid-close-btn:not(.is-tone-light),
 .tami-liquid-close-btn.is-tone-dark {
   color: #f4f6fb;
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.18) 0%,
-    rgba(255, 255, 255, 0.08) 100%
-  );
+  background: rgba(255, 255, 255, 0.10);
   border: 1px solid rgba(255, 255, 255, 0.28);
   box-shadow:
-    0 6px 18px rgba(0, 0, 0, 0.34),
-    inset 0 1.5px 2px rgba(255, 255, 255, 0.38),
-    inset 0 -1px 1.5px rgba(255, 255, 255, 0.14);
+    0 6px 18px rgba(0, 0, 0, 0.30),
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.14);
 }
 
 html.dark .tami-liquid-close-btn:not(.is-tone-light):hover,
@@ -1321,15 +1224,7 @@ html.dark .tami-liquid-close-btn:not(.is-tone-light):hover,
 .tami-liquid-close-btn.is-tone-dark:hover {
   color: #ffffff;
   border-color: rgba(255, 255, 255, 0.46);
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.25) 0%,
-    rgba(255, 255, 255, 0.12) 100%
-  );
-  box-shadow:
-    0 8px 22px rgba(0, 0, 0, 0.40),
-    inset 0 1.5px 2.5px rgba(255, 255, 255, 0.48),
-    inset 0 -1px 2px rgba(255, 255, 255, 0.20);
+  background: rgba(255, 255, 255, 0.16);
 }
 
 .tami-liquid-close-btn.is-accent-danger {
@@ -1338,9 +1233,13 @@ html.dark .tami-liquid-close-btn:not(.is-tone-light):hover,
 }
 
 .tami-liquid-close-btn.is-held {
-  backdrop-filter: blur(4px) saturate(200%) brightness(1.1);
-  -webkit-backdrop-filter: blur(4px) saturate(200%) brightness(1.1);
+  backdrop-filter: blur(2px) saturate(185%) brightness(1.08);
+  -webkit-backdrop-filter: blur(2px) saturate(185%) brightness(1.08);
   border-color: rgba(255, 255, 255, 0.65) !important;
+}
+
+html.tami-optics-svg .tami-liquid-close-btn.is-held {
+  backdrop-filter: url(#tami-glass-optics-pill-hold) blur(2px) saturate(185%) brightness(1.08);
 }
 
 .tami-liquid-close-sheen {
@@ -1483,10 +1382,16 @@ html:not(.dark) .dock-search-circle {
   border-radius: 26px;
   padding: 10px;
   background: var(--tami-glass-strong);
-  backdrop-filter: blur(calc(var(--glass-blur) * 1.15)) saturate(calc(105% + var(--glass-refraction) * 140%));
-  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 1.15)) saturate(calc(105% + var(--glass-refraction) * 140%));
+  backdrop-filter: blur(calc(var(--glass-blur) * 1.1)) saturate(calc(128% + var(--glass-refraction) * 80%));
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 1.1)) saturate(calc(128% + var(--glass-refraction) * 80%));
   border: 1px solid var(--tami-glass-border);
-  box-shadow: var(--tami-shadow);
+  box-shadow:
+    var(--tami-shadow),
+    inset 0 1px 0 0 rgb(255 255 255 / calc(0.20 + var(--glass-highlight) * 0.56));
+}
+
+html.tami-optics-svg .floating-search-box {
+  backdrop-filter: url(#tami-glass-optics-card) blur(calc(var(--glass-blur) * 1.1)) saturate(calc(128% + var(--glass-refraction) * 80%));
 }
 
 html.dark .floating-search-box {

@@ -65,6 +65,39 @@ function drawCrystal(ctx: CanvasRenderingContext2D, r: number) {
   ctx.stroke();
 }
 
+function createDotSprite(): HTMLCanvasElement {
+  const size = 20;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const g = c.getContext('2d');
+  if (g) {
+    const grad = g.createRadialGradient(size / 2, size / 2, 1, size / 2, size / 2, size / 2);
+    grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+    grad.addColorStop(0.55, 'rgba(240, 249, 255, 0.85)');
+    grad.addColorStop(1, 'rgba(224, 242, 254, 0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, size, size);
+  }
+  return c;
+}
+
+function createCrystalSprite(): HTMLCanvasElement {
+  const size = 28;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const g = c.getContext('2d');
+  if (g) {
+    g.translate(size / 2, size / 2);
+    g.strokeStyle = 'rgba(240, 249, 255, 0.96)';
+    g.lineWidth = 1.6;
+    g.lineCap = 'round';
+    drawCrystal(g, 11);
+  }
+  return c;
+}
+
 export function ChristmasSnowfall({ active }: ChristmasSnowfallProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [reducedMotion, setReducedMotion] = useState(false);
@@ -85,27 +118,26 @@ export function ChristmasSnowfall({ active }: ChristmasSnowfallProps) {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    const dotSprite = createDotSprite();
+    const crystalSprite = createCrystalSprite();
+
     let width = window.innerWidth;
     let height = window.innerHeight;
-    let dpr = Math.min(window.devicePixelRatio || 1, 2);
 
     const resize = () => {
       width = window.innerWidth;
       height = window.innerHeight;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.max(1, Math.floor(width * dpr));
-      canvas.height = Math.max(1, Math.floor(height * dpr));
+      canvas.width = Math.max(1, Math.floor(width));
+      canvas.height = Math.max(1, Math.floor(height));
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
 
     resize();
 
-    const targetCount = Math.min(72, Math.max(36, Math.floor(width / 22)));
-    // All flakes begin at or above the top sky edge and fall strictly downward
+    const targetCount = Math.min(28, Math.max(18, Math.floor(width / 54)));
     const flakes: Snowflake[] = Array.from({ length: targetCount }, (_, i) =>
-      createTopSnowflake(width, i * (height / Math.max(24, targetCount * 0.72)))
+      createTopSnowflake(width, i * (height / Math.max(16, targetCount * 0.72)))
     );
 
     let rafId = 0;
@@ -119,7 +151,12 @@ export function ChristmasSnowfall({ active }: ChristmasSnowfallProps) {
         return;
       }
 
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+      if (now - lastTime < 30) {
+        rafId = window.requestAnimationFrame(tick);
+        return;
+      }
+
+      const dt = Math.min(0.06, Math.max(0.008, (now - lastTime) / 1000));
       lastTime = now;
       elapsed += dt;
 
@@ -132,7 +169,6 @@ export function ChristmasSnowfall({ active }: ChristmasSnowfallProps) {
         f.x += f.vx * dt + swayX * dt * 0.5;
         f.rotation += f.vr * dt;
 
-        // Wrap horizontally and recycle strictly back to top sky edge
         if (f.x < -30) f.x = width + 25;
         if (f.x > width + 30) f.x = -25;
         if (f.y > height + 24) {
@@ -142,27 +178,20 @@ export function ChristmasSnowfall({ active }: ChristmasSnowfallProps) {
 
         if (f.y < -18) continue;
 
-        ctx.save();
         ctx.globalAlpha = f.opacity;
         if (f.isCrystal) {
+          const drawSize = f.radius * 2.5;
+          ctx.save();
           ctx.translate(f.x, f.y);
           ctx.rotate(f.rotation);
-          ctx.strokeStyle = 'rgba(240, 249, 255, 0.95)';
-          ctx.lineWidth = Math.max(0.9, f.radius * 0.22);
-          ctx.lineCap = 'round';
-          ctx.shadowColor = 'rgba(255, 255, 255, 0.55)';
-          ctx.shadowBlur = 4;
-          drawCrystal(ctx, f.radius);
+          ctx.drawImage(crystalSprite, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+          ctx.restore();
         } else {
-          ctx.fillStyle = '#ffffff';
-          ctx.shadowColor = 'rgba(224, 242, 254, 0.65)';
-          ctx.shadowBlur = f.radius * 1.8;
-          ctx.beginPath();
-          ctx.arc(f.x, f.y, f.radius, 0, Math.PI * 2);
-          ctx.fill();
+          const drawSize = f.radius * 3.4;
+          ctx.drawImage(dotSprite, f.x - drawSize / 2, f.y - drawSize / 2, drawSize, drawSize);
         }
-        ctx.restore();
       }
+      ctx.globalAlpha = 1;
 
       rafId = window.requestAnimationFrame(tick);
     };

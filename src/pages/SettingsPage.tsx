@@ -38,7 +38,6 @@ import { SolidPhoneSvgIcon } from '@/src/components/ui/TamiIcons';
 import { AccountVerificationSection } from '@/src/components/settings/AccountVerificationSection';
 import { AccountLifecycleSection } from '@/src/components/settings/AccountLifecycleSection';
 import { TamiOsVersionCard } from '@/src/components/settings/TamiOsVersionCard';
-import { useMaintenanceContext } from '@/src/components/maintenance/MaintenanceSystemGate';
 import { PolicyModal } from '@/src/components/legal/PolicyModal';
 import type { PolicyDocumentId } from '@/src/data/policies';
 import { useTheme } from '@/src/context/ThemeContext';
@@ -99,7 +98,6 @@ export function SettingsPage() {
   const [logoutAllOpen, setLogoutAllOpen] = useState(false);
   const [isRevokingAll, setIsRevokingAll] = useState(false);
   const [logoutAllError, setLogoutAllError] = useState<string | null>(null);
-  const maintenanceCtx = useMaintenanceContext();
 
   useEffect(() => {
     void inspectWebPushStatus().then(setWebPushStatus);
@@ -748,10 +746,10 @@ export function SettingsPage() {
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {/* Incoming Ringtone: Rock Top Lemonade */}
-            <div className="p-3.5 rounded-2xl bg-[var(--tami-canvas-elevated)] border-2 border-[#22C55E] shadow-sm flex items-center justify-between gap-2.5">
+            <div className="p-3.5 rounded-2xl bg-[var(--tami-canvas-elevated)] border border-emerald-500/45 flex items-center justify-between gap-2.5">
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
                   <p className="text-xs font-bold text-[var(--tami-text-primary)] truncate">
                     Rock Top Lemonade
                   </p>
@@ -780,16 +778,16 @@ export function SettingsPage() {
             </div>
 
             {/* Waiting Ringtone: Clear Morning Time */}
-            <div className="p-3.5 rounded-2xl bg-[var(--tami-canvas-elevated)] border-2 border-emerald-500/70 shadow-sm flex items-center justify-between gap-2.5">
+            <div className="p-3.5 rounded-2xl bg-[var(--tami-canvas-elevated)] border border-emerald-500/35 flex items-center justify-between gap-2.5">
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500/80 shrink-0" />
                   <p className="text-xs font-bold text-[var(--tami-text-primary)] truncate">
                     Clear Morning Time
                   </p>
                 </div>
                 <p className="text-[11px] text-[var(--tami-text-secondary)] mt-0.5 truncate">
-                  Nhạc chuông chờ cuộc gọi (chờ gọi đi)
+                  Nhạc chuông chờ gọi đi
                 </p>
               </div>
               <button
@@ -976,31 +974,6 @@ export function SettingsPage() {
       {/* Mục 6: Xác minh tài khoản & Doanh nghiệp (QR Tami + Kiểm duyệt) */}
       <AccountVerificationSection />
 
-      {maintenanceCtx?.callerIsAdmin && (
-        <GlassCard padding="md" className="space-y-3">
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <h2 className="text-base font-bold text-[var(--tami-text-primary)] flex items-center gap-2">
-                <Shield className="w-4 h-4 text-[var(--tami-accent-text)] shrink-0" />
-                <span>Quản trị chế độ bảo trì hệ thống</span>
-              </h2>
-              <p className="text-xs text-[var(--tami-text-muted)] mt-0.5">
-                {maintenanceCtx.isMaintenanceActive
-                  ? 'Hệ thống đang ở chế độ khóa bảo trì.'
-                  : 'Bật, tắt, gia hạn lịch bảo trì và kiểm tra trạng thái máy chủ.'}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => maintenanceCtx.openAdminPanel()}
-              className="min-h-[40px] px-4 rounded-full tami-gradient text-white text-xs font-bold shrink-0 shadow-sm hover:opacity-95 transition-opacity"
-            >
-              Mở bảng bảo trì
-            </button>
-          </div>
-        </GlassCard>
-      )}
-
       {/* System-Wide Multi-Language Selector (9 Languages) */}
       <GlassCard padding="md" className="space-y-4">
         <div className="flex items-start justify-between gap-3">
@@ -1028,7 +1001,7 @@ export function SettingsPage() {
                 }}
                 className={`min-h-[52px] px-3.5 py-2.5 rounded-2xl text-left flex items-center justify-between gap-2 transition-all ${
                   active
-                    ? 'bg-[var(--tami-canvas-elevated)] text-[var(--tami-text-primary)] border-2 border-[#22C55E] shadow-sm'
+                    ? 'bg-[var(--tami-canvas-elevated)] text-[var(--tami-text-primary)] border border-[#22C55E] ring-1 ring-[#22C55E]/35 shadow-sm'
                     : 'tami-glass-subtle text-[var(--tami-text-secondary)] hover:text-[var(--tami-text-primary)] border border-[var(--tami-glass-border)]'
                 }`}
               >

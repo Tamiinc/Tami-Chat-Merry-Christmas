@@ -22,6 +22,7 @@ export interface PointerUniformState {
 
 export interface DockWebGLSurfaceHandle {
   syncRender: (pulseOverride?: number, velocityOverride?: number) => void;
+  syncPointer: (nextPointer: PointerUniformState) => void;
 }
 
 interface DockWebGLSurfaceProps {
@@ -91,10 +92,14 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
     const renderScheduledRef = useRef(false);
     const dynamicPulseRef = useRef<number>(lensPulse);
     const dynamicVelocityRef = useRef<number>(0);
+    const dynamicPointerRef = useRef<PointerUniformState | undefined>(pointer);
 
-    const propsRef = useRef({ isDark, variant, lensPulse, pointer, dockSettings });
-    propsRef.current = { isDark, variant, lensPulse, pointer, dockSettings };
+    const propsRef = useRef({ isDark, variant, lensPulse, dockSettings });
+    propsRef.current = { isDark, variant, lensPulse, dockSettings };
     dynamicPulseRef.current = lensPulse;
+    if (pointer) {
+      dynamicPointerRef.current = pointer;
+    }
 
     const onReadyRef = useRef(onWebGLReadyChange);
     onReadyRef.current = onWebGLReadyChange;
@@ -155,9 +160,9 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
       const {
         isDark: darkMode,
         variant: surfaceVariant,
-        pointer: ptr,
         dockSettings: dockCtrl,
       } = propsRef.current;
+      const ptr = dynamicPointerRef.current;
       const pulse = pulseOverride !== undefined ? pulseOverride : dynamicPulseRef.current;
       const vel = velocityOverride !== undefined ? velocityOverride : dynamicVelocityRef.current;
       const elapsed = (performance.now() - startTimeRef.current) * 0.001;
@@ -204,6 +209,15 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
       }
     }, []);
 
+    const scheduleDraw = useCallback(() => {
+      if (renderScheduledRef.current || document.visibilityState === 'hidden') return;
+      renderScheduledRef.current = true;
+      window.requestAnimationFrame(() => {
+        renderScheduledRef.current = false;
+        drawFrame();
+      });
+    }, [drawFrame]);
+
     useImperativeHandle(
       ref,
       () => ({
@@ -216,18 +230,13 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
           }
           drawFrame(pulseOverride, velocityOverride);
         },
+        syncPointer(nextPointer: PointerUniformState) {
+          dynamicPointerRef.current = nextPointer;
+          scheduleDraw();
+        },
       }),
-      [drawFrame]
+      [drawFrame, scheduleDraw]
     );
-
-    const scheduleDraw = useCallback(() => {
-      if (renderScheduledRef.current || document.visibilityState === 'hidden') return;
-      renderScheduledRef.current = true;
-      window.requestAnimationFrame(() => {
-        renderScheduledRef.current = false;
-        drawFrame();
-      });
-    }, [drawFrame]);
 
     useEffect(() => {
       const canvas = canvasRef.current;

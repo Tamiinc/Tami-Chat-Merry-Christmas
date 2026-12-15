@@ -20,7 +20,6 @@ import { handleVerificationRequest } from './lib/server/verificationHandler.js';
 import { handleGroupsRequest } from './lib/server/groupsHandler.js';
 import { handleVersionRequest } from './lib/server/versionHandler.js';
 import { handleIpLocationRequest } from './lib/server/ipLocationHandler.js';
-import { handleMaintenanceRequest } from './lib/server/maintenanceHandler.js';
 import {
   handleDeviceRequest,
   handleReverseGeocodeRequest,
@@ -344,21 +343,6 @@ async function startServer() {
   mountDeviceRoute('/api/devices/stop-sound', 'stop-sound');
   mountDeviceRoute('/api/devices/action', 'action');
   mountDeviceRoute('/api/devices');
-
-  // Authoritative server clock & admin-controllable maintenance window status API
-  app.all('/api/maintenance', async (req, res) => {
-    const method = req.method.toUpperCase();
-    const result = await handleMaintenanceRequest({
-      httpMethod: method,
-      headers: req.headers as Record<string, string | string[] | undefined>,
-      body: method === 'GET' || method === 'HEAD' ? null : JSON.stringify(req.body ?? {}),
-      bodyObj: method === 'GET' || method === 'HEAD' ? undefined : req.body,
-    });
-    for (const [k, v] of Object.entries(result.headers)) {
-      res.setHeader(k, v);
-    }
-    return res.status(result.statusCode).send(result.body);
-  });
 
   // Backend disappearing message & attachment cleanup endpoint (HTTP trigger)
   app.all(['/api/cleanup-expired', '/api/cleanup'], async (req, res) => {

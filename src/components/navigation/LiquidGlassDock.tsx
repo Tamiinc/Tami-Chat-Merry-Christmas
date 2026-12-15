@@ -67,16 +67,12 @@ export function LiquidGlassDock() {
 
   const rawId = useId();
   const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
-  const dockGooFilterId = `tami-dock-goo-${safeId}`;
-  const dockRefractFilterId = `tami-dock-refract-${safeId}`;
   const dockIconGradientId = `tami-dock-grad-${safeId}`;
 
   const dockRef = useRef<HTMLElement | null>(null);
   const pillRef = useRef<HTMLDivElement | null>(null);
+  const shellSurfaceRef = useRef<DockWebGLSurfaceHandle | null>(null);
   const pillSurfaceRef = useRef<DockWebGLSurfaceHandle | null>(null);
-  const primaryBlobRef = useRef<HTMLDivElement | null>(null);
-  const trailBlobRef = useRef<HTMLDivElement | null>(null);
-  const bridgeBlobRef = useRef<HTMLDivElement | null>(null);
 
   const itemRefs = useRef<Record<DockTabId, HTMLButtonElement | null>>({
     chat: null,
@@ -95,11 +91,17 @@ export function LiquidGlassDock() {
   const [dockWebGLReady, setDockWebGLReady] = useState(true);
   const [pillWebGLReady, setPillWebGLReady] = useState(true);
 
-  const [dockPointer, setDockPointer] = useState<PointerUniformState>({
+  const pointerStateRef = useRef<PointerUniformState>({
     active: false,
     localX: 0,
     localY: 0,
   });
+
+  const syncDockPointer = useCallback((next: PointerUniformState) => {
+    pointerStateRef.current = next;
+    shellSurfaceRef.current?.syncPointer(next);
+    pillSurfaceRef.current?.syncPointer(next);
+  }, []);
 
   const lensTimerRef = useRef<number | null>(null);
   const hasPositionedRef = useRef(false);
@@ -222,9 +224,6 @@ export function LiquidGlassDock() {
     const s = springRef.current;
     const dockEl = dockRef.current;
     const pillEl = pillRef.current;
-    const primaryEl = primaryBlobRef.current;
-    const trailEl = trailBlobRef.current;
-    const bridgeEl = bridgeBlobRef.current;
 
     const delta = s.left - s.trailLeft;
     const absDelta = Math.abs(delta);
@@ -236,7 +235,6 @@ export function LiquidGlassDock() {
     const sy = s.scale * (1 - stretchFactor * 0.14 + s.sinkOffset * 0.025);
 
     const dispersionAngle = 115 + velNorm * 52 + s.left * 0.35;
-    const liquidEnergy = Math.min(1, 0.18 + s.lensBoost * 0.82 + absVel * 0.30);
 
     if (dockEl) {
       const dockScaleX = 1 + s.barExpand * 0.024;
@@ -251,38 +249,6 @@ export function LiquidGlassDock() {
       pillEl.style.setProperty('--dock-lens-pulse', s.lensBoost.toFixed(3));
       pillEl.style.setProperty('--dock-lens-angle', `${dispersionAngle.toFixed(1)}deg`);
       pillEl.style.setProperty('--dock-lens-vel', absVel.toFixed(3));
-    }
-
-    if (primaryEl) {
-      primaryEl.style.opacity = s.visible ? '1' : '0';
-      primaryEl.style.width = `${s.width}px`;
-      primaryEl.style.transform = `translate3d(${s.left.toFixed(2)}px, 0, 0) scale(${(sx * 0.96).toFixed(4)}, ${(sy * 0.94).toFixed(4)})`;
-      primaryEl.style.setProperty('--dock-goo-energy', liquidEnergy.toFixed(3));
-    }
-
-    if (trailEl) {
-      const trailWidth = Math.max(32, s.width * (0.76 - Math.min(0.24, absDelta / 180)));
-      const trailOffset = (s.width - trailWidth) * 0.5;
-      const trailScaleY = Math.max(0.64, s.scale * (0.88 - Math.min(0.18, absDelta / 160)));
-      trailEl.style.opacity = s.visible && (absDelta > 2.2 || s.lensBoost > 0.14) ? '1' : '0';
-      trailEl.style.width = `${trailWidth.toFixed(1)}px`;
-      trailEl.style.transform = `translate3d(${(s.trailLeft + trailOffset).toFixed(2)}px, 0, 0) scale(1, ${trailScaleY.toFixed(4)})`;
-      trailEl.style.setProperty('--dock-goo-energy', liquidEnergy.toFixed(3));
-    }
-
-    if (bridgeEl) {
-      if (s.visible && absDelta > 3.5) {
-        const minX = Math.min(s.left, s.trailLeft) + s.width * 0.28;
-        const maxX = Math.max(s.left, s.trailLeft) + s.width * 0.72;
-        const bridgeW = Math.max(6, maxX - minX);
-        const waistRatio = Math.max(0.42, 0.84 - Math.min(0.38, absDelta / 140));
-        bridgeEl.style.opacity = String(Math.min(1, absDelta / 16));
-        bridgeEl.style.width = `${bridgeW.toFixed(1)}px`;
-        bridgeEl.style.transform = `translate3d(${minX.toFixed(2)}px, 0, 0) scaleY(${(s.scale * waistRatio).toFixed(3)})`;
-        bridgeEl.style.setProperty('--dock-goo-energy', liquidEnergy.toFixed(3));
-      } else {
-        bridgeEl.style.opacity = '0';
-      }
     }
 
     pillSurfaceRef.current?.syncRender(s.lensBoost, velNorm);
@@ -564,7 +530,7 @@ export function LiquidGlassDock() {
     s.targetBarExpand = prefersReducedMotion ? 0 : 1.0;
     s.velSink = prefersReducedMotion ? 0 : -1.2;
 
-    setDockPointer({
+    syncDockPointer({
       active: true,
       localX,
       localY,
@@ -587,7 +553,7 @@ export function LiquidGlassDock() {
     const localX = e.clientX - dockRect.left;
     const localY = e.clientY - dockRect.top;
 
-    setDockPointer({
+    syncDockPointer({
       active: true,
       localX,
       localY,
@@ -641,7 +607,7 @@ export function LiquidGlassDock() {
     setIsHeld(false);
     setIsDragging(false);
     setDragHoverTab(null);
-    setDockPointer((prev) => ({ ...prev, active: false }));
+    syncDockPointer({ ...pointerStateRef.current, active: false });
 
     if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
       try {
@@ -712,7 +678,6 @@ export function LiquidGlassDock() {
         hideOnMobileThread ? 'is-hidden-in-thread' : ''
       } ${hideOnSidebarCollapsed ? 'is-hidden-sidebar-collapsed' : ''}`}
     >
-      {/* Inline Scoped SVG Filters: Gooey Liquid + Optical Displacement Fallback */}
       <svg className="sr-only" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
         <defs>
           <linearGradient id={dockIconGradientId} x1="0%" y1="0%" x2="100%" y2="100%">
@@ -720,39 +685,6 @@ export function LiquidGlassDock() {
             <stop offset="50%" stopColor="#16A34A" />
             <stop offset="100%" stopColor="#EF4444" />
           </linearGradient>
-
-          <filter id={dockGooFilterId} x="-30%" y="-40%" width="160%" height="180%">
-            <feGaussianBlur in="SourceGraphic" stdDeviation="6.5" result="blur" />
-            <feColorMatrix
-              in="blur"
-              type="matrix"
-              values="
-                1 0 0 0 0
-                0 1 0 0 0
-                0 0 1 0 0
-                0 0 0 18 -8.5
-              "
-              result="goo"
-            />
-            <feComposite in="SourceGraphic" in2="goo" operator="atop" />
-          </filter>
-
-          <filter id={dockRefractFilterId} x="-15%" y="-15%" width="130%" height="130%">
-            <feTurbulence
-              type="fractalNoise"
-              baseFrequency="0.018 0.036"
-              numOctaves="2"
-              seed="7"
-              result="noise"
-            />
-            <feDisplacementMap
-              in="SourceGraphic"
-              in2="noise"
-              scale={lensActiveClass ? 16 : 9}
-              xChannelSelector="R"
-              yChannelSelector="G"
-            />
-          </filter>
         </defs>
       </svg>
 
@@ -765,7 +697,7 @@ export function LiquidGlassDock() {
           onPointerMove={handlePointerMove}
           onPointerLeave={() => {
             if (!dragRef.current.active) {
-              setDockPointer((prev) => ({ ...prev, active: false }));
+              syncDockPointer({ ...pointerStateRef.current, active: false });
             }
           }}
           onPointerUp={(e) => finishInteraction(e, false)}
@@ -777,9 +709,9 @@ export function LiquidGlassDock() {
           {/* Base Dock Shell WebGL Optical Glass */}
           <div className="dock-webgl-clip" aria-hidden="true">
             <DockWebGLSurface
+              ref={shellSurfaceRef}
               isDark={isDark}
               variant="shell"
-              pointer={dockPointer}
               triggerKey={route}
               onWebGLReadyChange={setDockWebGLReady}
             />
@@ -797,16 +729,11 @@ export function LiquidGlassDock() {
               width: `${pillWidth}px`,
             }}
           >
-            <div
-              className="dock-pill-webgl-clip"
-              aria-hidden="true"
-              style={!pillWebGLReady ? { filter: `url(#${dockRefractFilterId})` } : undefined}
-            >
+            <div className="dock-pill-webgl-clip" aria-hidden="true">
               <DockWebGLSurface
                 ref={pillSurfaceRef}
                 isDark={isDark}
                 variant="pill"
-                pointer={dockPointer}
                 triggerKey={route}
                 onWebGLReadyChange={setPillWebGLReady}
               />

@@ -192,7 +192,7 @@ export function CallsPage() {
             {quickContacts.map((contact) => (
               <div
                 key={contact.conversationId}
-                className="p-3 rounded-3xl tami-glass-subtle border border-[var(--tami-glass-border)] flex items-center justify-between gap-2.5"
+                className="p-3 rounded-3xl tami-glass-subtle flex items-center justify-between gap-2.5"
               >
                 <button
                   type="button"
