@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "vite build && tsc --noEmit && esbuild server.ts --bundle --platform=node --format=esm --packages=external --banner:js='// @ts-nocheck' --outfile=server.js",
+    "build": "NODE_OPTIONS=--max-old-space-size=4096 vite build && tsc --noEmit && esbuild server.ts --bundle --platform=node --format=esm --packages=external --banner:js='// @ts-nocheck' --outfile=server.js",
     "start": "node server.js",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
