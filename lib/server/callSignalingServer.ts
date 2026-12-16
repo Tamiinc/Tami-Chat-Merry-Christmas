@@ -100,6 +100,23 @@ export function emitSessionRevokedToUser(uid: string, revokedAtMs: number): void
   });
 }
 
+export function emitAccountStatusChanged(payload: {
+  targetUid: string;
+  peerUids?: string[];
+  accountStatus: string;
+  deactivationReason?: string | null;
+}): void {
+  if (!ioInstance || !payload?.targetUid) return;
+  ioInstance.to(`user:${payload.targetUid}`).emit('account:status_changed', payload);
+  if (Array.isArray(payload.peerUids)) {
+    for (const peerUid of payload.peerUids) {
+      if (peerUid && peerUid !== payload.targetUid) {
+        ioInstance.to(`user:${peerUid}`).emit('peer:account_status_changed', payload);
+      }
+    }
+  }
+}
+
 // Sliding-window rate limit per caller UID: max 8 outgoing calls / 60 seconds
 const callRateBuckets = new Map<string, number[]>();
 

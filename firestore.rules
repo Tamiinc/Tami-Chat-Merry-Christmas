@@ -1866,6 +1866,12 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Admin Account Management audit logs (`admin_account_audit_logs/{logId}`) - strictly verified Admin read, backend write only
+    match /admin_account_audit_logs/{logId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
     // Web Push / FCM device subscriptions (strictly owner-only)
     match /push_subscriptions/{subId} {
       allow read: if isAuthenticated() && resource.data.uid == request.auth.uid;

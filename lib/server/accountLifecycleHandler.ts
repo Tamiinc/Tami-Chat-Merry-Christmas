@@ -40,6 +40,7 @@ import { emitSessionRevokedToUser } from './callSignalingServer.js';
 export type AccountLifecycleStatus =
   | 'active'
   | 'deactivated'
+  | 'deactivated_by_admin'
   | 'deletion_pending'
   | 'deletion_processing'
   | 'deleted';
@@ -661,6 +662,7 @@ function normalizeAccountStatus(raw: unknown): AccountLifecycleStatus {
   if (
     raw === 'active' ||
     raw === 'deactivated' ||
+    raw === 'deactivated_by_admin' ||
     raw === 'deletion_pending' ||
     raw === 'deletion_processing' ||
     raw === 'deleted'
@@ -1503,6 +1505,14 @@ export function createAccountLifecycleHandlers(deps: AccountLifecycleDependencie
 
       // 4. Reactivate Deactivated Account
       if (action === 'reactivate') {
+        if (currentStatus === 'deactivated_by_admin') {
+          return createJsonResponse(403, {
+            ok: false,
+            error: 'ACCOUNT_DEACTIVATED_BY_ADMIN',
+            message: 'Tài khoản đã bị quản trị viên vô hiệu hóa. Người dùng không thể tự kích hoạt lại.',
+            requestId,
+          });
+        }
         if (currentStatus !== 'deactivated') {
           return createJsonResponse(409, {
             ok: false,

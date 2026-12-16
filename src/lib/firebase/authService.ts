@@ -8,6 +8,7 @@ import {
   updateProfile as updateAuthProfile,
   EmailAuthProvider,
   reauthenticateWithCredential,
+  reauthenticateWithPopup,
   updatePassword,
   GoogleAuthProvider,
   GithubAuthProvider,
@@ -1500,5 +1501,43 @@ export async function changeUserPassword(
   const credential = EmailAuthProvider.credential(activeUser.email, currentPassword);
   await reauthenticateWithCredential(activeUser, credential);
   await updatePassword(activeUser, newPassword);
+}
+
+export function getCurrentAuthProviderIds(): string[] {
+  const user = auth.currentUser;
+  if (!user || !user.providerData) return [];
+  return user.providerData.map((p) => p.providerId).filter(Boolean);
+}
+
+export async function reauthenticateCurrentUser(params?: { password?: string }): Promise<void> {
+  if (typeof auth.authStateReady === 'function') {
+    await auth.authStateReady();
+  }
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error('NO_USER_SESSION');
+  }
+  if (params?.password && user.email) {
+    const cred = EmailAuthProvider.credential(user.email, params.password);
+    await reauthenticateWithCredential(user, cred);
+    return;
+  }
+  const providerId = user.providerData?.[0]?.providerId;
+  if (providerId === 'google.com') {
+    const provider = new GoogleAuthProvider();
+    await reauthenticateWithPopup(user, provider);
+    return;
+  }
+  if (providerId === 'github.com') {
+    const provider = new GithubAuthProvider();
+    await reauthenticateWithPopup(user, provider);
+    return;
+  }
+  if (user.email && params?.password) {
+    const cred = EmailAuthProvider.credential(user.email, params.password);
+    await reauthenticateWithCredential(user, cred);
+    return;
+  }
+  throw new Error('REAUTH_METHOD_NOT_SUPPORTED');
 }
 

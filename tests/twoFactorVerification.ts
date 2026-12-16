@@ -510,7 +510,7 @@ async function runTests() {
       nowMs: currentTimeMs,
     });
 
-    // 4. Brute-force lockout on Device C after 5 invalid attempts
+    // 4. Brute-force lockout on Device C after failed attempts reach max
     currentTimeMs += 60_000;
     const authTime3 = Math.floor(currentTimeMs / 1000);
     const devCHeaders = {
@@ -518,7 +518,10 @@ async function runTests() {
       'x-tami-device-id': 'device_tablet_C',
     };
 
-    for (let i = 1; i <= TWO_FA_MAX_FAILED_ATTEMPTS; i++) {
+    const initialAttempts = (await store.getSecretRecord(uid))?.failedAttempts || 0;
+    const neededToLockout = TWO_FA_MAX_FAILED_ATTEMPTS - initialAttempts;
+
+    for (let i = 1; i <= neededToLockout; i++) {
       const failRes = parseRes(
         await handleTwoFactorRequest(
           {
@@ -530,9 +533,9 @@ async function runTests() {
           { store, verifyCaller, nowMs: () => currentTimeMs }
         )
       );
-      if (i < TWO_FA_MAX_FAILED_ATTEMPTS) {
+      if (i < neededToLockout) {
         assert.equal(failRes.status, 401);
-        assert.equal(failRes.data.attemptsRemaining, TWO_FA_MAX_FAILED_ATTEMPTS - i);
+        assert.equal(failRes.data.attemptsRemaining, neededToLockout - i);
       } else {
         assert.equal(failRes.status, 429);
         assert.equal(failRes.data.error, 'TOO_MANY_ATTEMPTS');

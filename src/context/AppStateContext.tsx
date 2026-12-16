@@ -184,7 +184,18 @@ import {
   type UserConversationPref,
   type UserProfile,
   type UserVerificationSummary,
+  type PendingTwoFactorChallenge,
+  type TwoFactorDeviceSession,
+  type TwoFactorSetupPayload,
+  type TwoFactorStatus,
 } from '@/src/types/tami';
+import {
+  clearStoredTwoFactorSession,
+  fetchTwoFactorStatus,
+  getStoredTwoFactorSessionToken,
+  verifyTwoFactorLogin,
+  verifyTwoFactorRecovery,
+} from '@/src/lib/firebase/twoFactorService';
 
 const VALID_ROUTES: RouteId[] = [
   'chat',
@@ -240,6 +251,13 @@ interface AppStateContextValue {
   isAuthLoading: boolean;
   accountLifecycleGate: AccountLifecycleState | null;
   restoreAfterLifecycleGate: () => Promise<void>;
+  isSuspendedByAdmin: boolean;
+  pendingTwoFactorChallenge: PendingTwoFactorChallenge | null;
+  twoFactorStatus: TwoFactorStatus | null;
+  refreshTwoFactorStatus: () => Promise<TwoFactorStatus | null>;
+  verifyLoginWithTotp: (otp: string) => Promise<void>;
+  verifyLoginWithRecovery: (recoveryCode: string) => Promise<void>;
+  cancelPendingTwoFactorLogin: () => Promise<void>;
   currentUser: UserProfile;
   loginSession: (email: string) => void;
   registerSession: (payload: { name: string; username: string; email: string }) => void;
@@ -430,6 +448,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [accountLifecycleGate, setAccountLifecycleGate] = useState<AccountLifecycleState | null>(
     null
   );
+  const [pendingTwoFactorChallenge, setPendingTwoFactorChallenge] =
+    useState<PendingTwoFactorChallenge | null>(null);
+  const [twoFactorStatus, setTwoFactorStatus] = useState<TwoFactorStatus | null>(null);
   const [currentUser, setCurrentUser] = useState<UserProfile>(defaultProfile);
   const [posts, setPosts] = useState<PostItem[]>([]);
   const [isLoadingFeed, setIsLoadingFeed] = useState(true);
@@ -1366,6 +1387,55 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       // Ignore transient error
     }
     return null;
+  }, []);
+
+  const isSuspendedByAdmin =
+    currentUser?.account_status === 'deactivated_by_admin' ||
+    accountLifecycleGate?.account_status === 'deactivated_by_admin';
+
+  const refreshTwoFactorStatus = useCallback(async (): Promise<TwoFactorStatus | null> => {
+    if (!auth.currentUser) return null;
+    try {
+      const res = await fetchTwoFactorStatus();
+      setTwoFactorStatus(res);
+      return res;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const verifyLoginWithTotp = useCallback(async (otp: string) => {
+    const res = await verifyTwoFactorLogin(otp);
+    if (res.sessionVerified) {
+      setPendingTwoFactorChallenge(null);
+      setIsAuthenticated(true);
+      isAuthenticatedRef.current = true;
+      await refreshCurrentUserProfile();
+      await refreshTwoFactorStatus();
+      pushToast(dictRef.current.auth.loginSuccessToast, 'success');
+      setRoute('chat');
+    }
+  }, [refreshCurrentUserProfile, refreshTwoFactorStatus]);
+
+  const verifyLoginWithRecovery = useCallback(async (recoveryCode: string) => {
+    const res = await verifyTwoFactorRecovery(recoveryCode);
+    if (res.sessionVerified) {
+      setPendingTwoFactorChallenge(null);
+      setIsAuthenticated(true);
+      isAuthenticatedRef.current = true;
+      await refreshCurrentUserProfile();
+      await refreshTwoFactorStatus();
+      pushToast(dictRef.current.auth.loginSuccessToast, 'success');
+      setRoute('chat');
+    }
+  }, [refreshCurrentUserProfile, refreshTwoFactorStatus]);
+
+  const cancelPendingTwoFactorLogin = useCallback(async () => {
+    setPendingTwoFactorChallenge(null);
+    clearStoredTwoFactorSession();
+    await signOutUser().catch(() => {});
+    setIsAuthenticated(false);
+    isAuthenticatedRef.current = false;
   }, []);
 
   // Real-time Firestore Feed Posts subscription (public + own + followed authors)
@@ -4612,6 +4682,13 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         isAuthLoading,
         accountLifecycleGate,
         restoreAfterLifecycleGate,
+        isSuspendedByAdmin,
+        pendingTwoFactorChallenge,
+        twoFactorStatus,
+        refreshTwoFactorStatus,
+        verifyLoginWithTotp,
+        verifyLoginWithRecovery,
+        cancelPendingTwoFactorLogin,
         currentUser,
         loginSession,
         registerSession,

@@ -85,7 +85,10 @@ const NO_STORE_HEADERS = {
 export interface ServerFunctionRequest {
   httpMethod: string;
   headers: Record<string, string | string[] | undefined>;
-  body: string | null;
+  body?: string | null;
+  bodyObj?: unknown;
+  query?: Record<string, string | string[] | undefined>;
+  clientIp?: string | null;
 }
 
 export interface ServerFunctionResponse {

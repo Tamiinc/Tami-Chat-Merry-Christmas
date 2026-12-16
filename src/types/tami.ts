@@ -122,6 +122,7 @@ export interface UserVerificationSummary {
 export type AccountLifecycleStatus =
   | 'active'
   | 'deactivated'
+  | 'deactivated_by_admin'
   | 'deletion_pending'
   | 'deletion_processing'
   | 'deleted';
@@ -845,7 +846,7 @@ export interface CallHistoryItem {
 
 export interface NotificationItem {
   id: string;
-  type: 'like' | 'comment' | 'reply' | 'follow' | 'community' | 'journal' | 'system';
+  type: 'like' | 'comment' | 'reply' | 'follow' | 'community' | 'journal' | 'system' | 'security';
   recipientId?: string;
   actorId?: string;
   actorName: string;
@@ -957,5 +958,67 @@ export interface TamiCloudLimitsInfo {
   maxVideoAudioBytes: number;
   maxDocumentBytes: number;
   provider: string;
+}
+
+export interface TwoFactorDeviceSession {
+  sessionId: string;
+  deviceId: string;
+  deviceName: string;
+  platform: string;
+  browser: string;
+  os: string;
+  ipAddress: string | null;
+  city: string | null;
+  country: string | null;
+  isOnline: boolean;
+  isCurrentDevice: boolean;
+  twoFactorVerified: boolean;
+  authMethod: 'totp' | 'recovery' | 'setup' | 'password';
+  loginAtMs: number;
+  lastSeenAtMs: number;
+  status: string;
+}
+
+export interface TwoFactorSetupPayload {
+  mode: 'enable' | 'relink';
+  otpauthUri: string;
+  qrDataUrl: string;
+  manualEntryKey: string;
+  maskedSecret?: string;
+  issuer: string;
+  accountLabel: string;
+  periodSeconds: number;
+  digits: number;
+  algorithm: string;
+  expiresAtMs: number;
+}
+
+export interface TwoFactorStatus {
+  enabled: boolean;
+  twoFactorRequired: boolean;
+  sessionVerified: boolean;
+  sessionReason?: string | null;
+  pendingSetup: boolean;
+  pendingMode?: 'enable' | 'relink' | null;
+  pendingExpiresAtMs?: number | null;
+  enabledAtMs?: number | null;
+  authenticatorLinkedAtMs?: number | null;
+  updatedAtMs?: number | null;
+  recoveryCodesRemaining: number;
+  maskedSecret?: string | null;
+  lockoutUntilMs?: number | null;
+  failedAttempts?: number;
+  activeSessionsCount: number;
+  currentDeviceId: string;
+  requiresReauthForChanges: boolean;
+}
+
+export interface PendingTwoFactorChallenge {
+  uid: string;
+  email: string | null;
+  displayName: string;
+  photoURL: string | null;
+  lockoutUntilMs?: number | null;
+  failedAttempts?: number;
 }
 

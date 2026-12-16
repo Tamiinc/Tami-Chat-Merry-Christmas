@@ -7,6 +7,7 @@ interface AvatarProps {
   className?: string;
   showStatus?: boolean;
   isOnline?: boolean;
+  isDeactivated?: boolean;
 }
 
 const sizeClasses = {
@@ -37,6 +38,7 @@ export function Avatar({
   className = '',
   showStatus = false,
   isOnline = false,
+  isDeactivated = false,
 }: AvatarProps) {
   const safeName = typeof name === 'string' && name.trim() ? name : 'Tami Chat';
   const [imgError, setImgError] = useState(false);
