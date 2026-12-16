@@ -1,13 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import {
+  ArrowLeft,
+  Clock,
   Eye,
   EyeOff,
   Github,
+  KeyRound,
   Moon,
   QrCode,
   RefreshCw,
+  ShieldAlert,
   ShieldCheck,
+  Smartphone,
   Sun,
   User,
 } from 'lucide-react';
@@ -25,6 +30,10 @@ import {
   getAuthErrorMessage,
   normalizeUsername,
 } from '@/src/lib/firebase/authService';
+import {
+  getTwoFactorAuthHeaders,
+  TwoFactorApiError,
+} from '@/src/lib/firebase/twoFactorService';
 import { auth } from '@/src/lib/firebase/config';
 
 type AuthPanelMode = 'login' | 'register' | 'forgot' | 'change' | 'activation';
@@ -65,6 +74,10 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
   const {
     isAuthenticated,
     currentUser,
+    pendingTwoFactorChallenge,
+    verifyLoginWithTotp,
+    verifyLoginWithRecovery,
+    cancelPendingTwoFactorLogin,
     loginWithEmail,
     registerWithEmail,
     loginWithGoogle,
@@ -99,6 +112,14 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
   const [loadingLabel, setLoadingLabel] = useState('Đang xác thực Tami ID™...');
   const [error, setError] = useState('');
   const [statusMessage, setStatusMessage] = useState('');
+
+  // Two-Factor Authentication challenge state
+  const [tfaUseRecovery, setTfaUseRecovery] = useState(false);
+  const [tfaOtpInput, setTfaOtpInput] = useState('');
+  const [tfaRecoveryInput, setTfaRecoveryInput] = useState('');
+  const [tfaLockoutUntilMs, setTfaLockoutUntilMs] = useState<number | null>(null);
+  const [tfaLockoutRemainingSec, setTfaLockoutRemainingSec] = useState(0);
+  const [tfaAttemptsRemaining, setTfaAttemptsRemaining] = useState<number | null>(null);
 
   // QR state
   const [qrSessionId, setQrSessionId] = useState(
@@ -139,6 +160,7 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${idToken}`,
+          ...getTwoFactorAuthHeaders(auth.currentUser?.uid),
         },
         body: JSON.stringify({
           verification_type: activationTypeInput === 'enterprise' ? 'business' : 'personal',
@@ -180,6 +202,7 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${idToken}`,
+          ...getTwoFactorAuthHeaders(auth.currentUser?.uid),
         },
         body: JSON.stringify({
           activation_code: activationCodeInput.trim().toUpperCase(),
@@ -220,6 +243,41 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
       setEmail(currentUser.email);
     }
   }, [isAuthenticated, currentUser.email, mode]);
+
+  useEffect(() => {
+    if (!pendingTwoFactorChallenge) {
+      setTfaOtpInput('');
+      setTfaRecoveryInput('');
+      setTfaUseRecovery(false);
+      setTfaLockoutUntilMs(null);
+      setTfaLockoutRemainingSec(0);
+      setTfaAttemptsRemaining(null);
+      return;
+    }
+    setIsLoading(false);
+    setError('');
+    setStatusMessage('');
+    setTfaLockoutUntilMs(pendingTwoFactorChallenge.lockoutUntilMs ?? null);
+    if (typeof pendingTwoFactorChallenge.failedAttempts === 'number' && pendingTwoFactorChallenge.failedAttempts > 0) {
+      setTfaAttemptsRemaining(Math.max(0, 5 - pendingTwoFactorChallenge.failedAttempts));
+    } else {
+      setTfaAttemptsRemaining(null);
+    }
+  }, [pendingTwoFactorChallenge]);
+
+  useEffect(() => {
+    if (!tfaLockoutUntilMs || tfaLockoutUntilMs <= Date.now()) {
+      setTfaLockoutRemainingSec(0);
+      return;
+    }
+    const updateTick = () => {
+      const rem = Math.max(0, Math.ceil((tfaLockoutUntilMs - Date.now()) / 1000));
+      setTfaLockoutRemainingSec(rem);
+    };
+    updateTick();
+    const timer = window.setInterval(updateTick, 1000);
+    return () => window.clearInterval(timer);
+  }, [tfaLockoutUntilMs]);
 
   // Smooth mouse-tracking radial orbs
   useEffect(() => {
@@ -319,6 +377,7 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
     } catch (err: any) {
       const code = err?.code || (err instanceof Error ? err.message : '');
       setError(getAuthErrorMessage(code, language));
+    } finally {
       setIsLoading(false);
     }
   };
@@ -447,6 +506,7 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
     } catch (err: any) {
       const code = err?.code || (err instanceof Error ? err.message : '');
       setError(getAuthErrorMessage(code, language));
+    } finally {
       setIsLoading(false);
     }
   };
@@ -461,6 +521,64 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
     } catch (err: any) {
       const code = err?.code || (err instanceof Error ? err.message : '');
       setError(getAuthErrorMessage(code, language));
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleVerifyTwoFactorSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pendingTwoFactorChallenge) return;
+    if (tfaLockoutRemainingSec > 0) {
+      setError(`Tài khoản đang tạm khóa thử mã 2FA. Vui lòng chờ ${formatCountdown(tfaLockoutRemainingSec)}.`);
+      return;
+    }
+    setError('');
+    setStatusMessage('');
+
+    if (tfaUseRecovery) {
+      const cleaned = tfaRecoveryInput.trim().toUpperCase();
+      if (cleaned.replace(/[^A-Z0-9]/g, '').length < 8) {
+        setError('Vui lòng nhập đầy đủ mã khôi phục hợp lệ (VD: XXXX-XXXX-XXXX).');
+        return;
+      }
+      setLoadingLabel('Đang xác minh mã khôi phục...');
+      setIsLoading(true);
+      try {
+        await verifyLoginWithRecovery(cleaned);
+      } catch (err: any) {
+        if (err instanceof TwoFactorApiError) {
+          if (err.lockoutUntilMs) setTfaLockoutUntilMs(err.lockoutUntilMs);
+          if (typeof err.attemptsRemaining === 'number') {
+            setTfaAttemptsRemaining(err.attemptsRemaining);
+          }
+        }
+        setError(err?.message || 'Mã khôi phục không hợp lệ hoặc đã được sử dụng.');
+      } finally {
+        setIsLoading(false);
+      }
+      return;
+    }
+
+    const digits = tfaOtpInput.replace(/\D/g, '').slice(0, 6);
+    if (digits.length !== 6) {
+      setError('Vui lòng nhập đủ 6 chữ số từ ứng dụng Authenticator.');
+      return;
+    }
+
+    setLoadingLabel('Đang xác minh mã Authenticator (2FA)...');
+    setIsLoading(true);
+    try {
+      await verifyLoginWithTotp(digits);
+    } catch (err: any) {
+      if (err instanceof TwoFactorApiError) {
+        if (err.lockoutUntilMs) setTfaLockoutUntilMs(err.lockoutUntilMs);
+        if (typeof err.attemptsRemaining === 'number') {
+          setTfaAttemptsRemaining(err.attemptsRemaining);
+        }
+      }
+      setError(err?.message || 'Mã xác minh 6 chữ số không đúng hoặc đã hết hạn.');
+    } finally {
       setIsLoading(false);
     }
   };
@@ -579,6 +697,167 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
           </div>
         </div>
 
+        {/* TWO-FACTOR AUTHENTICATION CHALLENGE VIEW */}
+        {pendingTwoFactorChallenge ? (
+          <div className="space-y-4">
+            <div className="flex items-center gap-3 p-3 rounded-2xl bg-black/30 border border-emerald-500/25">
+              {pendingTwoFactorChallenge.photoURL ? (
+                <img
+                  src={pendingTwoFactorChallenge.photoURL}
+                  alt={pendingTwoFactorChallenge.displayName}
+                  className="w-10 h-10 rounded-full object-cover border border-emerald-400/40 shrink-0"
+                  referrerPolicy="no-referrer"
+                />
+              ) : (
+                <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#16A34A] to-[#DC2626] flex items-center justify-center text-white font-black text-sm shrink-0">
+                  {(pendingTwoFactorChallenge.displayName || 'T').charAt(0).toUpperCase()}
+                </div>
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-bold text-[var(--tami-text-primary)] truncate">
+                  {pendingTwoFactorChallenge.displayName}
+                </p>
+                <p className="text-[11px] text-[var(--tami-text-muted)] truncate">
+                  {pendingTwoFactorChallenge.email || pendingTwoFactorChallenge.uid}
+                </p>
+              </div>
+              <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-400 text-[10px] font-extrabold shrink-0">
+                2FA Bắt buộc
+              </span>
+            </div>
+
+            <div className="text-center space-y-1">
+              <div className="w-12 h-12 mx-auto rounded-2xl bg-emerald-500/15 border border-emerald-500/35 flex items-center justify-center text-emerald-400 mb-2">
+                {tfaUseRecovery ? <KeyRound className="w-6 h-6" /> : <Smartphone className="w-6 h-6" />}
+              </div>
+              <h2 className="text-xl font-black text-[var(--tami-text-primary)] tracking-tight">
+                {tfaUseRecovery ? 'Nhập Mã Khôi Phục 2FA' : 'Xác Minh Hai Bước'}
+              </h2>
+              <p className="text-xs text-[var(--tami-text-secondary)] leading-relaxed">
+                {tfaUseRecovery
+                  ? 'Nhập một trong các mã khôi phục dự phòng đã lưu (mỗi mã chỉ dùng được 1 lần).'
+                  : 'Mở Google Authenticator hoặc Microsoft Authenticator và nhập mã OTP gồm 6 chữ số cho tài khoản Tami Chat.'}
+              </p>
+            </div>
+
+            {tfaLockoutRemainingSec > 0 && (
+              <div className="p-3 rounded-2xl bg-red-500/15 border border-red-500/40 flex items-center gap-2.5 text-xs text-red-300 font-semibold">
+                <Clock className="w-4 h-4 shrink-0 text-red-400" />
+                <span>
+                  Đã nhập sai quá nhiều lần. Vui lòng thử lại sau{' '}
+                  <strong className="font-mono text-white">{formatCountdown(tfaLockoutRemainingSec)}</strong>.
+                </span>
+              </div>
+            )}
+
+            <form onSubmit={handleVerifyTwoFactorSubmit} className="space-y-3.5" noValidate>
+              {!tfaUseRecovery ? (
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label
+                      htmlFor="tami2faOtpInput"
+                      className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400"
+                    >
+                      Mã OTP Authenticator (6 số)
+                    </label>
+                    {typeof tfaAttemptsRemaining === 'number' && tfaLockoutRemainingSec <= 0 && (
+                      <span className="text-[11px] font-bold text-amber-400">
+                        Còn {tfaAttemptsRemaining} lượt thử
+                      </span>
+                    )}
+                  </div>
+                  <input
+                    id="tami2faOtpInput"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    autoFocus
+                    maxLength={6}
+                    value={tfaOtpInput}
+                    onChange={(e) => {
+                      const next = e.target.value.replace(/\D/g, '').slice(0, 6);
+                      setTfaOtpInput(next);
+                      if (error) setError('');
+                    }}
+                    placeholder="• • • • • •"
+                    className="w-full px-4 py-3 rounded-full bg-black/40 border border-[var(--tami-glass-border)] text-center text-2xl font-black font-mono tracking-[0.4em] text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] placeholder:tracking-[0.25em] focus:outline-none focus:border-emerald-400 transition"
+                  />
+                </div>
+              ) : (
+                <div>
+                  <label
+                    htmlFor="tami2faRecoveryInput"
+                    className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400 mb-1.5"
+                  >
+                    Mã khôi phục dự phòng
+                  </label>
+                  <input
+                    id="tami2faRecoveryInput"
+                    type="text"
+                    autoComplete="off"
+                    autoFocus
+                    value={tfaRecoveryInput}
+                    onChange={(e) => {
+                      setTfaRecoveryInput(e.target.value.toUpperCase());
+                      if (error) setError('');
+                    }}
+                    placeholder="VD: AB12-CD34-EF56"
+                    className="w-full px-4 py-3 rounded-full bg-black/40 border border-[var(--tami-glass-border)] text-center text-base font-black font-mono tracking-widest text-emerald-400 placeholder:text-[var(--tami-text-muted)] focus:outline-none focus:border-emerald-400 transition"
+                  />
+                </div>
+              )}
+
+              {error && <AuthAlert tone="error" text={error} />}
+              {statusMessage && <AuthAlert tone="success" text={statusMessage} />}
+
+              <button
+                type="submit"
+                disabled={
+                  isLoading ||
+                  tfaLockoutRemainingSec > 0 ||
+                  (!tfaUseRecovery ? tfaOtpInput.length !== 6 : tfaRecoveryInput.trim().length < 8)
+                }
+                className="w-full py-3 rounded-full bg-gradient-to-r from-[#16A34A] via-[#22C55E] to-[#DC2626] hover:brightness-110 text-white font-black text-sm shadow-xl shadow-emerald-600/25 transition active:scale-[0.99] disabled:opacity-50"
+              >
+                {tfaUseRecovery ? 'Xác Minh Mã Khôi Phục' : 'Xác Minh & Đăng Nhập'}
+              </button>
+            </form>
+
+            <div className="pt-3 border-t border-[var(--tami-divider)] flex flex-col gap-2.5 text-center text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  setTfaUseRecovery((p) => !p);
+                  setError('');
+                }}
+                className="text-emerald-400 hover:text-emerald-300 font-extrabold hover:underline inline-flex items-center justify-center gap-1.5"
+              >
+                {tfaUseRecovery ? (
+                  <>
+                    <Smartphone className="w-3.5 h-3.5" />
+                    <span>Dùng mã 6 chữ số từ ứng dụng Authenticator</span>
+                  </>
+                ) : (
+                  <>
+                    <KeyRound className="w-3.5 h-3.5" />
+                    <span>Mất thiết bị Authenticator? Dùng mã khôi phục dự phòng</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                disabled={isLoading}
+                onClick={() => void cancelPendingTwoFactorLogin()}
+                className="text-[var(--tami-text-secondary)] hover:text-red-400 font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Hủy và đăng nhập bằng tài khoản khác</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+        <>
         {/* LOGIN VIEW */}
         {mode === 'login' && (
           <div className="space-y-4">
@@ -1263,6 +1542,8 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
               </button>
             </div>
           </div>
+        )}
+        </>
         )}
       </motion.div>
 

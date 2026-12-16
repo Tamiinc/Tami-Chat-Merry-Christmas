@@ -7,6 +7,7 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import { auth, db } from './config';
+import { getTwoFactorAuthHeaders } from './twoFactorService';
 import type {
   ChatConversation,
   ChatMediaType,
@@ -210,6 +211,7 @@ export async function callGroupsApi<T = any>(
     headers: {
       Authorization: `Bearer ${idToken}`,
       'Content-Type': 'application/json',
+      ...getTwoFactorAuthHeaders(user.uid),
     },
   };
 

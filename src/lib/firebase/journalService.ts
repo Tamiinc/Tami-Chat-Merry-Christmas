@@ -1,4 +1,5 @@
 import { auth } from './config';
+import { getTwoFactorAuthHeaders } from './twoFactorService';
 import type {
   JournalItem,
   JournalStatus,
@@ -74,7 +75,9 @@ export async function fetchProfileJournals(
   if (options?.includeArchived) qs.set('includeArchived', '1');
   const res = await fetch(`/api/journals?${qs.toString()}`, {
     method: 'GET',
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    headers: token
+      ? { Authorization: `Bearer ${token}`, ...getTwoFactorAuthHeaders(auth.currentUser?.uid) }
+      : {},
     cache: 'no-store',
   });
   if (!res.ok) {
@@ -102,6 +105,7 @@ export async function createJournalEntry(params: {
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
+      ...getTwoFactorAuthHeaders(auth.currentUser?.uid),
     },
     body: JSON.stringify({
       authorId: params.authorId,
@@ -140,6 +144,7 @@ export async function updateJournalEntry(params: {
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
+      ...getTwoFactorAuthHeaders(auth.currentUser?.uid),
     },
     body: JSON.stringify({
       journal_id: params.journalId,
@@ -170,6 +175,7 @@ export async function deleteJournalEntry(journalId: string): Promise<void> {
     method: 'DELETE',
     headers: {
       Authorization: `Bearer ${token}`,
+      ...getTwoFactorAuthHeaders(auth.currentUser?.uid),
     },
   });
   if (!res.ok) {

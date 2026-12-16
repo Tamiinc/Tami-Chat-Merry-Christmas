@@ -1,4 +1,5 @@
 import { auth } from './config';
+import { getTwoFactorAuthHeaders } from './twoFactorService';
 import type { AccountLifecycleState } from '@/src/types/tami';
 
 export type AccountOtpPurpose = 'deactivate' | 'delete_permanent' | 'reactivate' | 'recover_delete';
@@ -58,6 +59,7 @@ async function requestAccountEndpoint<T>(
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`,
+        ...getTwoFactorAuthHeaders(auth.currentUser?.uid),
       },
       body: options.body ? JSON.stringify(options.body) : undefined,
       signal: controller.signal,

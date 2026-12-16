@@ -18,6 +18,7 @@ import {
 } from 'firebase/firestore';
 import { auth, db, OperationType, handleFirestoreError } from './config';
 import { getUserProfile } from './authService';
+import { getTwoFactorAuthHeaders } from './twoFactorService';
 import type {
   NotificationItem,
   PostComment,
@@ -340,6 +341,7 @@ export async function createFirestorePost(params: {
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${idToken}`,
+        ...getTwoFactorAuthHeaders(uid),
       },
       body: JSON.stringify({
         targetAuthorId,
@@ -466,6 +468,7 @@ export async function setFirestorePostPinState(
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${idToken}`,
+          ...getTwoFactorAuthHeaders(uid),
         },
         body: JSON.stringify({
           postId,

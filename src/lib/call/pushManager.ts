@@ -1,5 +1,6 @@
 import { auth } from '@/src/lib/firebase/config';
 import { getPersistentDeviceId } from '@/src/lib/device/deviceId';
+import { getTwoFactorAuthHeaders } from '@/src/lib/firebase/twoFactorService';
 
 export interface WebPushCapabilityStatus {
   supported: boolean;
@@ -174,6 +175,7 @@ export async function subscribeIncomingCallWebPush(): Promise<{
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${idToken}`,
+        ...getTwoFactorAuthHeaders(user.uid),
       },
       body: JSON.stringify({
         subscription: subscription.toJSON(),
@@ -208,6 +210,7 @@ export async function unsubscribeIncomingCallWebPush(): Promise<void> {
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${idToken}`,
+          ...getTwoFactorAuthHeaders(user.uid),
         },
         body: JSON.stringify({ endpoint }),
       }).catch(() => {});
@@ -230,7 +233,10 @@ export async function verifyIncomingCallLiveStatus(callId: string): Promise<{
       `/api/calls?action=status&callId=${encodeURIComponent(callId)}`,
       {
         method: 'GET',
-        headers: { Authorization: `Bearer ${idToken}` },
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          ...getTwoFactorAuthHeaders(user.uid),
+        },
         cache: 'no-store',
       }
     );

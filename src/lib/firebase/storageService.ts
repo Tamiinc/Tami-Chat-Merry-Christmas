@@ -19,6 +19,7 @@ import {
   startCloudinaryMediaUpload,
   type ManagedCloudinaryUploadHandle,
 } from './mediaService';
+import { getTwoFactorAuthHeaders } from './twoFactorService';
 import type { ChatFileVersion, ChatMediaType } from '@/src/types/tami';
 
 // Direct Cloudinary upload caps enforced by backend /api/media & /api/files
@@ -332,7 +333,10 @@ async function fetchServerStorageHealth(): Promise<{
     const idToken = await user.getIdToken();
     const res = await fetch('/api/media?action=storage_health', {
       method: 'GET',
-      headers: { Authorization: `Bearer ${idToken}` },
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        ...getTwoFactorAuthHeaders(user.uid),
+      },
       cache: 'no-store',
     });
     if (!res.ok) return null;
@@ -966,6 +970,7 @@ export async function fetchAuthorizedChatMediaUrl(params: {
     method: 'GET',
     headers: {
       Authorization: `Bearer ${idToken}`,
+      ...getTwoFactorAuthHeaders(user.uid),
     },
   });
 
@@ -1022,6 +1027,7 @@ export async function fetchAuthorizedChatFileBlob(params: {
     method: 'GET',
     headers: {
       Authorization: `Bearer ${idToken}`,
+      ...getTwoFactorAuthHeaders(user.uid),
     },
   });
 
@@ -1152,6 +1158,7 @@ export async function replaceSentChatMessageFile(params: {
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${idToken}`,
+      ...getTwoFactorAuthHeaders(user.uid),
     },
     body: JSON.stringify({
       action: 'replace_sent_file',
@@ -1217,6 +1224,7 @@ export async function deleteSentChatMessageFile(params: {
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${idToken}`,
+      ...getTwoFactorAuthHeaders(user.uid),
     },
     body: JSON.stringify({
       action: 'delete_sent_file',

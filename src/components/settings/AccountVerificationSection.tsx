@@ -27,6 +27,7 @@ import { TamiGradientSpinner } from '@/src/components/ui/TamiGradientSpinner';
 import { TAMI_ICON_STROKE, VerifiedGradientBadge } from '@/src/components/ui/TamiIcons';
 import { useAppState } from '@/src/context/AppStateContext';
 import { auth } from '@/src/lib/firebase/config';
+import { getTwoFactorAuthHeaders } from '@/src/lib/firebase/twoFactorService';
 import { formatFileSize, startResumablePathUpload } from '@/src/lib/firebase/storageService';
 import {
   deleteCloudinaryMediaAsset,
@@ -350,6 +351,7 @@ export function AccountVerificationSection() {
     return {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
+      ...getTwoFactorAuthHeaders(user.uid),
     };
   };
 
