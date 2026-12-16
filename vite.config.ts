@@ -80,7 +80,7 @@ export default defineConfig(() => {
           navigateFallback: null,
           importScripts: ['/push-sw.js'],
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,webp,woff,woff2,mp3}'],
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,webp,woff,woff2}'],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
@@ -127,8 +127,9 @@ export default defineConfig(() => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
+          const baseDir = typeof import.meta.dirname === 'string' ? import.meta.dirname : process.cwd();
+          const distDir = path.resolve(baseDir, 'dist');
+          const srcAssets = path.resolve(baseDir, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
@@ -138,7 +139,7 @@ export default defineConfig(() => {
     ],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(typeof import.meta.dirname === 'string' ? import.meta.dirname : process.cwd(), '.'),
       },
     },
     build: {
