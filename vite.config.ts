@@ -6,7 +6,7 @@ import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
-  const appVersion = (process.env.TAMI_APP_VERSION || '27.0').trim() || '27.0';
+  const appVersion = (process.env.TAMI_APP_VERSION || '27.1').trim() || '27.1';
   const rawGen = (process.env.TAMI_BUILD_GENERATION || '').trim();
   const buildGen = /^[A-Za-z0-9]{2,8}$/.test(rawGen) ? rawGen : 'C26';
   const rawCountry = (

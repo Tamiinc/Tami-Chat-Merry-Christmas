@@ -443,7 +443,7 @@ export async function executeSmartAiRoute(
       ok: false,
       code: 'NO_PROVIDER_CONFIGURED',
       message:
-        'Chưa có nhà cung cấp AI nào được kết nối. Quản trị viên hãy vào Cài đặt → Kết nối Tami AI để nhập API Key của Cloudflare Workers AI, OpenRouter hoặc GroqCloud.',
+        'Chưa có nhà cung cấp AI nào được kết nối trên máy chủ. Vui lòng cấu hình biến môi trường cho nhà cung cấp AI trước khi sử dụng.',
       attempts: [],
     };
   }

@@ -37,16 +37,16 @@ export const TERMS_OF_SERVICE_DOC: PolicyDocument = {
   brandTitle: 'TAMI CHAT',
   title: 'ĐIỀU KHOẢN DỊCH VỤ VÀ CHÍNH SÁCH SỬ DỤNG',
   subtitle: 'TERMS OF SERVICE & ACCEPTABLE USE POLICY',
-  versionBadge: 'PHIÊN BẢN 27.0 – OFFICIAL RELEASE',
+  versionBadge: 'PHIÊN BẢN 27.1 – OFFICIAL RELEASE',
   metadata: [
     { label: 'Tên nền tảng', value: 'Tami Chat' },
     { label: 'Đơn vị phát triển', value: 'Tami Inc.' },
-    { label: 'Phiên bản chính sách', value: '27.0' },
+    { label: 'Phiên bản chính sách', value: '27.1' },
     { label: 'Ngày ban hành', value: '05/12/2026' },
     { label: 'Ngày hiệu lực dự kiến', value: '05/12/2026' },
     { label: 'Ngôn ngữ', value: 'Tiếng Việt' },
     { label: 'Email hỗ trợ', value: 'tami.inc.os@gmail.com' },
-    { label: 'Hệ sinh thái', value: 'TamiOS 27.0' },
+    { label: 'Hệ sinh thái', value: 'TamiOS 27.1' },
     { label: 'Công nghệ bảo mật thương hiệu', value: 'TimeSO™' },
   ],
   chapters: [
@@ -233,7 +233,7 @@ export const TERMS_OF_SERVICE_DOC: PolicyDocument = {
         {
           title: 'ĐIỀU 14. MỤC ĐÍCH CỦA TAMI VERIFIED',
           paragraphs: [
-            'Chương trình Tami Verified giúp nhận diện tài khoản chính chủ của cá nhân, tổ chức và doanh nghiệp đáng tin cậy trên hệ sinh thái TamiOS 27.0.',
+            'Chương trình Tami Verified giúp nhận diện tài khoản chính chủ của cá nhân, tổ chức và doanh nghiệp đáng tin cậy trên hệ sinh thái TamiOS 27.1.',
           ],
         },
         {
@@ -261,7 +261,7 @@ export const TERMS_OF_SERVICE_DOC: PolicyDocument = {
         {
           title: 'ĐIỀU 17. KIẾN TRÚC BẢO MẬT TimeSO™',
           paragraphs: [
-            'Hệ sinh thái TamiOS 27.0 tích hợp lớp bảo mật thương hiệu TimeSO™ nhằm bảo vệ phiên đăng nhập, xác thực mã QR một lần, chống phát lại yêu cầu (anti-replay) và kiểm soát truy cập theo vai trò (RBAC).',
+            'Hệ sinh thái TamiOS 27.1 tích hợp lớp bảo mật thương hiệu TimeSO™ nhằm bảo vệ phiên đăng nhập, xác thực mã QR một lần, chống phát lại yêu cầu (anti-replay) và kiểm soát truy cập theo vai trò (RBAC).',
           ],
         },
         {
@@ -309,7 +309,7 @@ export const TERMS_OF_SERVICE_DOC: PolicyDocument = {
         {
           title: 'ĐIỀU 23. QUYỀN SỞ HỮU CỦA TAMI INC.',
           paragraphs: [
-            'Tên thương hiệu Tami Chat, Tami ID™, TamiOS 27.0, TimeSO™, Tami Verified, giao diện người dùng, biểu tượng, mã nguồn và tài liệu liên quan thuộc quyền sở hữu hợp pháp của Tami Inc.',
+            'Tên thương hiệu Tami Chat, Tami ID™, TamiOS 27.1, TimeSO™, Tami Verified, giao diện người dùng, biểu tượng, mã nguồn và tài liệu liên quan thuộc quyền sở hữu hợp pháp của Tami Inc.',
           ],
         },
         {
@@ -362,7 +362,7 @@ export const TERMS_OF_SERVICE_DOC: PolicyDocument = {
         {
           title: 'ĐIỀU 29. NÂNG CẤP VÀ CẬP NHẬT HỆ THỐNG',
           paragraphs: [
-            'Tami Inc. có thể phát hành bản cập nhật phần mềm, vá lỗi bảo mật hoặc cải tiến tính năng cho Tami Chat và TamiOS 27.0 mà không cần thông báo trước trong các tình huống khẩn cấp.',
+            'Tami Inc. có thể phát hành bản cập nhật phần mềm, vá lỗi bảo mật hoặc cải tiến tính năng cho Tami Chat và TamiOS 27.1 mà không cần thông báo trước trong các tình huống khẩn cấp.',
           ],
         },
         {
@@ -434,7 +434,7 @@ export const TERMS_OF_SERVICE_DOC: PolicyDocument = {
         {
           title: 'ĐIỀU 39. THÔNG TIN LIÊN HỆ CHÍNH THỨC VÀ HIỆU LỰC',
           paragraphs: [
-            'Chính sách phiên bản 27.0 chính thức có hiệu lực từ ngày 05/12/2026. Mọi câu hỏi, góp ý hoặc yêu cầu hỗ trợ xin gửi về địa chỉ email chính thức: tami.inc.os@gmail.com.',
+            'Chính sách phiên bản 27.1 chính thức có hiệu lực từ ngày 05/12/2026. Mọi câu hỏi, góp ý hoặc yêu cầu hỗ trợ xin gửi về địa chỉ email chính thức: tami.inc.os@gmail.com.',
           ],
         },
       ],
@@ -442,7 +442,7 @@ export const TERMS_OF_SERVICE_DOC: PolicyDocument = {
   ],
   declarationTitle: 'TUYÊN BỐ CHÍNH THỨC',
   declarationLines: [
-    'Tami Inc. cam kết vận hành Tami Chat trên nền tảng hệ sinh thái TamiOS 27.0 với tinh thần minh bạch, tôn trọng pháp luật và đặt an toàn người dùng lên hàng đầu thông qua công nghệ bảo mật TimeSO™.',
+    'Tami Inc. cam kết vận hành Tami Chat trên nền tảng hệ sinh thái TamiOS 27.1 với tinh thần minh bạch, tôn trọng pháp luật và đặt an toàn người dùng lên hàng đầu thông qua công nghệ bảo mật TimeSO™.',
   ],
   declarationMotto: 'TAMI CHAT – CONNECTING PEOPLE, BUILDING THE FUTURE.',
 };
@@ -452,16 +452,16 @@ export const PRIVACY_POLICY_DOC: PolicyDocument = {
   brandTitle: 'TAMI CHAT',
   title: 'CHÍNH SÁCH QUYỀN RIÊNG TƯ',
   subtitle: 'PRIVACY POLICY – DATA PROTECTION & TimeSO™ SECURITY',
-  versionBadge: 'OFFICIAL RELEASE – VERSION 27.0',
+  versionBadge: 'OFFICIAL RELEASE – VERSION 27.1',
   metadata: [
     { label: 'Tên nền tảng', value: 'Tami Chat' },
     { label: 'Đơn vị phát triển', value: 'Tami Inc.' },
-    { label: 'Phiên bản chính sách', value: '27.0' },
+    { label: 'Phiên bản chính sách', value: '27.1' },
     { label: 'Ngày ban hành', value: '05/12/2026' },
     { label: 'Ngày hiệu lực dự kiến', value: '05/12/2026' },
     { label: 'Phạm vi áp dụng', value: 'Website, ứng dụng và các dịch vụ của Tami Chat / Tami Inc.' },
     { label: 'Email hỗ trợ', value: 'tami.inc.os@gmail.com' },
-    { label: 'Hệ sinh thái', value: 'TamiOS 27.0' },
+    { label: 'Hệ sinh thái', value: 'TamiOS 27.1' },
     { label: 'Công nghệ bảo mật thương hiệu', value: 'TimeSO™' },
   ],
   chapters: [
@@ -478,7 +478,7 @@ export const PRIVACY_POLICY_DOC: PolicyDocument = {
         {
           title: 'ĐIỀU 2. ĐỐI TƯỢNG VÀ PHẠM VI ÁP DỤNG',
           paragraphs: [
-            'Áp dụng cho toàn bộ người dùng đăng ký Tami ID™, người sử dụng tính năng nhắn tin, cuộc gọi, chia sẻ phương tiện, xác minh tài khoản Tami Verified và các tiện ích trên hệ sinh thái TamiOS 27.0.',
+            'Áp dụng cho toàn bộ người dùng đăng ký Tami ID™, người sử dụng tính năng nhắn tin, cuộc gọi, chia sẻ phương tiện, xác minh tài khoản Tami Verified và các tiện ích trên hệ sinh thái TamiOS 27.1.',
           ],
         },
       ],
@@ -723,7 +723,7 @@ export const PRIVACY_POLICY_DOC: PolicyDocument = {
         {
           title: 'ĐIỀU 29. HIỆU LỰC THI HÀNH',
           paragraphs: [
-            'Chính sách quyền riêng tư Phiên bản 27.0 – Official Release chính thức có hiệu lực kể từ ngày 05/12/2026 trên toàn hệ sinh thái TamiOS 27.0.',
+            'Chính sách quyền riêng tư Phiên bản 27.1 – Official Release chính thức có hiệu lực kể từ ngày 05/12/2026 trên toàn hệ sinh thái TamiOS 27.1.',
           ],
         },
       ],
@@ -731,7 +731,7 @@ export const PRIVACY_POLICY_DOC: PolicyDocument = {
   ],
   declarationTitle: 'TUYÊN BỐ QUYỀN RIÊNG TƯ',
   declarationLines: [
-    'Tại Tami Inc., quyền riêng tư không phải tùy chọn bổ sung mà là nền tảng cốt lõi của mọi dòng mã trên Tami Chat và hệ sinh thái TamiOS 27.0 được bảo vệ bởi TimeSO™.',
+    'Tại Tami Inc., quyền riêng tư không phải tùy chọn bổ sung mà là nền tảng cốt lõi của mọi dòng mã trên Tami Chat và hệ sinh thái TamiOS 27.1 được bảo vệ bởi TimeSO™.',
   ],
   declarationMotto: 'TAMI CHAT – YOUR PRIVACY MATTERS.',
 };

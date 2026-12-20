@@ -105,7 +105,7 @@ export function PolicyModal({
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--tami-accent-text)]">
-                Tami Chat · TamiOS 27.0 · TimeSO™
+                Tami Chat · TamiOS 27.1 · TimeSO™
               </p>
               <h2
                 id="tami-policy-modal-title"
@@ -331,7 +331,7 @@ export function PolicyModal({
                 <span>tami.inc.os@gmail.com</span>
               </a>
               <span>·</span>
-              <span>Tami Inc. · TamiOS 27.0 · TimeSO™</span>
+              <span>Tami Inc. · TamiOS 27.1 · TimeSO™</span>
             </div>
           </div>
         </div>

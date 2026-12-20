@@ -644,7 +644,7 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
           </div>
         )}
 
-        {/* Header: Official Logo + Tami ID™ + TimeSO™ v27.0 + Quick Toggles */}
+        {/* Header: Official Logo + Tami ID™ + TimeSO™ v27.1 + Quick Toggles */}
         <div className="flex items-center justify-between gap-2 pb-4 mb-5 border-b border-[var(--tami-divider)]">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-10 h-10 rounded-2xl bg-black/35 border border-emerald-500/35 p-1.5 flex items-center justify-center shrink-0">
@@ -674,7 +674,7 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
           <div className="flex items-center gap-1.5 shrink-0">
             <div className="hidden xs:flex sm:flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/35 border border-emerald-500/35 text-[10px] text-emerald-400 font-extrabold">
               <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-              <span>TimeSO™ v27.0</span>
+              <span>TimeSO™ v27.1</span>
             </div>
             <button
               type="button"
@@ -1603,7 +1603,7 @@ function TermsCheckbox({
         >
           Chính sách quyền riêng tư
         </button>{' '}
-        của Tami Chat (v27.0).
+        của Tami Chat (v27.1).
       </div>
     </div>
   );

@@ -201,7 +201,7 @@ export async function handleIpLocationRequest(req: {
       ? `https://ipapi.co/${encodeURIComponent(clientIp)}/json/`
       : 'https://ipapi.co/json/';
     const resp = await fetch(url, {
-      headers: { Accept: 'application/json', 'User-Agent': 'TamiChat/27.0' },
+      headers: { Accept: 'application/json', 'User-Agent': 'TamiChat/27.1' },
       signal: controller.signal,
     });
     clearTimeout(timer);

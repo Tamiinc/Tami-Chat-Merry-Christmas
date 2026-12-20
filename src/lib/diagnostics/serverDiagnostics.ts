@@ -101,7 +101,7 @@ export async function checkTamiOs(): Promise<ServiceDiagnosticResult> {
         endpoint: '/api/version',
         status: 'CONNECTED',
         latencyMs: latency,
-        details: `v${data?.version || '27.0'} · ${data?.buildGeneration || 'C26'}`,
+        details: `v${data?.version || '27.1'} · ${data?.buildGeneration || 'C26'}`,
       };
     }
     return {

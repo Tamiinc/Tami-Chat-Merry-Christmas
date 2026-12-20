@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
+  ChevronDown,
   RefreshCw,
   ShieldCheck,
   Sparkles,
@@ -21,11 +22,23 @@ type UpdateCheckStatus =
 const COUNTRY_STORAGE_KEY = 'tami_os_country_code';
 
 const CLIENT_VERSION =
-  typeof __TAMI_APP_VERSION__ !== 'undefined' ? __TAMI_APP_VERSION__ : '27.0';
+  typeof __TAMI_APP_VERSION__ !== 'undefined' ? __TAMI_APP_VERSION__ : '27.1';
 const CLIENT_GEN =
   typeof __TAMI_BUILD_GENERATION__ !== 'undefined' ? __TAMI_BUILD_GENERATION__ : 'C26';
 const DEFAULT_COUNTRY =
   typeof __TAMI_DEFAULT_COUNTRY__ !== 'undefined' ? __TAMI_DEFAULT_COUNTRY__ : 'vn';
+
+const DEFAULT_27_1_NOTES = [
+  'đưa tab tami ai lên thẳng thanh điều hướng nổi với logo tối giản không khung tròn, tự làm mờ khi chưa chọn',
+  'làm mới toàn bộ không gian tami ai theo tông đỏ cam vàng gradient ấm áp, gọn sạch trên di động',
+  'hiển thị nút tạo ảnh ai ngay màn hình chào và thanh nhập tin, tự hiểu các câu vẽ tự nhiên tiếng việt',
+  'tạo ảnh ai thật kèm nền sáng lấp lánh, phần trăm trực tiếp, xem toàn màn hình và đóng dấu hình mờ tami ai',
+  'nâng cấp 3 chấm chờ phản hồi xoay vòng quanh nhau rồi chụm lại giữa phát sáng và tản về hàng ngang liên tục',
+  'ẩn logo cạnh câu trả lời của ai, bổ sung 3 gợi ý câu hỏi tiếp theo tự động căn lề trái',
+  'thêm trình đọc văn bản thành giọng nói tiếng việt ngọt ngào với 3 giọng mây nhẹ, an nhiên và nắng mai',
+  'gom toàn bộ hạn mức thành 1 thanh duy nhất đo theo phần trăm với màu đỏ cam vàng gradient',
+  'tinh giản trang cài đặt gọn nhẹ hơn, bỏ mục cấu hình api rườm rà và nâng cấp hệ thống lên phiên bản 27.1',
+];
 const CLIENT_COMMIT =
   typeof __TAMI_CLIENT_COMMIT__ !== 'undefined' ? __TAMI_CLIENT_COMMIT__ : '';
 const CLIENT_DEPLOYMENT_ID =
@@ -58,7 +71,7 @@ export function formatTamiBuildId(
   countryCode: string,
   generation = CLIENT_GEN
 ): string {
-  const major = (version || '27.0').split('.')[0]?.replace(/[^0-9]/g, '') || '27';
+  const major = (version || '27.1').split('.')[0]?.replace(/[^0-9]/g, '') || '27';
   const safeCountry = sanitizeCountryCode(countryCode);
   return `${generation}-${major}T${version}-${safeCountry}`;
 }
@@ -78,13 +91,15 @@ export function TamiOsVersionCard() {
   const [status, setStatus] = useState<UpdateCheckStatus>('idle');
   const [serverVersion, setServerVersion] = useState<string | null>(null);
   const [serverBuildId, setServerBuildId] = useState<string | null>(null);
+  const [releaseNotes, setReleaseNotes] = useState<string[]>(DEFAULT_27_1_NOTES);
+  const [notesOpen, setNotesOpen] = useState(false);
   const [reloading, setReloading] = useState(false);
 
   const inFlightRef = useRef(false);
   const autoStartedRef = useRef(false);
 
   const majorVersion = useMemo(
-    () => (CLIENT_VERSION || '27.0').split('.')[0]?.replace(/[^0-9]/g, '') || '27',
+    () => (CLIENT_VERSION || '27.1').split('.')[0]?.replace(/[^0-9]/g, '') || '27',
     []
   );
 
@@ -127,6 +142,12 @@ export function TamiOsVersionCard() {
       if (!verRes || !verRes.ok) {
         setStatus('error');
         return;
+      }
+
+      if (Array.isArray(verRes.releaseNotes) && verRes.releaseNotes.length > 0) {
+        setReleaseNotes(
+          verRes.releaseNotes.map((item: unknown) => String(item).toLowerCase()).slice(0, 12)
+        );
       }
 
       const remoteVersion =
@@ -277,7 +298,7 @@ export function TamiOsVersionCard() {
         )}
 
         {/* Primary Fast Update Trigger Button */}
-        <div className="pt-1 w-full max-w-xs">
+        <div className="pt-1 w-full max-w-xs space-y-2">
           <button
             type="button"
             disabled={status === 'checking' || reloading}
@@ -296,7 +317,29 @@ export function TamiOsVersionCard() {
               </>
             )}
           </button>
+
+          <button
+            type="button"
+            onClick={() => setNotesOpen((v) => !v)}
+            className="mx-auto px-3.5 py-1.5 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-[11.5px] font-medium text-white/85 inline-flex items-center gap-1.5 transition-colors"
+          >
+            <span>có gì mới ở phiên bản {CLIENT_VERSION}</span>
+            <ChevronDown
+              className={`w-3.5 h-3.5 transition-transform ${notesOpen ? 'rotate-180' : ''}`}
+            />
+          </button>
         </div>
+
+        {notesOpen && (
+          <div className="w-full max-w-md rounded-2xl bg-black/55 border border-white/15 px-4 py-3 text-left space-y-1.5">
+            {releaseNotes.map((note, idx) => (
+              <p key={idx} className="text-[11.5px] text-white/85 leading-relaxed flex gap-2">
+                <span className="text-[#4ADE80] shrink-0">•</span>
+                <span>{note}</span>
+              </p>
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );
