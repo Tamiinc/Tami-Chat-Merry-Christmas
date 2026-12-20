@@ -99,6 +99,11 @@ export interface TamiAiConversationMessage {
   attachmentsSummary?: TamiAiAttachmentMeta[];
   attachmentReport?: AttachmentReportItem[];
   feedback?: 'up' | 'down' | null;
+  suggestions?: string[];
+  isHeavyTask?: boolean;
+  isGeneratingImage?: boolean;
+  imageProgress?: number;
+  thinkingSteps?: string[];
 }
 
 export interface TamiAiConversation {

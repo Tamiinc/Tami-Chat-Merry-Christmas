@@ -3,7 +3,6 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
   ArrowLeft,
-  ArrowRight,
   ArrowUp,
   Atom,
   Calendar,
@@ -15,6 +14,7 @@ import {
   Clock,
   Cloud,
   Copy,
+  CornerDownRight,
   Download,
   FileUp,
   History,
@@ -30,8 +30,10 @@ import {
   Pencil,
   Plus,
   Search,
+  Settings,
   Share2,
   ShieldAlert,
+  Sparkles,
   Square,
   SquarePen,
   ThumbsDown,
@@ -167,27 +169,82 @@ function formatRelativeTimeVi(tsMs: number): string {
   return `${diffDays} ngày trước`;
 }
 
-function getFollowUpSuggestions(mode: TamiAiModeId, lastAssistantText: string): string[] {
-  const lower = lastAssistantText.toLowerCase();
-  if (mode === 'titanium' || lower.includes('owasp') || lower.includes('bảo mật')) {
+function extractTopicPhrase(prompt: string, assistantText: string): string {
+  // Prefer bold heading or markdown heading from assistant response
+  const headingMatch = assistantText.match(/(?:^|\n)#{1,3}\s+([^\n#*`]{3,42})/);
+  if (headingMatch?.[1]) {
+    const cleaned = headingMatch[1].replace(/[.:!?]+$/, '').trim();
+    if (cleaned.length >= 4) return cleaned;
+  }
+  const boldMatch = assistantText.match(/\*\*([^*]{4,38})\*\*/);
+  if (boldMatch?.[1]) {
+    const cleaned = boldMatch[1].replace(/[.:!?]+$/, '').trim();
+    if (cleaned.length >= 4) return cleaned;
+  }
+  // Fallback to clean words from user prompt
+  const cleanPrompt = prompt
+    .replace(/[`*_#>\[\]()]/g, ' ')
+    .replace(/^(hãy|giúp tôi|làm ơn|cho tôi|hỏi|viết|tạo|giải thích|phân tích|tìm hiểu)\s+/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleanPrompt) return '';
+  const words = cleanPrompt.split(' ').slice(0, 6).join(' ');
+  return words.length > 34 ? `${words.slice(0, 32).trim()}…` : words;
+}
+
+function buildContextualSuggestions(
+  mode: TamiAiModeId,
+  userPrompt: string,
+  assistantText: string
+): string[] {
+  const lower = `${userPrompt} ${assistantText}`.toLowerCase();
+  const topic = extractTopicPhrase(userPrompt, assistantText);
+  const shortRef = topic ? `về "${topic}"` : 'cho nội dung này';
+
+  if (mode === 'titanium' || /owasp|lỗ hổng|bảo mật|cyber|xss|sql injection|csrf|jwt/.test(lower)) {
     return [
-      'Lập checklist khắc phục theo mức độ ưu tiên',
-      'Viết ví dụ cấu hình an toàn hơn',
-      'Hướng dẫn kiểm thử sau khi vá lỗi',
+      `Lập checklist khắc phục ưu tiên ${shortRef}`,
+      `Viết cấu hình phòng thủ chuẩn cho vấn đề này`,
+      `Cách kiểm thử lại sau khi đã vá lỗ hổng`,
     ];
   }
-  if (mode === 'neon' || lower.includes('```')) {
+  if (
+    mode === 'neon' ||
+    assistantText.includes('```') ||
+    /\b(react|typescript|javascript|html|css|api|code|lỗi|bug|sql|node)\b/.test(lower)
+  ) {
     return [
-      'Tối ưu hiệu năng và xử lý edge case',
-      'Viết unit test cho các luồng quan trọng',
-      'Giải thích ngắn gọn cách hoạt động',
+      `Tối ưu hiệu năng và xử lý lỗi biên ${shortRef}`,
+      `Viết ví dụ áp dụng thực tế hoàn chỉnh`,
+      `Giải thích ngắn gọn từng bước hoạt động`,
     ];
   }
-  if (mode === 'carbon') {
+  if (mode === 'carbon' || /kiến trúc|hệ thống|scale|microservice|chịu tải/.test(lower)) {
     return [
-      'Phân tích rủi ro khi mở rộng quy mô',
-      'Đề xuất lộ trình triển khai từng bước',
-      'So sánh nhanh phương án thay thế',
+      `Phân tích rủi ro khi mở rộng quy mô ${shortRef}`,
+      `Đề xuất lộ trình triển khai từng giai đoạn`,
+      `So sánh nhanh một phương án thay thế khác`,
+    ];
+  }
+  if (/dịch|english|tiếng anh|tiếng trung|tiếng nhật/.test(lower)) {
+    return [
+      'Chuyển sang văn phong trang trọng hơn',
+      'Rút gọn lại tự nhiên và dễ đọc hơn',
+      'Giải thích các từ vựng quan trọng vừa dùng',
+    ];
+  }
+  if (/vẽ|tạo ảnh|tạo hình|minh họa|image/.test(lower)) {
+    return [
+      'Gợi ý thêm 3 phong cách ánh sáng khác',
+      'Viết lại prompt chi tiết sắc nét hơn',
+      'Tạo phiên bản tông màu tối giản ấm áp',
+    ];
+  }
+  if (topic) {
+    return [
+      `Cho thêm ví dụ thực tế ${shortRef}`,
+      `Những lưu ý quan trọng cần tránh ${shortRef}`,
+      `Tóm tắt ${shortRef} thành 3 ý ngắn gọn`,
     ];
   }
   return [
@@ -195,6 +252,278 @@ function getFollowUpSuggestions(mode: TamiAiModeId, lastAssistantText: string): 
     'Cho thêm ví dụ thực tế dễ hiểu',
     'Đề xuất bước tiếp theo cho tôi',
   ];
+}
+
+function isImagePromptText(text: string): boolean {
+  return /^(vẽ|tạo ảnh|tạo hình|generate image|draw|create an image|minh họa)\b/i.test(
+    text.trim().toLowerCase()
+  );
+}
+
+function detectHeavyTask(
+  mode: TamiAiModeId,
+  prompt: string,
+  attachmentCount: number
+): boolean {
+  if (mode === 'neon' || mode === 'carbon' || mode === 'titanium') return true;
+  if (attachmentCount > 0 || prompt.length > 140) return true;
+  return /\b(code|lập trình|kiến trúc|phân tích|tối ưu|sửa lỗi|debug|bảo mật|owasp|suy luận|so sánh|kế hoạch chi tiết|react|typescript|sql|api|hệ thống)\b/i.test(
+    prompt
+  );
+}
+
+function buildThinkingSteps(
+  mode: TamiAiModeId,
+  prompt: string,
+  attachments: AiAttachmentItem[]
+): string[] {
+  const snippet = extractTopicPhrase(prompt, '');
+  const lower = prompt.toLowerCase();
+  const focus = snippet ? `"${snippet}"` : 'yêu cầu của bạn';
+
+  if (attachments.length > 0) {
+    const fileLabel =
+      attachments.length === 1
+        ? `"${attachments[0].name.slice(0, 28)}"`
+        : `${attachments.length} tệp đính kèm`;
+    return [
+      `Đang đọc và trích xuất nội dung từ ${fileLabel}…`,
+      `Đang đối chiếu dữ liệu với câu hỏi ${focus}…`,
+      'Đang tổng hợp kết quả phân tích rõ ràng…',
+    ];
+  }
+  if (mode === 'titanium' || /owasp|lỗ hổng|bảo mật|xss|csrf|sql|log/.test(lower)) {
+    return [
+      `Đang rà soát bề mặt bảo mật cho ${focus}…`,
+      'Đang đối chiếu chuẩn phòng thủ và rủi ro tiềm ẩn…',
+      'Đang xây dựng khuyến nghị khắc phục an toàn…',
+    ];
+  }
+  if (mode === 'carbon' || /kiến trúc|hệ thống|scale|chịu tải/.test(lower)) {
+    return [
+      `Đang phân rã bài toán kiến trúc ${focus}…`,
+      'Đang suy luận luồng dữ liệu và điểm nghẽn mở rộng…',
+      'Đang phối hợp góc nhìn kỹ thuật để tối ưu phương án…',
+      'Đang hoàn thiện bản đề xuất có cấu trúc…',
+    ];
+  }
+  if (
+    mode === 'neon' ||
+    /\b(code|react|typescript|javascript|css|html|api|debug|lỗi|sql|node)\b/i.test(lower)
+  ) {
+    return [
+      `Đang phân tích cấu trúc kỹ thuật cho ${focus}…`,
+      'Đang kiểm tra logic và các trường hợp ngoại lệ…',
+      'Đang viết giải pháp gọn sạch, tối ưu…',
+    ];
+  }
+  return [
+    `Đang phân tích sâu ${focus}…`,
+    'Đang suy luận từng bước logic liên quan…',
+    'Đang tổng hợp câu trả lời mạch lạc…',
+  ];
+}
+
+function ThreeDotLoader() {
+  return (
+    <span className="inline-flex items-center gap-1.5 py-1" aria-label="Đang chờ phản hồi">
+      <span className="w-2 h-2 rounded-full bg-red-500 animate-bounce [animation-delay:-0.28s]" />
+      <span className="w-2 h-2 rounded-full bg-orange-400 animate-bounce [animation-delay:-0.14s]" />
+      <span className="w-2 h-2 rounded-full bg-amber-300 animate-bounce" />
+    </span>
+  );
+}
+
+function ThinkingIndicator({
+  isHeavy,
+  steps,
+  serverLabel,
+}: {
+  isHeavy: boolean;
+  steps: string[];
+  serverLabel: string | null;
+}) {
+  const [stepIdx, setStepIdx] = useState(0);
+
+  useEffect(() => {
+    if (!isHeavy || steps.length <= 1) return;
+    const timer = window.setInterval(() => {
+      setStepIdx((prev) => (prev + 1) % steps.length);
+    }, 2300);
+    return () => window.clearInterval(timer);
+  }, [isHeavy, steps.length]);
+
+  const activeText =
+    serverLabel && !/^(đang xử lý|đang suy nghĩ)/i.test(serverLabel.trim())
+      ? serverLabel
+      : steps[stepIdx] || 'Đang phân tích sâu yêu cầu…';
+
+  if (!isHeavy) {
+    return (
+      <div className="inline-flex items-center py-1.5 px-1">
+        <ThreeDotLoader />
+      </div>
+    );
+  }
+
+  return (
+    <div className="inline-flex flex-wrap items-center gap-2.5 py-1.5">
+      <ThreeDotLoader />
+      <AnimatePresence mode="wait">
+        <motion.span
+          key={activeText}
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -4 }}
+          transition={{ duration: 0.25 }}
+          className="text-[12.5px] font-medium bg-gradient-to-r from-orange-200 via-amber-200 to-orange-100 bg-clip-text text-transparent"
+        >
+          {activeText}
+        </motion.span>
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function ImageGenerationCard({
+  progress,
+  imageUrl,
+  isDone,
+  onDownload,
+}: {
+  progress: number;
+  imageUrl?: string;
+  isDone: boolean;
+  onDownload?: () => void;
+}) {
+  const pct = Math.max(0, Math.min(100, Math.round(isDone && imageUrl ? 100 : progress)));
+  const caption =
+    pct < 32
+      ? 'Đang phác thảo bố cục…'
+      : pct < 68
+        ? 'Đang tạo hình và phối màu…'
+        : pct < 98
+          ? 'Đang tinh chỉnh chi tiết & ánh sáng…'
+          : 'Hoàn tất hình ảnh!';
+
+  return (
+    <div className="relative w-full max-w-[290px] sm:max-w-[330px] pt-1">
+      {/* Ambient warm backdrop glow behind rounded image card */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -inset-3 rounded-[36px] blur-2xl opacity-55 transition-opacity duration-500"
+        style={{
+          background:
+            'radial-gradient(circle at 25% 20%, rgba(220,38,38,0.6), transparent 60%), radial-gradient(circle at 78% 75%, rgba(250,204,21,0.48), rgba(249,115,22,0.42), transparent 68%)',
+        }}
+      />
+
+      {/* Rounded 4-corner frame */}
+      <div className="relative aspect-square w-full rounded-[28px] overflow-hidden border border-amber-300/30 bg-[#170e09] shadow-2xl shadow-black/60">
+        {imageUrl ? (
+          <>
+            <motion.img
+              initial={{ opacity: 0, scale: 1.03 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.45, ease: 'easeOut' }}
+              src={imageUrl}
+              alt="Hình ảnh tạo bởi Tami AI"
+              className="w-full h-full object-cover"
+            />
+            {onDownload && (
+              <div className="absolute bottom-3 right-3 flex items-center gap-1.5">
+                <a
+                  href={imageUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="h-8 px-3 rounded-full bg-black/55 hover:bg-black/75 backdrop-blur-md border border-white/15 text-[11px] font-semibold text-white inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <ImageIcon className="w-3.5 h-3.5" />
+                  <span>Xem lớn</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={onDownload}
+                  aria-label="Tải ảnh"
+                  className="w-8 h-8 rounded-full bg-black/55 hover:bg-black/75 backdrop-blur-md border border-white/15 text-white flex items-center justify-center transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="relative w-full h-full flex flex-col justify-between p-4">
+            {/* Animated warm backdrop inside preview */}
+            <motion.div
+              aria-hidden="true"
+              animate={{
+                opacity: [0.45, 0.78, 0.45],
+                scale: [1, 1.08, 1],
+              }}
+              transition={{ duration: 3.4, repeat: Infinity, ease: 'easeInOut' }}
+              className="absolute inset-0 pointer-events-none"
+              style={{
+                background:
+                  'radial-gradient(circle at 22% 22%, rgba(239,68,68,0.45), transparent 55%), radial-gradient(circle at 80% 35%, rgba(249,115,22,0.48), transparent 58%), radial-gradient(circle at 48% 82%, rgba(250,204,21,0.38), transparent 60%)',
+              }}
+            />
+
+            {/* Soft shimmer sweep */}
+            <motion.div
+              aria-hidden="true"
+              animate={{ x: ['-100%', '120%'] }}
+              transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
+              className="absolute inset-y-0 w-1/2 pointer-events-none bg-gradient-to-r from-transparent via-white/[0.08] to-transparent skew-x-[-18deg]"
+            />
+
+            {/* Top row: 2 glowing star dots + live percentage */}
+            <div className="relative z-10 flex items-center justify-between">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-black/35 backdrop-blur-md border border-amber-200/20">
+                <motion.span
+                  animate={{ scale: [0.85, 1.2, 0.85], opacity: [0.7, 1, 0.7] }}
+                  transition={{ duration: 1.5, repeat: Infinity, ease: 'easeInOut' }}
+                  className="w-2.5 h-2.5 rounded-full bg-gradient-to-br from-amber-200 via-orange-400 to-red-500 shadow-[0_0_10px_rgba(251,191,36,0.9)] flex items-center justify-center"
+                >
+                  <span className="w-1 h-1 rounded-full bg-white" />
+                </motion.span>
+                <motion.span
+                  animate={{ scale: [1.1, 0.8, 1.1], opacity: [0.95, 0.6, 0.95] }}
+                  transition={{ duration: 1.5, repeat: Infinity, ease: 'easeInOut', delay: 0.45 }}
+                  className="w-2 h-2 rounded-full bg-gradient-to-br from-yellow-100 via-amber-300 to-orange-500 shadow-[0_0_8px_rgba(249,115,22,0.85)]"
+                />
+              </div>
+
+              <span className="px-2.5 py-1 rounded-full bg-black/40 backdrop-blur-md border border-amber-300/25 font-mono text-[12px] font-bold text-amber-100 tabular-nums">
+                {pct}%
+              </span>
+            </div>
+
+            {/* Center subtle image frame placeholder */}
+            <div className="relative z-10 flex flex-col items-center justify-center gap-2 text-center">
+              <div className="w-12 h-12 rounded-2xl bg-white/[0.08] border border-amber-200/20 backdrop-blur-sm flex items-center justify-center">
+                <Sparkles className="w-5 h-5 text-amber-200 animate-pulse" />
+              </div>
+              <p className="text-[12px] font-medium text-amber-50/90 drop-shadow-sm">
+                {caption}
+              </p>
+            </div>
+
+            {/* Bottom progress bar */}
+            <div className="relative z-10 space-y-1.5">
+              <div className="h-1.5 w-full rounded-full bg-black/40 overflow-hidden border border-white/10">
+                <motion.div
+                  className="h-full rounded-full bg-gradient-to-r from-red-500 via-orange-400 to-amber-300"
+                  animate={{ width: `${Math.max(4, pct)}%` }}
+                  transition={{ duration: 0.35, ease: 'easeOut' }}
+                />
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
 }
 
 export function TamiAiPage() {
@@ -213,6 +542,7 @@ export function TamiAiPage() {
   const [sidebarOpenMobile, setSidebarOpenMobile] = useState(false);
   const [sidebarCollapsedDesktop, setSidebarCollapsedDesktop] = useState(false);
   const [modeDropdownOpen, setModeDropdownOpen] = useState(false);
+  const [quotaModalOpen, setQuotaModalOpen] = useState(false);
   const [toolSheetOpen, setToolSheetOpen] = useState(false);
   const [cloudModalOpen, setCloudModalOpen] = useState(false);
 
@@ -269,9 +599,53 @@ export function TamiAiPage() {
   }, [quota, nowTickMs, serverClockOffsetMs]);
 
   const isGloballyLocked = Boolean(quota?.locked && effectiveRemainingLockMs > 0);
-  const activeModeRemaining = quota
-    ? (quota.remaining[activeMode] ?? currentModeDef.quotaLimit)
-    : currentModeDef.quotaLimit;
+
+  const isModeExhausted = useCallback(
+    (modeId: TamiAiModeId, snap: TamiAiQuotaSnapshot | null = quota): boolean => {
+      if (!snap) return false;
+      return (snap.remaining[modeId] ?? 0) <= 0;
+    },
+    [quota]
+  );
+
+  const nonHydrogenAvailableCount = useMemo(() => {
+    if (!quota || isGloballyLocked) return 0;
+    return TAMI_AI_MODES.filter((m) => {
+      if (m.id === 'hydrogen') return false;
+      if (m.id === 'titanium' && !isAdmin) return false;
+      return (quota.remaining[m.id] ?? m.quotaLimit) > 0;
+    }).length;
+  }, [quota, isGloballyLocked, isAdmin]);
+
+  const applyQuotaSnapshot = useCallback(
+    (nextQuota: TamiAiQuotaSnapshot, adminFlag?: boolean) => {
+      const allowed = typeof adminFlag === 'boolean' ? adminFlag : isAdmin;
+      setQuota(nextQuota);
+      setServerClockOffsetMs(nextQuota.serverTimeMs - Date.now());
+      const nowLocked = Boolean(
+        nextQuota.locked &&
+          nextQuota.unlockAtMs &&
+          nextQuota.unlockAtMs > nextQuota.serverTimeMs
+      );
+      setActiveMode((prev) => {
+        if (prev === 'titanium' && !allowed) return 'hydrogen';
+        if (nowLocked && prev !== 'hydrogen') {
+          setModeDropdownOpen(false);
+          return 'hydrogen';
+        }
+        if (prev !== 'hydrogen' && (nextQuota.remaining[prev] ?? 0) <= 0) {
+          setModeDropdownOpen(false);
+          pushToast(
+            `Đã dùng hết 100% hạn mức ${TAMI_AI_MODE_MAP[prev].shortName}. Hệ thống đã tự chuyển về Hydrogen.`,
+            'info'
+          );
+          return 'hydrogen';
+        }
+        return prev;
+      });
+    },
+    [isAdmin, pushToast]
+  );
 
   const selectModeSafe = useCallback(
     (modeId: TamiAiModeId, adminOverride?: boolean): boolean => {
@@ -280,24 +654,38 @@ export function TamiAiPage() {
         pushToast(TITANIUM_ADMIN_ONLY_MESSAGE, 'info');
         return false;
       }
+      if (isGloballyLocked && modeId !== 'hydrogen') {
+        pushToast(
+          `Các chế độ nâng cao đang khóa. Mở lại sau ${formatCountdownHhMmSs(effectiveRemainingLockMs)}.`,
+          'info'
+        );
+        setActiveMode('hydrogen');
+        setModeDropdownOpen(false);
+        return false;
+      }
+      if (modeId !== 'hydrogen' && isModeExhausted(modeId)) {
+        pushToast(
+          `${TAMI_AI_MODE_MAP[modeId].shortName} đã dùng hết 100% hạn mức. Đang giữ chế độ Hydrogen.`,
+          'info'
+        );
+        setActiveMode('hydrogen');
+        setModeDropdownOpen(false);
+        return false;
+      }
       setActiveMode(modeId);
       return true;
     },
-    [isAdmin, pushToast]
+    [isAdmin, isGloballyLocked, effectiveRemainingLockMs, isModeExhausted, pushToast]
   );
 
   const refreshStatus = useCallback(async () => {
     const res = await fetchTamiAiStatus();
     if (res.ok) {
       const nextAdmin = Boolean(res.data.isAdmin);
-      setQuota(res.data.quota);
-      setServerClockOffsetMs(res.data.quota.serverTimeMs - Date.now());
       setIsAdmin(nextAdmin);
-      if (!nextAdmin) {
-        setActiveMode((prev) => (prev === 'titanium' ? 'hydrogen' : prev));
-      }
+      applyQuotaSnapshot(res.data.quota, nextAdmin);
     }
-  }, []);
+  }, [applyQuotaSnapshot]);
 
   const refreshConversations = useCallback(async () => {
     const list = await fetchAiConversations();
@@ -377,10 +765,15 @@ export function TamiAiPage() {
     el.style.height = `${Math.min(el.scrollHeight, 124)}px`;
   }, [inputText]);
 
+  const imageProgressTimerRef = useRef<number | null>(null);
+
   useEffect(() => {
     return () => {
       abortRef.current?.abort();
       recognitionRef.current?.stop?.();
+      if (imageProgressTimerRef.current) {
+        window.clearInterval(imageProgressTimerRef.current);
+      }
       if (cameraStreamRef.current) {
         cameraStreamRef.current.getTracks().forEach((t) => t.stop());
       }
@@ -682,14 +1075,24 @@ export function TamiAiPage() {
     }
   }, [inputText, isListening, pushToast]);
 
+  const stopImageProgressTimer = useCallback(() => {
+    if (imageProgressTimerRef.current) {
+      window.clearInterval(imageProgressTimerRef.current);
+      imageProgressTimerRef.current = null;
+    }
+  }, []);
+
   const handleStopStream = useCallback(() => {
     abortRef.current?.abort();
+    stopImageProgressTimer();
     setIsStreaming(false);
     setStreamingStatusLabel(null);
     setMessages((prev) =>
-      prev.map((m) => (m.status === 'streaming' ? { ...m, status: 'done' } : m))
+      prev.map((m) =>
+        m.status === 'streaming' ? { ...m, status: 'done', isGeneratingImage: false } : m
+      )
     );
-  }, []);
+  }, [stopImageProgressTimer]);
 
   const handleSend = useCallback(
     async (overridePrompt?: string) => {
@@ -716,7 +1119,16 @@ export function TamiAiPage() {
       }
 
       if (quota && quota.remaining[activeMode] <= 0) {
-        pushToast(`Bạn đã dùng hết lượt của ${currentModeDef.displayName}.`, 'error');
+        if (activeMode !== 'hydrogen') {
+          setActiveMode('hydrogen');
+          setModeDropdownOpen(false);
+          pushToast(
+            `Đã dùng hết 100% hạn mức ${currentModeDef.shortName}. Hệ thống đã tự chuyển về Hydrogen.`,
+            'info'
+          );
+        } else {
+          pushToast(`Bạn đã dùng hết hạn mức của ${currentModeDef.displayName}.`, 'error');
+        }
         return;
       }
 
@@ -727,7 +1139,12 @@ export function TamiAiPage() {
 
       const modeToSend = activeMode;
       const currentAttachments = attachments;
-      const shouldGenerateImage = imageGenMode;
+      const shouldGenerateImage = imageGenMode || isImagePromptText(rawPrompt);
+      const isHeavyTask =
+        !shouldGenerateImage && detectHeavyTask(modeToSend, rawPrompt, currentAttachments.length);
+      const thinkingSteps = isHeavyTask
+        ? buildThinkingSteps(modeToSend, rawPrompt, currentAttachments)
+        : [];
       const historyForApi = messages
         .filter((m) => m.status !== 'error' && m.text.trim())
         .slice(-14)
@@ -740,6 +1157,7 @@ export function TamiAiPage() {
       const now = Date.now();
       const userMsgId = `u_${now}`;
       const assistantMsgId = `a_${now + 1}`;
+      const effectivePrompt = rawPrompt || 'Hãy phân tích nội dung đính kèm.';
 
       const summaryList: TamiAiAttachmentMeta[] = currentAttachments.map((a) => ({
         id: a.id,
@@ -769,15 +1187,42 @@ export function TamiAiPage() {
         mode: modeToSend,
         createdAtMs: now + 1,
         status: 'streaming',
+        isHeavyTask,
+        isGeneratingImage: shouldGenerateImage,
+        imageProgress: shouldGenerateImage ? 8 : undefined,
+        thinkingSteps,
       };
 
-      setMessages([...messages, userMsg, placeholderAssistant]);
+      const baseMessages = [...messages, userMsg];
+      setMessages([...baseMessages, placeholderAssistant]);
       setActiveView('chat');
       setInputText('');
       setAttachments([]);
       setImageGenMode(false);
       setIsStreaming(true);
-      setStreamingStatusLabel(shouldGenerateImage ? 'Đang tạo hình ảnh...' : 'Đang xử lý...');
+      setStreamingStatusLabel(null);
+
+      // Drive smooth realistic percentage progression while image generates
+      stopImageProgressTimer();
+      let liveImagePct = 8;
+      if (shouldGenerateImage) {
+        imageProgressTimerRef.current = window.setInterval(() => {
+          liveImagePct =
+            liveImagePct < 45
+              ? liveImagePct + 6
+              : liveImagePct < 75
+                ? liveImagePct + 3.5
+                : liveImagePct < 94
+                  ? liveImagePct + 1.4
+                  : Math.min(97, liveImagePct + 0.35);
+          const rounded = Math.round(liveImagePct);
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === assistantMsgId && !m.imageUrl ? { ...m, imageProgress: rounded } : m
+            )
+          );
+        }, 320);
+      }
 
       const controller = new AbortController();
       abortRef.current = controller;
@@ -788,13 +1233,15 @@ export function TamiAiPage() {
       await streamTamiAiMessage(
         {
           mode: modeToSend,
-          prompt: rawPrompt || 'Hãy phân tích nội dung đính kèm.',
+          prompt: effectivePrompt,
           history: historyForApi,
           attachments: currentAttachments,
           generateImage: shouldGenerateImage,
         },
         {
-          onStatus: (label) => setStreamingStatusLabel(label),
+          onStatus: (label) => {
+            if (isHeavyTask) setStreamingStatusLabel(label);
+          },
           onDelta: (chunk) => {
             accumulatedText += chunk;
             setMessages((prev) =>
@@ -803,21 +1250,25 @@ export function TamiAiPage() {
           },
           onImage: (url) => {
             receivedImageUrl = url;
+            stopImageProgressTimer();
             setMessages((prev) =>
-              prev.map((m) => (m.id === assistantMsgId ? { ...m, imageUrl: url } : m))
+              prev.map((m) =>
+                m.id === assistantMsgId
+                  ? { ...m, imageUrl: url, imageProgress: 100, isGeneratingImage: false }
+                  : m
+              )
             );
           },
           onQuota: (nextQuota) => {
-            setQuota(nextQuota);
-            setServerClockOffsetMs(nextQuota.serverTimeMs - Date.now());
+            applyQuotaSnapshot(nextQuota);
           },
           onDone: (done) => {
+            stopImageProgressTimer();
             const finalText = done.text || accumulatedText;
             const finalImage = done.imageUrl || receivedImageUrl;
             const report = done.attachmentReport;
             if (done.quota) {
-              setQuota(done.quota);
-              setServerClockOffsetMs(done.quota.serverTimeMs - Date.now());
+              applyQuotaSnapshot(done.quota);
             }
             setIsStreaming(false);
             setStreamingStatusLabel(null);
@@ -833,21 +1284,30 @@ export function TamiAiPage() {
                   }
                 : userMsg;
 
+            const dynamicSuggestions = buildContextualSuggestions(
+              modeToSend,
+              effectivePrompt,
+              finalText
+            );
+
             const completedAssistant: TamiAiConversationMessage = {
               ...placeholderAssistant,
               text: finalText,
               imageUrl: finalImage,
               attachmentReport: report,
               status: 'done',
+              isGeneratingImage: false,
+              imageProgress: finalImage ? 100 : undefined,
+              suggestions: dynamicSuggestions,
             };
             const finalMessages = [...messages, enrichedUserMsg, completedAssistant];
             setMessages(finalMessages);
             void persistConversation(convIdForTurn, finalMessages, modeToSend);
           },
           onError: (err) => {
+            stopImageProgressTimer();
             if (err.quota) {
-              setQuota(err.quota);
-              setServerClockOffsetMs(err.quota.serverTimeMs - Date.now());
+              applyQuotaSnapshot(err.quota);
             }
             if (err.code === 'TITANIUM_ADMIN_ONLY') {
               setActiveMode('hydrogen');
@@ -863,6 +1323,7 @@ export function TamiAiPage() {
                       text: err.message,
                       attachmentReport: err.attachmentReport,
                       status: 'error',
+                      isGeneratingImage: false,
                     }
                   : m
               )
@@ -883,12 +1344,15 @@ export function TamiAiPage() {
       quota,
       activeMode,
       currentModeDef.displayName,
+      currentModeDef.shortName,
       isListening,
       imageGenMode,
       messages,
       persistConversation,
       activeConvId,
       pushToast,
+      applyQuotaSnapshot,
+      stopImageProgressTimer,
     ]
   );
 
@@ -979,21 +1443,22 @@ export function TamiAiPage() {
           {TAMI_AI_MODES.map((m) => {
             const active = activeMode === m.id;
             const lockedForUser = m.id === 'titanium' && !isAdmin;
-            const rem = quota?.remaining[m.id] ?? m.quotaLimit;
+            const exhausted = m.id !== 'hydrogen' && isModeExhausted(m.id);
+            const blocked = lockedForUser || exhausted || (isGloballyLocked && m.id !== 'hydrogen');
             return (
               <button
                 key={m.id}
                 type="button"
-                disabled={isGloballyLocked}
-                aria-disabled={lockedForUser || undefined}
+                disabled={exhausted || (isGloballyLocked && m.id !== 'hydrogen')}
+                aria-disabled={blocked || undefined}
                 onClick={() => {
                   if (selectModeSafe(m.id)) {
                     setSidebarOpenMobile(false);
                   }
                 }}
-                className={`w-full px-2.5 py-2 rounded-xl flex items-center justify-between gap-2 text-left transition-colors disabled:opacity-45 ${
-                  lockedForUser
-                    ? 'opacity-55 text-orange-200/50 hover:bg-white/[0.03]'
+                className={`w-full px-2.5 py-2 rounded-xl flex items-center justify-between gap-2 text-left transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
+                  blocked
+                    ? 'opacity-50 text-orange-200/50 hover:bg-white/[0.03]'
                     : active
                       ? 'bg-gradient-to-r from-red-500/20 via-orange-500/20 to-amber-400/15 border border-orange-400/35 text-white'
                       : 'text-orange-100/70 hover:bg-white/[0.05] border border-transparent'
@@ -1003,7 +1468,7 @@ export function TamiAiPage() {
                   <ModeIcon
                     mode={m.id}
                     className={`w-3.5 h-3.5 shrink-0 ${
-                      lockedForUser
+                      blocked
                         ? 'text-orange-200/45'
                         : active
                           ? 'text-amber-300'
@@ -1011,11 +1476,13 @@ export function TamiAiPage() {
                     }`}
                   />
                   <span className="text-xs font-medium truncate">{m.shortName}</span>
-                  {lockedForUser && <Lock className="w-3 h-3 text-orange-200/50 shrink-0" />}
+                  {blocked && <Lock className="w-3 h-3 text-orange-200/50 shrink-0" />}
                 </span>
-                <span className="font-mono text-[10.5px] text-orange-200/50 shrink-0">
-                  {lockedForUser ? 'Admin' : rem.toLocaleString('vi-VN')}
-                </span>
+                {exhausted && (
+                  <span className="text-[9.5px] font-semibold text-red-300/85 shrink-0">
+                    Hết
+                  </span>
+                )}
               </button>
             );
           })}
@@ -1224,21 +1691,23 @@ export function TamiAiPage() {
                       {TAMI_AI_MODES.map((m) => {
                         const selected = m.id === activeMode;
                         const lockedForUser = m.id === 'titanium' && !isAdmin;
-                        const remaining = quota?.remaining[m.id] ?? m.quotaLimit;
+                        const exhausted = m.id !== 'hydrogen' && isModeExhausted(m.id);
+                        const blocked =
+                          lockedForUser || exhausted || (isGloballyLocked && m.id !== 'hydrogen');
                         return (
                           <button
                             key={m.id}
                             type="button"
-                            disabled={isGloballyLocked}
-                            aria-disabled={lockedForUser || undefined}
+                            disabled={exhausted || (isGloballyLocked && m.id !== 'hydrogen')}
+                            aria-disabled={blocked || undefined}
                             onClick={() => {
                               if (selectModeSafe(m.id)) {
                                 setModeDropdownOpen(false);
                               }
                             }}
-                            className={`w-full px-2.5 py-2 rounded-xl text-left flex items-start gap-2.5 transition-colors disabled:opacity-45 ${
-                              lockedForUser
-                                ? 'opacity-60 hover:bg-white/[0.04]'
+                            className={`w-full px-2.5 py-2 rounded-xl text-left flex items-start gap-2.5 transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
+                              blocked
+                                ? 'opacity-55 hover:bg-white/[0.04]'
                                 : selected
                                   ? 'bg-gradient-to-r from-red-500/22 via-orange-500/20 to-amber-400/15 border border-orange-400/35'
                                   : 'hover:bg-white/[0.05] border border-transparent'
@@ -1246,12 +1715,12 @@ export function TamiAiPage() {
                           >
                             <div
                               className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
-                                lockedForUser
+                                blocked
                                   ? 'bg-white/[0.06] text-orange-200/50'
                                   : 'bg-gradient-to-br from-red-600/30 via-orange-500/30 to-amber-400/25 text-amber-300'
                               }`}
                             >
-                              {lockedForUser ? (
+                              {blocked ? (
                                 <Lock className="w-3.5 h-3.5" />
                               ) : (
                                 <ModeIcon mode={m.id} className="w-4 h-4" />
@@ -1261,23 +1730,20 @@ export function TamiAiPage() {
                               <div className="flex items-center justify-between gap-2">
                                 <span className="text-[12.5px] font-semibold text-white truncate flex items-center gap-1.5">
                                   <span>{m.displayName}</span>
-                                  {lockedForUser && <Lock className="w-3 h-3 text-orange-200/50" />}
+                                  {blocked && <Lock className="w-3 h-3 text-orange-200/50" />}
                                 </span>
-                                {selected && !lockedForUser && (
+                                {selected && !blocked && (
                                   <Check className="w-4 h-4 text-amber-400 shrink-0" />
                                 )}
                               </div>
                               <p className="text-[10.5px] text-orange-200/55 leading-snug mt-0.5">
-                                {lockedForUser ? (
-                                  'Chỉ dành cho quản trị viên'
-                                ) : (
-                                  <>
-                                    {m.subtitle} ·{' '}
-                                    <span className="font-mono text-orange-100/85">
-                                      {remaining.toLocaleString('vi-VN')}/{m.quotaLimit.toLocaleString('vi-VN')}
-                                    </span>
-                                  </>
-                                )}
+                                {lockedForUser
+                                  ? 'Chỉ dành cho quản trị viên'
+                                  : exhausted
+                                    ? 'Đã dùng hết hạn mức · Đã khóa'
+                                    : isGloballyLocked && m.id !== 'hydrogen'
+                                      ? 'Tạm khóa do giới hạn sử dụng'
+                                      : m.subtitle}
                               </p>
                             </div>
                           </button>
@@ -1291,6 +1757,17 @@ export function TamiAiPage() {
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setQuotaModalOpen(true);
+                void refreshStatus();
+              }}
+              aria-label="Cài đặt hạn mức"
+              className="w-9 h-9 rounded-full bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-orange-100 transition-colors"
+            >
+              <Settings className="w-[17px] h-[17px]" />
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -1330,10 +1807,10 @@ export function TamiAiPage() {
           </div>
         </header>
 
-        {/* Quota / Titanium Lock Row (strictly in normal flow, never overlaps content) */}
-        <div className="shrink-0 px-3 sm:px-5 py-2 flex items-center justify-center border-b border-orange-200/[0.05]">
-          {isGloballyLocked ? (
-            <div className="w-full max-w-xl px-3.5 py-2 rounded-xl bg-red-600/20 border border-red-400/40 text-red-100 text-xs font-medium flex items-center justify-center gap-2 text-center">
+        {/* Show lock notice ONLY when globally locked (quota counts live inside Settings modal) */}
+        {isGloballyLocked && (
+          <div className="shrink-0 px-3 sm:px-5 py-2 flex items-center justify-center border-b border-red-400/15 bg-red-950/25">
+            <div className="w-full max-w-xl px-3.5 py-1.5 rounded-xl bg-red-600/20 border border-red-400/40 text-red-100 text-xs font-medium flex items-center justify-center gap-2 text-center">
               <Lock className="w-3.5 h-3.5 shrink-0 text-red-300" />
               <span>
                 Tạm khóa giới hạn · mở khóa sau{' '}
@@ -1342,24 +1819,8 @@ export function TamiAiPage() {
                 </strong>
               </span>
             </div>
-          ) : (
-            <div className="inline-flex items-center gap-2 text-[11px] text-orange-200/65">
-              <span className="w-1.5 h-1.5 rounded-full bg-gradient-to-r from-red-500 via-orange-400 to-amber-300" />
-              <span>
-                {currentModeDef.shortName}:{' '}
-                <strong className="font-mono text-amber-200">
-                  {activeModeRemaining.toLocaleString('vi-VN')}
-                </strong>
-                /{currentModeDef.quotaLimit.toLocaleString('vi-VN')} lượt
-              </span>
-              {activeMode === 'titanium' && (
-                <span className="hidden sm:inline text-amber-300/80">
-                  · Khóa toàn bộ 5 giờ sau 1 lượt
-                </span>
-              )}
-            </div>
-          )}
-        </div>
+          </div>
+        )}
 
         {/* Scrollable Content Body */}
         <main className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 sm:px-6">
@@ -1556,22 +2017,23 @@ export function TamiAiPage() {
                 </p>
               </motion.div>
 
-              {/* Quick Starter Prompts */}
+              {/* 3 Automatic Left-Aligned Starter Suggestions */}
               <motion.div
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.3, delay: 0.12 }}
-                className="flex flex-wrap items-center justify-center gap-2 max-w-lg"
+                className="w-full max-w-md flex flex-col items-start gap-2 pt-1"
               >
-                {currentModeDef.samplePrompts.map((sample) => (
+                {currentModeDef.samplePrompts.slice(0, 3).map((sample) => (
                   <button
                     key={sample}
                     type="button"
                     disabled={isGloballyLocked}
                     onClick={() => void handleSend(sample)}
-                    className="px-4 py-2 rounded-full bg-white/[0.06] hover:bg-gradient-to-r hover:from-red-500/20 hover:via-orange-500/20 hover:to-amber-400/20 border border-orange-200/15 hover:border-orange-400/40 text-xs sm:text-[13px] font-medium text-orange-50 transition-all disabled:opacity-45"
+                    className="max-w-full px-3.5 py-2.5 rounded-2xl rounded-tl-md bg-white/[0.05] hover:bg-gradient-to-r hover:from-red-500/18 hover:via-orange-500/18 hover:to-amber-400/15 border border-orange-200/12 hover:border-orange-400/38 text-left text-[13px] font-medium text-orange-50 inline-flex items-center gap-2.5 transition-all disabled:opacity-45"
                   >
-                    {sample}
+                    <CornerDownRight className="w-3.5 h-3.5 text-amber-300/85 shrink-0" />
+                    <span className="leading-snug">{sample}</span>
                   </button>
                 ))}
               </motion.div>
@@ -1663,30 +2125,44 @@ export function TamiAiPage() {
                   );
                 }
 
+                const prevUserMsg = idx > 0 && messages[idx - 1]?.role === 'user' ? messages[idx - 1] : null;
                 const followUps = isLastAssistant
-                  ? getFollowUpSuggestions(msg.mode, msg.text)
+                  ? msg.suggestions && msg.suggestions.length === 3
+                    ? msg.suggestions
+                    : buildContextualSuggestions(msg.mode, prevUserMsg?.text || '', msg.text)
                   : [];
+
+                const isWaitingFirstToken = msg.status === 'streaming' && !msg.text && !msg.imageUrl;
+                const showImageCard = Boolean(msg.isGeneratingImage || msg.imageUrl);
+
+                const handleDownloadGeneratedImage = async () => {
+                  if (!msg.imageUrl) return;
+                  try {
+                    const link = document.createElement('a');
+                    link.href = msg.imageUrl;
+                    link.download = `tami-ai-${msg.id}.png`;
+                    document.body.appendChild(link);
+                    link.click();
+                    link.remove();
+                  } catch {
+                    pushToast('Không thể tải ảnh lúc này.', 'error');
+                  }
+                };
 
                 return (
                   <motion.div
                     key={msg.id}
                     initial={{ opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className="flex items-start gap-2.5 sm:gap-3"
+                    className="flex flex-col items-start gap-2.5"
                   >
-                    <div className="pt-0.5 shrink-0">
-                      <TamiAiCircularLogo size={28} />
-                    </div>
-                    <div className="min-w-0 flex-1 space-y-2.5">
-                      {msg.status === 'streaming' && !msg.text && (
-                        <div className="inline-flex items-center gap-2 text-xs text-orange-200/75 py-1.5">
-                          <span className="flex items-center gap-1">
-                            <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-bounce [animation-delay:-0.2s]" />
-                            <span className="w-1.5 h-1.5 rounded-full bg-orange-400 animate-bounce [animation-delay:-0.1s]" />
-                            <span className="w-1.5 h-1.5 rounded-full bg-amber-300 animate-bounce" />
-                          </span>
-                          <span>{streamingStatusLabel || 'Đang suy nghĩ...'}</span>
-                        </div>
+                    <div className="w-full min-w-0 space-y-2.5">
+                      {isWaitingFirstToken && !msg.isGeneratingImage && (
+                        <ThinkingIndicator
+                          isHeavy={Boolean(msg.isHeavyTask)}
+                          steps={msg.thinkingSteps || []}
+                          serverLabel={streamingStatusLabel}
+                        />
                       )}
 
                       {msg.status === 'error' ? (
@@ -1695,6 +2171,14 @@ export function TamiAiPage() {
                         </div>
                       ) : (
                         <>
+                          {showImageCard && (
+                            <ImageGenerationCard
+                              progress={msg.imageProgress ?? (msg.imageUrl ? 100 : 12)}
+                              imageUrl={msg.imageUrl}
+                              isDone={msg.status === 'done'}
+                              onDownload={() => void handleDownloadGeneratedImage()}
+                            />
+                          )}
                           {msg.text && <TamiAiMarkdown text={msg.text} />}
                           {msg.attachmentReport &&
                             msg.attachmentReport.some(
@@ -1719,13 +2203,6 @@ export function TamiAiPage() {
                                 </ul>
                               </div>
                             )}
-                          {msg.imageUrl && (
-                            <img
-                              src={msg.imageUrl}
-                              alt="Hình ảnh tạo bởi Tami AI"
-                              className="max-w-full sm:max-w-md rounded-2xl border border-orange-300/20 shadow-xl"
-                            />
-                          )}
                         </>
                       )}
 
@@ -1778,17 +2255,18 @@ export function TamiAiPage() {
                         </div>
                       )}
 
+                      {/* 3 Automatic Left-Aligned Follow-Up Suggestions */}
                       {followUps.length > 0 && !isGloballyLocked && (
-                        <div className="pt-1 flex flex-wrap gap-1.5">
-                          {followUps.map((sug) => (
+                        <div className="pt-1 flex flex-col items-start gap-1.5">
+                          {followUps.slice(0, 3).map((sug) => (
                             <button
                               key={sug}
                               type="button"
                               onClick={() => void handleSend(sug)}
-                              className="px-3 py-1.5 rounded-full bg-white/[0.05] hover:bg-orange-500/18 border border-orange-200/12 hover:border-orange-400/35 text-[11.5px] font-medium text-orange-100 inline-flex items-center gap-1.5 transition-colors"
+                              className="max-w-full px-3.5 py-2 rounded-2xl rounded-tl-md bg-white/[0.045] hover:bg-orange-500/16 border border-orange-200/12 hover:border-orange-400/35 text-left text-[12.5px] font-medium text-orange-50 inline-flex items-center gap-2 transition-colors"
                             >
-                              <span>{sug}</span>
-                              <ArrowRight className="w-3 h-3 text-amber-300 shrink-0" />
+                              <CornerDownRight className="w-3.5 h-3.5 text-amber-300/85 shrink-0" />
+                              <span className="leading-snug">{sug}</span>
                             </button>
                           ))}
                         </div>
@@ -2214,6 +2692,166 @@ export function TamiAiPage() {
                 >
                   {deleteBusy ? 'Đang xóa...' : 'Xóa'}
                 </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Quota Settings Modal */}
+      <AnimatePresence>
+        {quotaModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setQuotaModalOpen(false)}
+              className="absolute inset-0 bg-black/75 backdrop-blur-sm"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 8 }}
+              className="relative z-10 w-full max-w-md rounded-3xl bg-[#160e0a] border border-orange-300/25 shadow-2xl overflow-hidden"
+            >
+              <div className="px-5 py-4 border-b border-orange-200/10 flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-red-600/30 via-orange-500/30 to-amber-400/25 text-amber-300 flex items-center justify-center">
+                    <Settings className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-white">Hạn mức sử dụng Tami AI</h3>
+                    <p className="text-[11px] text-orange-200/55">
+                      Tự tính trên hệ thống theo từng tài khoản
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setQuotaModalOpen(false)}
+                  aria-label="Đóng cài đặt hạn mức"
+                  className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-orange-100"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-3.5 max-h-[70vh] overflow-y-auto">
+                {isGloballyLocked && (
+                  <div className="p-3 rounded-2xl bg-red-600/15 border border-red-400/35 text-xs text-red-100 flex items-center gap-2">
+                    <Lock className="w-4 h-4 shrink-0 text-red-300" />
+                    <span>
+                      Hệ thống đang tạm khóa giới hạn · mở lại sau{' '}
+                      <strong className="font-mono text-amber-200">
+                        {formatCountdownHhMmSs(effectiveRemainingLockMs)}
+                      </strong>
+                    </span>
+                  </div>
+                )}
+
+                {TAMI_AI_MODES.map((m) => {
+                  const lockedForUser = m.id === 'titanium' && !isAdmin;
+                  const limit = quota?.limits[m.id] ?? m.quotaLimit;
+                  const used = quota?.used[m.id] ?? 0;
+                  const remaining = quota?.remaining[m.id] ?? limit;
+                  const pctUsed =
+                    limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
+                  const exhausted = remaining <= 0;
+
+                  return (
+                    <div
+                      key={m.id}
+                      className={`p-3.5 rounded-2xl border space-y-2 ${
+                        lockedForUser
+                          ? 'bg-white/[0.025] border-orange-200/8 opacity-65'
+                          : exhausted
+                            ? 'bg-red-950/25 border-red-400/35'
+                            : 'bg-white/[0.04] border-orange-200/10'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <ModeIcon
+                            mode={m.id}
+                            className={`w-4 h-4 shrink-0 ${
+                              lockedForUser
+                                ? 'text-orange-200/45'
+                                : exhausted
+                                  ? 'text-red-300'
+                                  : 'text-amber-300'
+                            }`}
+                          />
+                          <span className="text-[13px] font-semibold text-white truncate">
+                            {m.displayName}
+                          </span>
+                          {(lockedForUser || exhausted) && (
+                            <Lock className="w-3 h-3 text-orange-200/55 shrink-0" />
+                          )}
+                        </div>
+                        {lockedForUser ? (
+                          <span className="text-[10.5px] font-medium text-orange-200/55 shrink-0">
+                            Admin
+                          </span>
+                        ) : (
+                          <span
+                            className={`font-mono text-[11.5px] font-bold shrink-0 tabular-nums ${
+                              exhausted ? 'text-red-300' : 'text-amber-200'
+                            }`}
+                          >
+                            {pctUsed}% đã dùng
+                          </span>
+                        )}
+                      </div>
+
+                      {lockedForUser ? (
+                        <p className="text-[11px] text-orange-200/50">
+                          Chế độ chuyên biệt chỉ dành cho quản trị viên.
+                        </p>
+                      ) : (
+                        <>
+                          <div className="h-2 w-full rounded-full bg-black/45 overflow-hidden border border-white/5">
+                            <div
+                              className={`h-full rounded-full transition-all duration-300 ${
+                                exhausted
+                                  ? 'bg-red-500'
+                                  : pctUsed >= 80
+                                    ? 'bg-gradient-to-r from-orange-500 to-red-500'
+                                    : 'bg-gradient-to-r from-red-500 via-orange-400 to-amber-300'
+                              }`}
+                              style={{ width: `${Math.max(pctUsed > 0 ? 3 : 0, pctUsed)}%` }}
+                            />
+                          </div>
+                          <div className="flex items-center justify-between text-[11px] text-orange-200/65">
+                            <span>
+                              Còn{' '}
+                              <strong className="font-mono text-white">
+                                {remaining.toLocaleString('vi-VN')}
+                              </strong>
+                              /{limit.toLocaleString('vi-VN')} lượt
+                            </span>
+                            {exhausted ? (
+                              <span className="text-red-300 font-medium">Đã hết · Đã khóa</span>
+                            ) : (
+                              <span>Đã dùng {used.toLocaleString('vi-VN')}</span>
+                            )}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
+
+                <div className="p-3 rounded-2xl bg-amber-500/8 border border-amber-300/18 text-[11.5px] text-orange-100/75 leading-relaxed">
+                  Khi một chế độ dùng hết <strong className="text-amber-200">100%</strong> hạn mức,
+                  hệ thống sẽ tự khóa chế độ đó và chuyển về{' '}
+                  <strong className="text-white">Hydrogen</strong>.
+                  {nonHydrogenAvailableCount === 0 && !isGloballyLocked && quota && (
+                    <span className="block mt-1 text-red-200 font-medium">
+                      Hiện chỉ còn Hydrogen khả dụng cho tới khi chu kỳ hạn mức đặt lại.
+                    </span>
+                  )}
+                </div>
               </div>
             </motion.div>
           </div>
