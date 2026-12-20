@@ -24,5 +24,5 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "exclude": ["dist", "dev-dist", "server.js"]
+  "exclude": ["dist", "dev-dist", "server.js", "tests"]
 }
