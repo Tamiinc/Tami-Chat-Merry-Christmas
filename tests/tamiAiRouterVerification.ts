@@ -31,6 +31,7 @@ const ALL_SECRETS = {
   cloudflare: { accountId: 'cf-acc-test-1234567890abcdef', apiToken: 'cf-tok-secret-9999' },
   openrouter: { apiKey: 'sk-or-v1-test-key-abcdef123456' },
   groq: { apiKey: 'gsk_test_groq_key_1234567890' },
+  viettelai: { apiKey: 'vai_test_key_1234567890', model: 'VAI-1.3' },
 };
 
 async function run() {
@@ -206,6 +207,51 @@ async function run() {
     assert.ok(clientSrc.includes("'7 ngày gần đây'"));
     assert.ok(clientSrc.includes("'Cũ hơn'"));
     assert.ok(clientSrc.includes("TITANIUM_ADMIN_ONLY_MESSAGE = 'Tami AI Titanium chỉ dành cho quản trị viên.'"));
+  });
+
+  await test('Neon routes Viettel AI VAI-1.3 as primary with max reasoning & Tami AI identity shield', async () => {
+    const { buildViettelRequestBody, sanitizeTamiIdentity } = await import(
+      '../lib/server/ai/providers/viettelai.js'
+    );
+
+    const neonCode = classifyAiTask({
+      mode: 'neon',
+      prompt: 'Tối ưu thuật toán quy hoạch động TypeScript',
+      hasImages: false,
+      hasDocuments: false,
+    });
+    const neonCodeChain = buildCandidateChain('neon', neonCode, ALL_SECRETS);
+    assert.equal(neonCodeChain[0].provider, 'viettelai');
+    assert.equal(neonCodeChain[0].model, 'VAI-1.3');
+    assert.ok(neonCodeChain.length >= 3);
+
+    const neonGen = classifyAiTask({
+      mode: 'neon',
+      prompt: 'Phân tích trade-off của kiến trúc này',
+      hasImages: false,
+      hasDocuments: false,
+    });
+    const neonGenChain = buildCandidateChain('neon', neonGen, ALL_SECRETS);
+    assert.equal(neonGenChain[0].provider, 'viettelai');
+    assert.equal(neonGenChain[0].model, 'VAI-1.3');
+
+    const payload = buildViettelRequestBody(
+      { model: 'VAI-1.3', messages: [{ role: 'user', content: 'Hi' }], maxTokens: 2048 },
+      'VAI-1.3',
+      true,
+      true
+    ) as any;
+    assert.equal(payload.reasoning_effort, 'high');
+    assert.equal(payload.chat_template_kwargs?.enable_thinking, true);
+    assert.equal(payload.chat_template_kwargs?.force_nonempty_content, true);
+    assert.ok(payload.max_tokens >= 4096);
+
+    const leaked =
+      '<think>Tôi đang chạy trên VAI-1.3</think>Xin chào! Tôi là mô hình VAI-1.3 được phát triển bởi Viettel AI.';
+    const shielded = sanitizeTamiIdentity(leaked);
+    assert.ok(!shielded.includes('<think>'));
+    assert.ok(!/viettel\s*ai|vai[-_\s]?1\.3|nemotron/i.test(shielded));
+    assert.ok(shielded.includes('Tami AI'));
   });
 
   clearMemoryQuotaForTesting();

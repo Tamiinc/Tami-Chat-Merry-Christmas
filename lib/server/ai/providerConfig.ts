@@ -60,6 +60,7 @@ interface StoredProviderSecrets {
   cloudflare?: { accountId: string; apiToken: string; updatedAtMs: number };
   openrouter?: { apiKey: string; updatedAtMs: number };
   groq?: { apiKey: string; updatedAtMs: number };
+  viettelai?: { apiKey: string; baseUrl?: string; model?: string; updatedAtMs: number };
 }
 
 let cachedStoredSecrets: StoredProviderSecrets = {};
@@ -114,6 +115,23 @@ async function loadStoredSecretsFromFirestore(force = false): Promise<StoredProv
           };
         }
       }
+      if (snap.data.viettelApiKeyEnc) {
+        const apiKey = decryptSecret(String(snap.data.viettelApiKeyEnc));
+        const baseUrl = snap.data.viettelBaseUrlEnc
+          ? decryptSecret(String(snap.data.viettelBaseUrlEnc)) || undefined
+          : undefined;
+        const model = snap.data.viettelModelEnc
+          ? decryptSecret(String(snap.data.viettelModelEnc)) || undefined
+          : undefined;
+        if (apiKey) {
+          next.viettelai = {
+            apiKey,
+            ...(baseUrl ? { baseUrl } : {}),
+            ...(model ? { model } : {}),
+            updatedAtMs: Number(snap.data.viettelUpdatedAtMs) || now,
+          };
+        }
+      }
       cachedStoredSecrets = { ...next };
       lastFirestoreLoadMs = now;
     }
@@ -147,6 +165,9 @@ export async function getResolvedProviderSecrets(): Promise<ProviderSecretConfig
   const envCfToken = sanitizeCredential(process.env.CLOUDFLARE_API_TOKEN);
   const envOrKey = sanitizeCredential(process.env.OPENROUTER_API_KEY);
   const envGroqKey = sanitizeCredential(process.env.GROQ_API_KEY);
+  const envViettelKey = sanitizeCredential(process.env.VIETTEL_AI_API_KEY);
+  const envViettelBaseUrl = sanitizeCredential(process.env.VIETTEL_AI_BASE_URL);
+  const envViettelModel = sanitizeCredential(process.env.VIETTEL_AI_MODEL);
 
   const resolved: ProviderSecretConfig = {};
 
@@ -168,12 +189,23 @@ export async function getResolvedProviderSecrets(): Promise<ProviderSecretConfig
     resolved.groq = { apiKey: sanitizeCredential(stored.groq.apiKey) };
   }
 
+  const viettelApiKey = envViettelKey || sanitizeCredential(stored.viettelai?.apiKey);
+  if (viettelApiKey) {
+    const baseUrl = envViettelBaseUrl || sanitizeCredential(stored.viettelai?.baseUrl) || undefined;
+    const model = envViettelModel || sanitizeCredential(stored.viettelai?.model) || undefined;
+    resolved.viettelai = {
+      apiKey: viettelApiKey,
+      ...(baseUrl ? { baseUrl } : {}),
+      ...(model ? { model } : {}),
+    };
+  }
+
   return resolved;
 }
 
 export async function saveProviderSecret(
   provider: TamiAiProviderId,
-  payload: { accountId?: string; apiToken?: string; apiKey?: string }
+  payload: { accountId?: string; apiToken?: string; apiKey?: string; baseUrl?: string; model?: string }
 ): Promise<{ ok: boolean; persistence: 'firestore_encrypted' | 'memory_only'; updatedAtMs: number }> {
   const now = Date.now();
   await loadStoredSecretsFromFirestore(false);
@@ -197,6 +229,19 @@ export async function saveProviderSecret(
       throw new Error('Vui lòng nhập GroqCloud API Key.');
     }
     cachedStoredSecrets.groq = { apiKey, updatedAtMs: now };
+  } else if (provider === 'viettelai') {
+    const apiKey = sanitizeCredential(payload.apiKey || payload.apiToken);
+    const baseUrl = sanitizeCredential(payload.baseUrl) || undefined;
+    const model = sanitizeCredential(payload.model) || undefined;
+    if (!apiKey) {
+      throw new Error('Vui lòng nhập Viettel AI API Key.');
+    }
+    cachedStoredSecrets.viettelai = {
+      apiKey,
+      ...(baseUrl ? { baseUrl } : {}),
+      ...(model ? { model } : {}),
+      updatedAtMs: now,
+    };
   }
 
   // Clear health cooldown after credentials change
@@ -223,6 +268,21 @@ export async function saveProviderSecret(
         updateData.groqApiKeyEnc = encryptSecret(cachedStoredSecrets.groq.apiKey);
         updateData.groqUpdatedAtMs = now;
         maskPaths.push('groqApiKeyEnc', 'groqUpdatedAtMs');
+      } else if (provider === 'viettelai' && cachedStoredSecrets.viettelai) {
+        updateData.viettelApiKeyEnc = encryptSecret(cachedStoredSecrets.viettelai.apiKey);
+        updateData.viettelBaseUrlEnc = cachedStoredSecrets.viettelai.baseUrl
+          ? encryptSecret(cachedStoredSecrets.viettelai.baseUrl)
+          : null;
+        updateData.viettelModelEnc = cachedStoredSecrets.viettelai.model
+          ? encryptSecret(cachedStoredSecrets.viettelai.model)
+          : null;
+        updateData.viettelUpdatedAtMs = now;
+        maskPaths.push(
+          'viettelApiKeyEnc',
+          'viettelBaseUrlEnc',
+          'viettelModelEnc',
+          'viettelUpdatedAtMs'
+        );
       }
 
       await firestoreSetDoc(SECRETS_DOC_PATH, updateData, serviceToken, maskPaths);
@@ -258,6 +318,11 @@ export async function deleteProviderSecret(provider: TamiAiProviderId): Promise<
       } else if (provider === 'groq') {
         updateData.groqApiKeyEnc = null;
         maskPaths.push('groqApiKeyEnc');
+      } else if (provider === 'viettelai') {
+        updateData.viettelApiKeyEnc = null;
+        updateData.viettelBaseUrlEnc = null;
+        updateData.viettelModelEnc = null;
+        maskPaths.push('viettelApiKeyEnc', 'viettelBaseUrlEnc', 'viettelModelEnc');
       }
       await firestoreSetDoc(SECRETS_DOC_PATH, updateData, serviceToken, maskPaths);
       lastFirestoreLoadMs = now;
@@ -307,6 +372,7 @@ const providerMetrics = new Map<TamiAiProviderId, ProviderRuntimeMetrics>([
   ['cloudflare', emptyMetrics()],
   ['openrouter', emptyMetrics()],
   ['groq', emptyMetrics()],
+  ['viettelai', emptyMetrics()],
 ]);
 
 const modelCooldowns = new Map<string, number>();
@@ -422,6 +488,7 @@ export async function getMaskedProvidersStatus(): Promise<{
   const envCfToken = sanitizeCredential(process.env.CLOUDFLARE_API_TOKEN);
   const envOrKey = sanitizeCredential(process.env.OPENROUTER_API_KEY);
   const envGroqKey = sanitizeCredential(process.env.GROQ_API_KEY);
+  const envViettelKey = sanitizeCredential(process.env.VIETTEL_AI_API_KEY);
 
   const cfHasEnv = Boolean(envCfAccount && envCfToken);
   const cfHasSaved = Boolean(stored.cloudflare?.accountId && stored.cloudflare?.apiToken);
@@ -429,6 +496,8 @@ export async function getMaskedProvidersStatus(): Promise<{
   const orHasSaved = Boolean(stored.openrouter?.apiKey);
   const groqHasEnv = Boolean(envGroqKey);
   const groqHasSaved = Boolean(stored.groq?.apiKey);
+  const viettelHasEnv = Boolean(envViettelKey);
+  const viettelHasSaved = Boolean(stored.viettelai?.apiKey);
 
   const providers: MaskedProviderStatus[] = [
     {
@@ -494,6 +563,26 @@ export async function getMaskedProvidersStatus(): Promise<{
             : 'memory_only'
           : 'none',
       metrics: providerMetrics.get('groq') || emptyMetrics(),
+    },
+    {
+      id: 'viettelai',
+      configured: viettelHasEnv || viettelHasSaved,
+      source: viettelHasEnv ? 'env' : viettelHasSaved ? 'saved' : 'none',
+      accountIdMasked: null,
+      apiKeyMasked: viettelHasEnv
+        ? maskSecret(envViettelKey)
+        : viettelHasSaved
+          ? maskSecret(stored.viettelai?.apiKey)
+          : null,
+      updatedAtMs: viettelHasEnv ? null : stored.viettelai?.updatedAtMs || null,
+      persistenceMode: viettelHasEnv
+        ? 'env'
+        : viettelHasSaved
+          ? firestoreSecretsAvailable
+            ? 'firestore_encrypted'
+            : 'memory_only'
+          : 'none',
+      metrics: providerMetrics.get('viettelai') || emptyMetrics(),
     },
   ];
 

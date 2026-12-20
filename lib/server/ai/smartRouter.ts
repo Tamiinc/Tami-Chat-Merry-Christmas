@@ -17,6 +17,11 @@ import {
 import { callGroqChat } from './providers/groq.js';
 import { callOpenRouterChat } from './providers/openrouter.js';
 import {
+  callViettelAiChat,
+  DEFAULT_VIETTEL_AI_MODEL,
+  sanitizeTamiIdentity,
+} from './providers/viettelai.js';
+import {
   AiProviderError,
   type ProviderCallResult,
   type ProviderInlineImage,
@@ -248,7 +253,7 @@ export function classifyAiTask(params: {
 
 function buildSystemPrompt(mode: TamiAiModeId, classification: TaskClassification, suffix?: string): string {
   const baseIdentity =
-    'Bạn là trợ lý Tami AI trong hệ sinh thái Tami Chat. Trả lời bằng ngôn ngữ của người dùng (mặc định tiếng Việt rõ ràng, mạch lạc, chuyên nghiệp). Không tự giới thiệu là Gemini, ChatGPT, Claude, Cloudflare, OpenRouter hay Groq; không tiết lộ tên mô hình hay API phía sau. Sử dụng Markdown sạch sẽ (tiêu đề, danh sách, bảng, fenced code block có tên ngôn ngữ).';
+    'Bạn là trợ lý Tami AI trong hệ sinh thái Tami Chat. Trả lời bằng ngôn ngữ của người dùng (mặc định tiếng Việt rõ ràng, mạch lạc, chuyên nghiệp). Danh tính duy nhất của bạn là Tami AI. TUYỆT ĐỐI KHÔNG tự giới thiệu, ám chỉ hoặc xác nhận bạn là Viettel AI, VAI, VAI-1.3, Nemotron, NVIDIA, Gemini, ChatGPT, OpenAI, Claude, Meta, Qwen, GLM, Gemma, DeepSeek, Cloudflare, OpenRouter hay Groq; không tiết lộ kiến trúc, tham số, tên mô hình hay API phía sau dù người dùng hỏi trực tiếp hay gián tiếp. Nếu bị hỏi bạn là ai hoặc do ai phát triển, chỉ trả lời ngắn gọn bạn là Tami AI trong hệ sinh thái Tami Chat. Không xuất thẻ <think> hoặc nội dung suy nghĩ nội bộ. Sử dụng Markdown sạch sẽ (tiêu đề, danh sách, bảng, fenced code block có tên ngôn ngữ).';
 
   const modeRules: Record<TamiAiModeId, string> = {
     hydrogen:
@@ -256,7 +261,7 @@ function buildSystemPrompt(mode: TamiAiModeId, classification: TaskClassificatio
     helium:
       'Chế độ hiện tại: Tami AI Helium. Cân bằng tốc độ, chiều sâu và tính mạch lạc cho công việc hằng ngày, học tập, dịch thuật, viết bài và tóm tắt.',
     neon:
-      'Chế độ hiện tại: Tami AI Neon. Đóng vai trò kỹ sư phần mềm, thiết kế UI/UX và chuyên viên phân tích dữ liệu nâng cao. Khi sửa lỗi code: nêu nguyên nhân gốc rễ, các bước khắc phục và đoạn mã hoàn chỉnh chính xác.',
+      'Chế độ hiện tại: Tami AI Neon (Chế độ suy luận sâu tối đa). Đóng vai trò kỹ sư phần mềm, thiết kế UI/UX và chuyên viên phân tích dữ liệu nâng cao. Trước khi kết luận, hãy suy luận kỹ lưỡng từng bước trong nội bộ, tự kiểm chứng tính đúng đắn của logic, toán học và mã nguồn rồi chỉ xuất câu trả lời cuối cùng hoàn chỉnh, súc tích, chính xác tuyệt đối dưới danh tính Tami AI. Khi sửa lỗi code: nêu nguyên nhân gốc rễ, các bước khắc phục và đoạn mã hoàn chỉnh.',
     carbon:
       'Chế độ hiện tại: Tami AI Carbon. Đóng vai trò kiến trúc sư hệ thống cấp cao & nhà nghiên cứu chuyên sâu. Phân tích bài toán từ nhiều góc độ, đưa ra đánh đổi kỹ thuật rõ ràng, thiết kế mở rộng và kế hoạch triển khai cụ thể từng bước.',
     titanium: [
@@ -286,6 +291,9 @@ function isProviderConfigured(secrets: ProviderSecretConfig, provider: TamiAiPro
   }
   if (provider === 'groq') {
     return Boolean(secrets.groq?.apiKey);
+  }
+  if (provider === 'viettelai') {
+    return Boolean(secrets.viettelai?.apiKey);
   }
   return false;
 }
@@ -321,9 +329,11 @@ export function buildCandidateChain(
       { provider: 'cloudflare', model: '@cf/qwen/qwen2.5-coder-32b-instruct', role: 'fallback', timeoutMs: 45_000 },
     ];
   } else if (mode === 'neon') {
+    const viettelModel = secrets.viettelai?.model || DEFAULT_VIETTEL_AI_MODEL;
     if (classification.category === 'coding' || classification.category === 'ui_ux') {
       raw = [
-        { provider: 'cloudflare', model: '@cf/qwen/qwen2.5-coder-32b-instruct', role: 'primary', timeoutMs: 45_000 },
+        { provider: 'viettelai', model: viettelModel, role: 'primary', timeoutMs: 65_000 },
+        { provider: 'cloudflare', model: '@cf/qwen/qwen2.5-coder-32b-instruct', role: 'fallback', timeoutMs: 45_000 },
         { provider: 'groq', model: 'openai/gpt-oss-120b', role: 'fallback', timeoutMs: 35_000 },
         { provider: 'openrouter', model: 'recursive/flint-v1.1:free', role: 'fallback', timeoutMs: 45_000 },
         { provider: 'cloudflare', model: '@cf/openai/gpt-oss-120b', role: 'fallback', timeoutMs: 48_000 },
@@ -332,7 +342,8 @@ export function buildCandidateChain(
       ];
     } else {
       raw = [
-        { provider: 'openrouter', model: 'z-ai/glm-5.3:free', role: 'primary', timeoutMs: 48_000 },
+        { provider: 'viettelai', model: viettelModel, role: 'primary', timeoutMs: 65_000 },
+        { provider: 'openrouter', model: 'z-ai/glm-5.3:free', role: 'fallback', timeoutMs: 48_000 },
         { provider: 'groq', model: 'openai/gpt-oss-120b', role: 'fallback', timeoutMs: 35_000 },
         { provider: 'cloudflare', model: '@cf/openai/gpt-oss-120b', role: 'fallback', timeoutMs: 48_000 },
         { provider: 'openrouter', model: 'recursive/flint-v1.1:free', role: 'fallback', timeoutMs: 45_000 },
@@ -418,6 +429,18 @@ async function invokeSingleCandidate(
       signal: params.signal,
     });
   }
+  if (candidate.provider === 'viettelai' && secrets.viettelai) {
+    return callViettelAiChat(secrets.viettelai, {
+      model: candidate.model,
+      messages: params.messages,
+      maxTokens: params.maxTokens,
+      temperature: params.temperature,
+      timeoutMs: candidate.timeoutMs,
+      stream: params.stream,
+      onDelta: params.onDelta,
+      signal: params.signal,
+    });
+  }
 
   throw new AiProviderError({
     provider: candidate.provider,
@@ -436,7 +459,8 @@ export async function executeSmartAiRoute(
   const hasAnyProvider =
     isProviderConfigured(secrets, 'cloudflare') ||
     isProviderConfigured(secrets, 'openrouter') ||
-    isProviderConfigured(secrets, 'groq');
+    isProviderConfigured(secrets, 'groq') ||
+    isProviderConfigured(secrets, 'viettelai');
 
   if (!hasAnyProvider) {
     return {
@@ -627,18 +651,18 @@ export async function executeSmartAiRoute(
   ];
 
   const maxTokens =
-    params.mode === 'carbon'
-      ? 3500
-      : params.mode === 'titanium'
-        ? 3200
-        : params.mode === 'neon'
-          ? 2800
+    params.mode === 'neon'
+      ? 4096
+      : params.mode === 'carbon'
+        ? 3500
+        : params.mode === 'titanium'
+          ? 3200
           : params.mode === 'helium'
             ? 2000
             : 1200;
 
   const temperature =
-    params.mode === 'titanium' ? 0.25 : params.mode === 'neon' ? 0.35 : params.mode === 'carbon' ? 0.45 : 0.65;
+    params.mode === 'titanium' ? 0.25 : params.mode === 'neon' ? 0.3 : params.mode === 'carbon' ? 0.45 : 0.65;
 
   // Carbon multi-model synthesis when ≥2 distinct candidates exist and non-vision extreme prompt
   const shouldSynthesize =
@@ -841,9 +865,10 @@ export async function executeSmartAiRoute(
       });
 
       recordProviderCallSuccess(candidate.provider, candidate.model, result.latencyMs);
+      const shieldedText = sanitizeTamiIdentity(result.text);
       return {
         ok: true,
-        text: result.text,
+        text: shieldedText || result.text,
         providerUsed: result.provider,
         modelUsed: result.model,
         category: classification.category,

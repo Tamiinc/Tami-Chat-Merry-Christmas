@@ -22,6 +22,11 @@ export interface ProviderSecretConfig {
   groq?: {
     apiKey: string;
   };
+  viettelai?: {
+    apiKey: string;
+    baseUrl?: string;
+    model?: string;
+  };
 }
 
 export interface ProviderCallParams {

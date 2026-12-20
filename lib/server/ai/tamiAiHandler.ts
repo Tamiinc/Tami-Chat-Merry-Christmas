@@ -39,6 +39,7 @@ import {
 import { testCloudflareConnection } from './providers/cloudflare.js';
 import { testGroqConnection } from './providers/groq.js';
 import { testOpenRouterConnection } from './providers/openrouter.js';
+import { testViettelAiConnection } from './providers/viettelai.js';
 
 let cachedAudioAi: GoogleGenAI | null = null;
 let cachedAudioAiKey = '';
@@ -127,7 +128,7 @@ export function isTitaniumAllowedForCaller(mode: TamiAiModeId, callerIsAdmin: bo
   return Boolean(callerIsAdmin);
 }
 
-const VALID_PROVIDERS: readonly TamiAiProviderId[] = ['cloudflare', 'openrouter', 'groq'];
+const VALID_PROVIDERS: readonly TamiAiProviderId[] = ['cloudflare', 'openrouter', 'groq', 'viettelai'];
 const ALLOWED_IMAGE_MIME = new Set([
   'image/png',
   'image/jpeg',
@@ -528,7 +529,7 @@ export async function handleTamiAiRequest(
         return createJsonResponse(400, {
           ok: false,
           error: 'INVALID_PROVIDER',
-          message: 'Nhà cung cấp không hợp lệ (cloudflare, openrouter hoặc groq).',
+          message: 'Nhà cung cấp không hợp lệ (cloudflare, openrouter, groq hoặc viettelai).',
           requestId,
         });
       }
@@ -538,6 +539,8 @@ export async function handleTamiAiRequest(
           accountId: typeof body.accountId === 'string' ? body.accountId : undefined,
           apiToken: typeof body.apiToken === 'string' ? body.apiToken : undefined,
           apiKey: typeof body.apiKey === 'string' ? body.apiKey : undefined,
+          baseUrl: typeof body.baseUrl === 'string' ? body.baseUrl : undefined,
+          model: typeof body.model === 'string' ? body.model : undefined,
         });
         const masked = await getMaskedProvidersStatus();
         return createJsonResponse(200, {
@@ -592,12 +595,26 @@ export async function handleTamiAiRequest(
             ? body.apiKey.trim()
             : resolved.openrouter?.apiKey || '';
         result = await testOpenRouterConnection({ apiKey });
-      } else {
+      } else if (provider === 'groq') {
         const apiKey =
           typeof body.apiKey === 'string' && body.apiKey.trim()
             ? body.apiKey.trim()
             : resolved.groq?.apiKey || '';
         result = await testGroqConnection({ apiKey });
+      } else {
+        const apiKey =
+          typeof body.apiKey === 'string' && body.apiKey.trim()
+            ? body.apiKey.trim()
+            : resolved.viettelai?.apiKey || '';
+        const baseUrl =
+          typeof body.baseUrl === 'string' && body.baseUrl.trim()
+            ? body.baseUrl.trim()
+            : resolved.viettelai?.baseUrl;
+        const model =
+          typeof body.model === 'string' && body.model.trim()
+            ? body.model.trim()
+            : resolved.viettelai?.model;
+        result = await testViettelAiConnection({ apiKey, baseUrl, model });
       }
 
       recordProviderHealthTest(result);

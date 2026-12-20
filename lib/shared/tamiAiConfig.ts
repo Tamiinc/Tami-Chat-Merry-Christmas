@@ -1,6 +1,6 @@
 export type TamiAiModeId = 'hydrogen' | 'helium' | 'neon' | 'carbon' | 'titanium';
 
-export type TamiAiProviderId = 'cloudflare' | 'openrouter' | 'groq';
+export type TamiAiProviderId = 'cloudflare' | 'openrouter' | 'groq' | 'viettelai';
 
 export type TamiAiTaskCategory =
   | 'general'
@@ -244,6 +244,14 @@ export const TAMI_AI_MODELS: Record<TamiAiProviderId, readonly TamiAiModelEntry[
       label: 'Qwen 3.8 27B (Groq)',
     },
   ],
+  viettelai: [
+    {
+      provider: 'viettelai',
+      model: 'VAI-1.3',
+      capability: 'reasoning',
+      label: 'VAI 1.3 (Reasoning High)',
+    },
+  ],
 };
 
 export interface ProviderGuideSpec {
@@ -341,6 +349,38 @@ export const TAMI_AI_PROVIDER_GUIDES: readonly ProviderGuideSpec[] = [
     ],
     notes: [
       'GroqCloud phản hồi độ trễ rất thấp nên là ưu tiên hàng đầu cho chế độ Hydrogen và dự phòng tốc độ cao cho Neon/Carbon.',
+    ],
+  },
+  {
+    id: 'viettelai',
+    name: 'Viettel AI Model Hub',
+    tagline: 'Chạy mô hình VAI-1.3 với chế độ suy luận cao nhất cho tác vụ Neon.',
+    officialUrl: 'https://platform.viettelai.vn/',
+    consoleUrl: 'https://viettelai.vn/dashboard/token',
+    envVars: [
+      {
+        name: 'VIETTEL_AI_API_KEY',
+        required: true,
+        description: 'Token / API Key lấy từ Viettel AI Model Hub.',
+      },
+      {
+        name: 'VIETTEL_AI_BASE_URL',
+        required: false,
+        description: 'Base URL tương thích OpenAI (mặc định https://platform.viettelai.vn/v1).',
+      },
+      {
+        name: 'VIETTEL_AI_MODEL',
+        required: false,
+        description: 'Mã mô hình trên Model Hub (mặc định VAI-1.3).',
+      },
+    ],
+    steps: [
+      'Truy cập https://platform.viettelai.vn/ và đăng nhập tài khoản Viettel AI.',
+      'Vào mục Token / API Key để tạo khóa xác thực cho Model Hub.',
+      'Cấu hình VIETTEL_AI_API_KEY (và VIETTEL_AI_BASE_URL / VIETTEL_AI_MODEL nếu gateway cấp đường dẫn riêng) trong biến môi trường máy chủ.',
+    ],
+    notes: [
+      'Chỉ sử dụng ở phía máy chủ; toàn bộ phản hồi được chuẩn hóa dưới danh tính Tami AI và tự động ẩn khối suy luận nội bộ.',
     ],
   },
 ];
