@@ -3110,7 +3110,7 @@ export function ChatPage() {
             )}
           </div>
 
-          <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-2 pb-36">
+          <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-2 pb-24">
             {filteredConversations.length === 0 &&
             !directoryLoading &&
             directoryMatches.length === 0 ? (

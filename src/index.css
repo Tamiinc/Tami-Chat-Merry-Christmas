@@ -365,7 +365,7 @@ html:not(.dark) .tami-ambient-orb-2 {
    ========================================================= */
 .tami-bottom-bar-wrap {
   position: fixed;
-  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
   left: 0;
   right: 0;
   z-index: 45;
@@ -401,132 +401,9 @@ html:not(.dark) .tami-ambient-orb-2 {
 .tami-bottom-bar-inner {
   width: 100%;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 7px;
   padding: 0 12px;
-}
-
-/* Dedicated Tami AI section positioned directly below the bottom Dock */
-.tami-ai-dock-bar {
-  width: min(392px, 92vw);
-  max-width: 408px;
-  min-height: 40px;
-  border-radius: 9999px;
-  padding: 4px 6px 4px 8px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  pointer-events: auto;
-  backdrop-filter: blur(18px) saturate(165%);
-  -webkit-backdrop-filter: blur(18px) saturate(165%);
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
-}
-
-@media (min-width: 1024px) {
-  .tami-bottom-bar-wrap.is-chat-desktop .tami-ai-dock-bar {
-    width: min(356px, calc(100% - 14px));
-    max-width: 368px;
-  }
-}
-
-html.dark .tami-ai-dock-bar,
-.dark .tami-ai-dock-bar,
-.tami-ai-dock-bar.is-tone-dark {
-  background: rgba(11, 16, 28, 0.82);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.14);
-  color: #f8fafc;
-}
-
-html:not(.dark) .tami-ai-dock-bar:not(.is-tone-dark) {
-  background: rgba(255, 255, 255, 0.84);
-  border: 1px solid rgba(15, 23, 42, 0.12);
-  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  color: #0f172a;
-}
-
-.tami-ai-dock-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 8px;
-  border-radius: 9999px;
-  border: none;
-  background: rgba(56, 189, 248, 0.14);
-  color: #38bdf8;
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1;
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: background-color 0.18s ease, transform 0.18s ease;
-}
-
-html:not(.dark) .tami-ai-dock-bar:not(.is-tone-dark) .tami-ai-dock-brand {
-  background: rgba(37, 99, 235, 0.12);
-  color: #1d4ed8;
-}
-
-.tami-ai-dock-brand:hover {
-  background: rgba(56, 189, 248, 0.24);
-}
-
-.tami-ai-dock-modes {
-  flex: 1 1 0%;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-  padding-right: 2px;
-}
-
-.tami-ai-dock-modes::-webkit-scrollbar {
-  display: none;
-}
-
-.tami-ai-mode-chip {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 28px;
-  padding: 0 8px;
-  border-radius: 9999px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.06);
-  color: inherit;
-  font-size: 10.5px;
-  font-weight: 600;
-  line-height: 1;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color 0.16s ease, border-color 0.16s ease, opacity 0.16s ease;
-}
-
-html:not(.dark) .tami-ai-dock-bar:not(.is-tone-dark) .tami-ai-mode-chip {
-  border-color: rgba(15, 23, 42, 0.1);
-  background: rgba(15, 23, 42, 0.04);
-}
-
-.tami-ai-mode-chip:hover {
-  background: rgba(56, 189, 248, 0.18);
-  border-color: rgba(56, 189, 248, 0.35);
-}
-
-.tami-ai-mode-chip.is-locked {
-  opacity: 0.58;
-}
-
-.tami-ai-mode-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 9999px;
-  flex-shrink: 0;
 }
 
 .liquid-dock-shell {
@@ -825,14 +702,14 @@ html.tami-optics-svg #dockSlidingPill.dock-pill-held {
   backdrop-filter: url(#tami-glass-optics-pill-hold) blur(2px) saturate(185%) brightness(1.08);
 }
 
-/* Layer C: Balanced Foreground Tab Items Row (3 tabs equally divided) */
+/* Layer C: Balanced Foreground Tab Items Row (4 tabs equally divided) */
 .dock-tabs-row {
   position: relative;
   z-index: 10;
   width: 100%;
   height: 100%;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   align-items: center;
   gap: 2px;
 }

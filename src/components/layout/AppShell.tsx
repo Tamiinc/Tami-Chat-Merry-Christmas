@@ -7,7 +7,7 @@ const CallModal = lazy(() =>
   import('@/src/components/call/CallModal').then((m) => ({ default: m.CallModal }))
 );
 
-const tabOrder: RouteId[] = ['chat', 'calls', 'settings'];
+const tabOrder: RouteId[] = ['chat', 'ai', 'calls', 'settings'];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const {
@@ -94,7 +94,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         className={`flex-1 min-h-0 min-w-0 ${
           isFullscreenRoute
             ? 'w-full p-0 overflow-hidden relative flex flex-col'
-            : 'pb-48 sm:pb-52'
+            : 'pb-32 sm:pb-36'
         }`}
       >
         {isFullscreenRoute ? (
