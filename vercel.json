@@ -17,6 +17,10 @@
       "destination": "/api/chat?action=stream"
     },
     {
+      "source": "/api/ai/tts",
+      "destination": "/api/chat?action=tts"
+    },
+    {
       "source": "/api/ai/providers/save",
       "destination": "/api/chat?action=providers_save"
     },

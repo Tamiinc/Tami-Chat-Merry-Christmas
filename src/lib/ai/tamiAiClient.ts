@@ -660,3 +660,162 @@ export function groupConversationsByDate(
     .filter((g) => buckets[g.key].length > 0)
     .map((g) => ({ key: g.key, label: g.label, items: buckets[g.key] }));
 }
+
+// =========================================================================
+// TEXT-TO-SPEECH (Sweet Vietnamese Voices)
+// =========================================================================
+
+export type TamiTtsVoiceId = 'zephyr' | 'kore' | 'puck';
+
+export interface TamiTtsVoiceOption {
+  id: TamiTtsVoiceId;
+  name: string;
+  label: string;
+  description: string;
+  pitch: number;
+  rate: number;
+  sampleText: string;
+}
+
+export const TAMI_TTS_VOICES: readonly TamiTtsVoiceOption[] = [
+  {
+    id: 'zephyr',
+    name: 'Mây Nhẹ',
+    label: 'Ngọt ngào · Dịu dàng',
+    description: 'Giọng nữ trẻ ấm áp, nhẹ nhàng và dễ nghe nhất',
+    pitch: 1.07,
+    rate: 0.96,
+    sampleText: 'Xin chào bạn! Mình là Tami AI, rất vui được trò chuyện và lắng nghe bạn hôm nay.',
+  },
+  {
+    id: 'kore',
+    name: 'An Nhiên',
+    label: 'Ấm áp · Truyền cảm',
+    description: 'Giọng đọc sâu lắng, rõ ràng và giàu cảm xúc',
+    pitch: 1.02,
+    rate: 0.95,
+    sampleText: 'Chào bạn nhé! Mình sẽ đọc lại nội dung này thật chậm rãi và dễ nghe cho bạn.',
+  },
+  {
+    id: 'puck',
+    name: 'Nắng Mai',
+    label: 'Tươi sáng · Thân thiện',
+    description: 'Giọng trẻ trung, năng động và gần gũi',
+    pitch: 1.1,
+    rate: 1.02,
+    sampleText: 'Chào bạn! Có điều gì thú vị muốn cùng Tami khám phá hôm nay nào?',
+  },
+] as const;
+
+export const TAMI_TTS_VOICE_STORAGE_KEY = 'tami_ai_tts_voice';
+
+export function cleanTextForSpeech(markdown: string): string {
+  return (markdown || '')
+    .replace(/```[\s\S]*?```/g, ' đoạn mã. ')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/https?:\/\/\S+/g, ' liên kết ')
+    .replace(/[*_~#>|]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 3200);
+}
+
+export async function synthesizeTamiSpeech(
+  text: string,
+  voice: TamiTtsVoiceId,
+  signal?: AbortSignal
+): Promise<
+  { ok: true; audioUrl: string; mimeType: string } | { ok: false; error: string; status?: number }
+> {
+  const cleaned = cleanTextForSpeech(text);
+  if (!cleaned) {
+    return { ok: false, error: 'Không có nội dung văn bản để đọc.' };
+  }
+
+  try {
+    const headers = await buildAuthHeaders();
+    if (!headers.Authorization) {
+      return { ok: false, error: 'Vui lòng đăng nhập để sử dụng giọng đọc AI.' };
+    }
+    const resp = await fetch('/api/ai/tts', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ text: cleaned, voice }),
+      signal,
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data?.ok || !data?.audioBase64) {
+      return {
+        ok: false,
+        status: resp.status,
+        error: String(data?.message || data?.error || 'Không thể tạo giọng đọc AI lúc này.'),
+      };
+    }
+
+    const mimeType = String(data.mimeType || 'audio/wav');
+    const binary = atob(String(data.audioBase64));
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    const blob = new Blob([bytes], { type: mimeType });
+    const audioUrl = URL.createObjectURL(blob);
+    return { ok: true, audioUrl, mimeType };
+  } catch (err: any) {
+    if (err?.name === 'AbortError') {
+      return { ok: false, error: 'ABORTED' };
+    }
+    return { ok: false, error: 'Không thể kết nối dịch vụ đọc giọng nói.' };
+  }
+}
+
+export function pickSweetVietnameseBrowserVoice(): SpeechSynthesisVoice | null {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
+  const voices = window.speechSynthesis.getVoices() || [];
+  const viVoices = voices.filter((v) => /vi(-|_)?vn|vietnamese|tiếng việt/i.test(`${v.lang} ${v.name}`));
+  if (viVoices.length === 0) return null;
+
+  // Prefer natural/female Vietnamese voices when available
+  const preferredOrder = [/hoai\s*my/i, /linh/i, /google.*tiếng việt|google.*vi/i, /female|nữ/i, /natural|neural/i];
+  for (const pattern of preferredOrder) {
+    const match = viVoices.find((v) => pattern.test(v.name));
+    if (match) return match;
+  }
+  return viVoices[0] || null;
+}
+
+export function speakWithBrowserFallback(
+  text: string,
+  voiceId: TamiTtsVoiceId,
+  callbacks: { onEnd?: () => void; onError?: () => void }
+): boolean {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    callbacks.onError?.();
+    return false;
+  }
+  const cleaned = cleanTextForSpeech(text);
+  if (!cleaned) {
+    callbacks.onError?.();
+    return false;
+  }
+  try {
+    window.speechSynthesis.cancel();
+    const option = TAMI_TTS_VOICES.find((v) => v.id === voiceId) || TAMI_TTS_VOICES[0];
+    const utterance = new SpeechSynthesisUtterance(cleaned);
+    utterance.lang = 'vi-VN';
+    const picked = pickSweetVietnameseBrowserVoice();
+    if (picked) utterance.voice = picked;
+    utterance.rate = option.rate;
+    utterance.pitch = option.pitch;
+    utterance.onend = () => callbacks.onEnd?.();
+    utterance.onerror = () => callbacks.onError?.();
+    window.speechSynthesis.speak(utterance);
+    return true;
+  } catch {
+    callbacks.onError?.();
+    return false;
+  }
+}
+

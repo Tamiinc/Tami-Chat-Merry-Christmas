@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { GoogleGenAI } from '@google/genai';
 import * as mammoth from 'mammoth';
 import JSZip from 'jszip';
 import type { Response as ExpressResponse } from 'express';
@@ -38,6 +39,45 @@ import {
 import { testCloudflareConnection } from './providers/cloudflare.js';
 import { testGroqConnection } from './providers/groq.js';
 import { testOpenRouterConnection } from './providers/openrouter.js';
+
+let cachedAudioAi: GoogleGenAI | null = null;
+let cachedAudioAiKey = '';
+
+function getAudioAiClient(): GoogleGenAI | null {
+  const key = process.env.GEMINI_API_KEY?.trim() || '';
+  if (!key) return null;
+  if (!cachedAudioAi || cachedAudioAiKey !== key) {
+    cachedAudioAi = new GoogleGenAI({
+      apiKey: key,
+      apiVersion: 'v1beta',
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+    cachedAudioAiKey = key;
+  }
+  return cachedAudioAi;
+}
+
+const TTS_VOICE_PRESETS: Record<'zephyr' | 'kore' | 'puck', { voice: string; style: string }> = {
+  zephyr: {
+    voice: 'Zephyr',
+    style:
+      'Sweet, gentle, warm, melodious young Vietnamese female voice with soft natural phrasing, tender smile, and crystal-clear soothing pronunciation.',
+  },
+  kore: {
+    voice: 'Kore',
+    style:
+      'Warm, expressive, graceful Vietnamese female narrator voice with soothing cadence, calm empathy, and natural conversational flow.',
+  },
+  puck: {
+    voice: 'Puck',
+    style:
+      'Bright, cheerful, friendly, lively Vietnamese companion voice with pleasant upbeat tone and effortless clarity.',
+  },
+};
 import type { ProviderInlineImage } from './providers/types.js';
 import { executeSmartAiRoute } from './smartRouter.js';
 import {
@@ -721,6 +761,111 @@ export async function handleTamiAiRequest(
       }
       await firestoreDeleteDoc(`${parent}/ai_conversations/${encodeURIComponent(convId)}`, dbToken);
       return createJsonResponse(200, { ok: true, deletedId: convId, requestId });
+    }
+  }
+
+  // =========================================================================
+  // 3B. POST /api/ai/tts — Sweet Vietnamese Text-to-Speech (Gemini 3.8 TTS)
+  // =========================================================================
+  if (action === 'tts') {
+    if (method !== 'POST') {
+      return createJsonResponse(405, {
+        ok: false,
+        error: 'METHOD_NOT_ALLOWED',
+        message: 'Chỉ hỗ trợ phương thức POST.',
+        requestId,
+      });
+    }
+
+    const rawText = typeof body.text === 'string' ? body.text : '';
+    const cleanedText = rawText
+      .replace(/```[\s\S]*?```/g, ' đoạn mã ')
+      .replace(/`([^`]+)`/g, '$1')
+      .replace(/https?:\/\/\S+/g, ' liên kết ')
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/[*_~#>|]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 3200);
+
+    if (!cleanedText) {
+      return createJsonResponse(400, {
+        ok: false,
+        error: 'EMPTY_TTS_TEXT',
+        message: 'Không có nội dung văn bản để đọc.',
+        requestId,
+      });
+    }
+
+    const rawVoice = String(body.voice || 'zephyr').trim().toLowerCase();
+    const voiceKey: 'zephyr' | 'kore' | 'puck' =
+      rawVoice === 'kore' || rawVoice === 'puck' ? rawVoice : 'zephyr';
+    const preset = TTS_VOICE_PRESETS[voiceKey];
+
+    const audioAi = getAudioAiClient();
+    if (!audioAi) {
+      return createJsonResponse(503, {
+        ok: false,
+        error: 'TTS_UNAVAILABLE',
+        message: 'Máy chủ chưa cấu hình dịch vụ đọc giọng nói.',
+        requestId,
+      });
+    }
+
+    try {
+      const interaction = await audioAi.interactions.create({
+        model: 'gemini-3.8-flash-lite-tts',
+        input: [
+          {
+            type: 'text',
+            text: cleanedText,
+            annotations: [
+              {
+                type: 'speech_metadata',
+                style: preset.style,
+              },
+            ],
+          },
+        ],
+        response_format: { type: 'audio' },
+        generation_config: {
+          speech_config: [
+            {
+              language: 'vi-VN',
+              voice: preset.voice,
+            },
+          ],
+        },
+        store: false,
+      });
+
+      const audio = interaction.output_audio;
+      if (!audio?.data) {
+        return createJsonResponse(502, {
+          ok: false,
+          error: 'TTS_EMPTY_AUDIO',
+          message: 'Không tạo được âm thanh giọng đọc lúc này.',
+          requestId,
+        });
+      }
+
+      return createJsonResponse(200, {
+        ok: true,
+        voice: voiceKey,
+        mimeType: audio.mime_type || 'audio/wav',
+        audioBase64: audio.data,
+        requestId,
+      });
+    } catch (err: any) {
+      logServerError('tami_ai_tts_error', err, { requestId, uid: user.uid, voice: voiceKey });
+      const status = Number(err?.status || err?.statusCode) || 502;
+      return createJsonResponse(status >= 400 && status < 600 ? status : 502, {
+        ok: false,
+        error: 'TTS_GENERATION_FAILED',
+        message: 'Không thể tạo giọng đọc AI lúc này. Vui lòng thử lại.',
+        requestId,
+      });
     }
   }
 

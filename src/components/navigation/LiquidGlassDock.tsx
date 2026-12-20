@@ -169,23 +169,19 @@ export function LiquidGlassDock() {
         id: 'ai',
         label: 'Tami AI',
         renderIcon: (active) => (
-          <span
-            className={`w-[20px] h-[20px] rounded-full overflow-hidden flex items-center justify-center p-[1px] shrink-0 transition-transform ${
+          <img
+            src="https://i.ibb.co/Kjq5TcJG/file-00000000730c81faad11af42bd438366.png"
+            onError={(e) => {
+              (e.currentTarget as HTMLImageElement).src = '/assets/tami-logo.png';
+            }}
+            alt=""
+            className={`w-[21px] h-[21px] object-contain shrink-0 transition-all duration-200 ${
               active
-                ? 'bg-gradient-to-br from-red-500 via-orange-500 to-amber-400 ring-1 ring-amber-300/70 scale-105'
-                : 'bg-white/10'
+                ? 'opacity-100 scale-110 drop-shadow-[0_0_8px_rgba(249,115,22,0.55)]'
+                : 'opacity-40 grayscale-[50%] scale-95'
             }`}
-          >
-            <img
-              src="https://i.ibb.co/Kjq5TcJG/file-00000000730c81faad11af42bd438366.png"
-              onError={(e) => {
-                (e.currentTarget as HTMLImageElement).src = '/assets/tami-logo.png';
-              }}
-              alt=""
-              className="w-full h-full rounded-full object-contain"
-              draggable={false}
-            />
-          </span>
+            draggable={false}
+          />
         ),
       },
       {

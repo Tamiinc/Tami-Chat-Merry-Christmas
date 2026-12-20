@@ -21,6 +21,7 @@ import {
   Image as ImageIcon,
   ImagePlus,
   Layers,
+  Loader2,
   Lock,
   Menu,
   MessageSquare,
@@ -39,6 +40,7 @@ import {
   ThumbsDown,
   ThumbsUp,
   Trash2,
+  Volume2,
   Wind,
   X,
   Zap,
@@ -64,12 +66,17 @@ import {
   groupConversationsByDate,
   renameAiConversation,
   saveAiConversation,
+  speakWithBrowserFallback,
   streamTamiAiMessage,
+  synthesizeTamiSpeech,
+  TAMI_TTS_VOICE_STORAGE_KEY,
+  TAMI_TTS_VOICES,
   TITANIUM_ADMIN_ONLY_MESSAGE,
   uploadAiAttachmentToStorage,
   type TamiAiAttachmentMeta,
   type TamiAiConversation,
   type TamiAiConversationMessage,
+  type TamiTtsVoiceId,
 } from '@/src/lib/ai/tamiAiClient';
 import { db } from '@/src/lib/firebase/config';
 import { useAppState } from '@/src/context/AppStateContext';
@@ -98,7 +105,6 @@ function TamiAiCircularLogo({
   size?: number;
   glow?: boolean;
 }) {
-  const pad = Math.max(2, Math.round(size * 0.09));
   return (
     <div
       className="relative shrink-0 select-none flex items-center justify-center"
@@ -107,31 +113,28 @@ function TamiAiCircularLogo({
       {glow && (
         <div
           aria-hidden="true"
-          className="absolute inset-[-18%] rounded-full blur-2xl opacity-75 pointer-events-none"
+          className="absolute inset-[-32%] rounded-full blur-2xl opacity-65 pointer-events-none"
           style={{
             background:
-              'radial-gradient(circle, rgba(249,115,22,0.75) 0%, rgba(220,38,38,0.45) 55%, rgba(250,204,21,0.18) 80%, transparent 100%)',
+              'radial-gradient(circle, rgba(249,115,22,0.7) 0%, rgba(220,38,38,0.4) 55%, rgba(250,204,21,0.16) 80%, transparent 100%)',
           }}
         />
       )}
-      <div
-        className="relative w-full h-full rounded-full overflow-hidden flex items-center justify-center bg-[#180d09] ring-1 ring-amber-400/55 shadow-md shadow-orange-950/50"
-        style={{ padding: pad }}
-      >
-        <img
-          src={TAMI_AI_OTP_LOGO_URL}
-          onError={(e) => {
-            const img = e.currentTarget as HTMLImageElement;
-            if (!img.dataset.fallbackUsed) {
-              img.dataset.fallbackUsed = '1';
-              img.src = TAMI_AI_LOGO_FALLBACK;
-            }
-          }}
-          alt="Tami AI"
-          className="w-full h-full rounded-full object-contain"
-          draggable={false}
-        />
-      </div>
+      <img
+        src={TAMI_AI_OTP_LOGO_URL}
+        onError={(e) => {
+          const img = e.currentTarget as HTMLImageElement;
+          if (!img.dataset.fallbackUsed) {
+            img.dataset.fallbackUsed = '1';
+            img.src = TAMI_AI_LOGO_FALLBACK;
+          }
+        }}
+        alt="Tami AI"
+        className={`relative w-full h-full object-contain ${
+          glow ? 'drop-shadow-[0_4px_18px_rgba(249,115,22,0.45)]' : ''
+        }`}
+        draggable={false}
+      />
     </div>
   );
 }
@@ -430,6 +433,28 @@ function ImageGenerationCard({
               alt="Hình ảnh tạo bởi Tami AI"
               className="w-full h-full object-cover"
             />
+            {/* Tami AI Watermark (translucent, no circle frame) */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none select-none absolute bottom-3 left-3 flex items-center gap-1.5 opacity-80 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]"
+            >
+              <img
+                src={TAMI_AI_OTP_LOGO_URL}
+                onError={(e) => {
+                  const img = e.currentTarget as HTMLImageElement;
+                  if (!img.dataset.fallbackUsed) {
+                    img.dataset.fallbackUsed = '1';
+                    img.src = TAMI_AI_LOGO_FALLBACK;
+                  }
+                }}
+                alt=""
+                className="w-5 h-5 object-contain opacity-90"
+                draggable={false}
+              />
+              <span className="text-[11px] font-bold tracking-wide text-white/90">
+                Tami AI
+              </span>
+            </div>
             {onDownload && (
               <div className="absolute bottom-3 right-3 flex items-center gap-1.5">
                 <a
@@ -568,9 +593,23 @@ export function TamiAiPage() {
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
   const [inputFocused, setInputFocused] = useState(false);
 
-  // Voice dictation & camera
+  // Voice dictation, TTS reader & camera
   const [isListening, setIsListening] = useState(false);
   const recognitionRef = useRef<any>(null);
+  const [ttsVoice, setTtsVoice] = useState<TamiTtsVoiceId>(() => {
+    try {
+      const saved = window.localStorage.getItem(TAMI_TTS_VOICE_STORAGE_KEY);
+      if (saved === 'zephyr' || saved === 'kore' || saved === 'puck') return saved;
+    } catch {
+      // Ignore storage access errors
+    }
+    return 'zephyr';
+  });
+  const [ttsActiveId, setTtsActiveId] = useState<string | null>(null);
+  const [ttsStatus, setTtsStatus] = useState<'idle' | 'loading' | 'playing'>('idle');
+  const ttsAudioRef = useRef<HTMLAudioElement | null>(null);
+  const ttsAbortRef = useRef<AbortController | null>(null);
+  const ttsCacheRef = useRef<Map<string, string>>(new Map());
   const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -850,8 +889,28 @@ export function TamiAiPage() {
     [conversations]
   );
 
+  const stopTts = useCallback(() => {
+    ttsAbortRef.current?.abort();
+    ttsAbortRef.current = null;
+    if (ttsAudioRef.current) {
+      ttsAudioRef.current.pause();
+      ttsAudioRef.current.src = '';
+      ttsAudioRef.current = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore
+      }
+    }
+    setTtsActiveId(null);
+    setTtsStatus('idle');
+  }, []);
+
   const handleNewChat = useCallback(() => {
     abortRef.current?.abort();
+    stopTts();
     setIsStreaming(false);
     setStreamingStatusLabel(null);
     setActiveConvId(null);
@@ -860,11 +919,12 @@ export function TamiAiPage() {
     setImageGenMode(false);
     setActiveView('chat');
     setSidebarOpenMobile(false);
-  }, []);
+  }, [stopTts]);
 
   const handleOpenConversation = useCallback(
     (conv: TamiAiConversation) => {
       abortRef.current?.abort();
+      stopTts();
       setIsStreaming(false);
       setStreamingStatusLabel(null);
       setActiveConvId(conv.id);
@@ -873,7 +933,7 @@ export function TamiAiPage() {
       setActiveView('chat');
       setSidebarOpenMobile(false);
     },
-    [isAdmin]
+    [isAdmin, stopTts]
   );
 
   const openRenameDialog = useCallback((conv: TamiAiConversation, e: React.MouseEvent) => {
@@ -1388,6 +1448,106 @@ export function TamiAiPage() {
     );
   }, []);
 
+  const handleSelectTtsVoice = useCallback((voice: TamiTtsVoiceId) => {
+    setTtsVoice(voice);
+    try {
+      window.localStorage.setItem(TAMI_TTS_VOICE_STORAGE_KEY, voice);
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const handleToggleSpeak = useCallback(
+    async (targetId: string, text: string, voiceOverride?: TamiTtsVoiceId) => {
+      if (!text.trim()) return;
+      if (ttsActiveId === targetId && ttsStatus !== 'idle') {
+        stopTts();
+        return;
+      }
+
+      stopTts();
+      const chosenVoice = voiceOverride || ttsVoice;
+      const cacheKey = `${targetId}:${chosenVoice}`;
+
+      const playAudioUrl = (url: string) => {
+        const audio = new Audio(url);
+        ttsAudioRef.current = audio;
+        setTtsActiveId(targetId);
+        setTtsStatus('playing');
+        audio.onended = () => {
+          setTtsActiveId(null);
+          setTtsStatus('idle');
+          ttsAudioRef.current = null;
+        };
+        audio.onerror = () => {
+          setTtsActiveId(null);
+          setTtsStatus('idle');
+          ttsAudioRef.current = null;
+          pushToast('Không thể phát âm thanh giọng đọc.', 'error');
+        };
+        void audio.play().catch(() => {
+          setTtsActiveId(null);
+          setTtsStatus('idle');
+          ttsAudioRef.current = null;
+          pushToast('Trình duyệt chặn tự động phát âm thanh.', 'info');
+        });
+      };
+
+      const cached = ttsCacheRef.current.get(cacheKey);
+      if (cached) {
+        playAudioUrl(cached);
+        return;
+      }
+
+      const controller = new AbortController();
+      ttsAbortRef.current = controller;
+      setTtsActiveId(targetId);
+      setTtsStatus('loading');
+
+      const result = await synthesizeTamiSpeech(text, chosenVoice, controller.signal);
+      if (controller.signal.aborted) return;
+
+      if (result.ok) {
+        ttsCacheRef.current.set(cacheKey, result.audioUrl);
+        playAudioUrl(result.audioUrl);
+        return;
+      }
+
+      if (result.error === 'ABORTED') return;
+
+      // Transparent fallback to the device's Vietnamese speech synthesis voice
+      const started = speakWithBrowserFallback(text, chosenVoice, {
+        onEnd: () => {
+          setTtsActiveId(null);
+          setTtsStatus('idle');
+        },
+        onError: () => {
+          setTtsActiveId(null);
+          setTtsStatus('idle');
+          pushToast(result.error || 'Không thể phát giọng đọc lúc này.', 'error');
+        },
+      });
+      if (started) {
+        setTtsActiveId(targetId);
+        setTtsStatus('playing');
+        pushToast('Đang dùng giọng đọc dự phòng của thiết bị.', 'info');
+      } else {
+        setTtsActiveId(null);
+        setTtsStatus('idle');
+      }
+    },
+    [ttsActiveId, ttsStatus, ttsVoice, stopTts, pushToast]
+  );
+
+  useEffect(() => {
+    const cache = ttsCacheRef.current;
+    return () => {
+      stopTts();
+      cache.forEach((url) => URL.revokeObjectURL(url));
+      cache.clear();
+    };
+  }, [stopTts]);
+
   const canSend =
     (inputText.trim().length > 0 || attachments.length > 0) &&
     !isGloballyLocked &&
@@ -1630,9 +1790,9 @@ export function TamiAiPage() {
 
       {/* Main Column — Strictly Sequential Flex Layout (Zero Layer Collisions) */}
       <div className="relative z-10 flex-1 min-w-0 flex flex-col h-full overflow-hidden">
-        {/* Top Header */}
-        <header className="shrink-0 h-14 px-3 sm:px-5 flex items-center justify-between gap-2 bg-[#120b08]/88 backdrop-blur-xl border-b border-orange-200/10">
-          <div className="flex items-center gap-2 min-w-0">
+        {/* Top Header — Explicit z-40 so Mode Dropdown ALWAYS paints above <main> */}
+        <header className="relative z-40 shrink-0 h-14 px-2.5 sm:px-5 flex items-center justify-between gap-2 bg-[#120b08] border-b border-orange-200/10">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => {
@@ -1643,18 +1803,9 @@ export function TamiAiPage() {
                 }
               }}
               aria-label="Mở lịch sử trò chuyện"
-              className="w-9 h-9 rounded-full bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-orange-100 shrink-0 transition-colors"
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-orange-100 shrink-0 transition-colors"
             >
-              <Menu className="w-[18px] h-[18px]" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => navigate('chat')}
-              aria-label="Quay lại Tami Chat"
-              className="lg:hidden w-9 h-9 rounded-full bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-orange-100 shrink-0 transition-colors"
-            >
-              <ArrowLeft className="w-[18px] h-[18px]" />
+              <Menu className="w-[17px] h-[17px]" />
             </button>
 
             {/* Mode Selector Dropdown */}
@@ -1662,10 +1813,10 @@ export function TamiAiPage() {
               <button
                 type="button"
                 onClick={() => setModeDropdownOpen((v) => !v)}
-                className="h-9 pl-1.5 pr-2.5 rounded-full bg-white/[0.07] hover:bg-white/[0.12] border border-orange-300/20 flex items-center gap-2 max-w-[196px] sm:max-w-none transition-colors"
+                className="h-8 sm:h-9 pl-2 pr-2.5 rounded-full bg-white/[0.07] hover:bg-white/[0.12] border border-orange-300/20 flex items-center gap-1.5 max-w-[165px] sm:max-w-none transition-colors"
               >
-                <TamiAiCircularLogo size={24} />
-                <span className="text-[13px] font-semibold text-white truncate">
+                <TamiAiCircularLogo size={18} />
+                <span className="text-[12.5px] sm:text-[13px] font-semibold text-white truncate">
                   {currentModeDef.shortName}
                 </span>
                 <ChevronDown
@@ -1677,126 +1828,137 @@ export function TamiAiPage() {
 
               <AnimatePresence>
                 {modeDropdownOpen && (
-                  <motion.div
-                    initial={{ opacity: 0, y: -6, scale: 0.97 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: -4, scale: 0.97 }}
-                    transition={{ duration: 0.14 }}
-                    className="absolute left-0 top-11 w-[290px] sm:w-[325px] rounded-2xl bg-[#18100c] border border-orange-300/20 shadow-2xl shadow-black/80 p-2 z-50"
-                  >
-                    <p className="px-2.5 pt-1 pb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-orange-200/50">
-                      Chọn chế độ Tami AI
-                    </p>
-                    <div className="space-y-1">
-                      {TAMI_AI_MODES.map((m) => {
-                        const selected = m.id === activeMode;
-                        const lockedForUser = m.id === 'titanium' && !isAdmin;
-                        const exhausted = m.id !== 'hydrogen' && isModeExhausted(m.id);
-                        const blocked =
-                          lockedForUser || exhausted || (isGloballyLocked && m.id !== 'hydrogen');
-                        return (
-                          <button
-                            key={m.id}
-                            type="button"
-                            disabled={exhausted || (isGloballyLocked && m.id !== 'hydrogen')}
-                            aria-disabled={blocked || undefined}
-                            onClick={() => {
-                              if (selectModeSafe(m.id)) {
-                                setModeDropdownOpen(false);
-                              }
-                            }}
-                            className={`w-full px-2.5 py-2 rounded-xl text-left flex items-start gap-2.5 transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
-                              blocked
-                                ? 'opacity-55 hover:bg-white/[0.04]'
-                                : selected
-                                  ? 'bg-gradient-to-r from-red-500/22 via-orange-500/20 to-amber-400/15 border border-orange-400/35'
-                                  : 'hover:bg-white/[0.05] border border-transparent'
-                            }`}
-                          >
-                            <div
-                              className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
+                  <>
+                    <motion.div
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      onClick={() => setModeDropdownOpen(false)}
+                      className="fixed inset-0 bg-black/45 backdrop-blur-[2px] z-[60] sm:hidden"
+                    />
+                    <motion.div
+                      initial={{ opacity: 0, y: -6, scale: 0.97 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -4, scale: 0.97 }}
+                      transition={{ duration: 0.14 }}
+                      className="fixed left-3 right-3 top-[60px] max-h-[70vh] overflow-y-auto sm:absolute sm:left-0 sm:right-auto sm:top-11 sm:w-[320px] rounded-2xl bg-[#160e0a] border border-orange-300/25 shadow-2xl shadow-black/90 p-2 z-[70]"
+                    >
+                      <p className="px-2.5 pt-1 pb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-orange-200/50">
+                        Chọn chế độ Tami AI
+                      </p>
+                      <div className="space-y-1">
+                        {TAMI_AI_MODES.map((m) => {
+                          const selected = m.id === activeMode;
+                          const lockedForUser = m.id === 'titanium' && !isAdmin;
+                          const exhausted = m.id !== 'hydrogen' && isModeExhausted(m.id);
+                          const blocked =
+                            lockedForUser || exhausted || (isGloballyLocked && m.id !== 'hydrogen');
+                          return (
+                            <button
+                              key={m.id}
+                              type="button"
+                              disabled={exhausted || (isGloballyLocked && m.id !== 'hydrogen')}
+                              aria-disabled={blocked || undefined}
+                              onClick={() => {
+                                if (selectModeSafe(m.id)) {
+                                  setModeDropdownOpen(false);
+                                }
+                              }}
+                              className={`w-full px-2.5 py-2 rounded-xl text-left flex items-start gap-2.5 transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
                                 blocked
-                                  ? 'bg-white/[0.06] text-orange-200/50'
-                                  : 'bg-gradient-to-br from-red-600/30 via-orange-500/30 to-amber-400/25 text-amber-300'
+                                  ? 'opacity-55 hover:bg-white/[0.04]'
+                                  : selected
+                                    ? 'bg-gradient-to-r from-red-500/22 via-orange-500/20 to-amber-400/15 border border-orange-400/35'
+                                    : 'hover:bg-white/[0.05] border border-transparent'
                               }`}
                             >
-                              {blocked ? (
-                                <Lock className="w-3.5 h-3.5" />
-                              ) : (
-                                <ModeIcon mode={m.id} className="w-4 h-4" />
-                              )}
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-[12.5px] font-semibold text-white truncate flex items-center gap-1.5">
-                                  <span>{m.displayName}</span>
-                                  {blocked && <Lock className="w-3 h-3 text-orange-200/50" />}
-                                </span>
-                                {selected && !blocked && (
-                                  <Check className="w-4 h-4 text-amber-400 shrink-0" />
+                              <div
+                                className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
+                                  blocked
+                                    ? 'bg-white/[0.06] text-orange-200/50'
+                                    : 'bg-gradient-to-br from-red-600/30 via-orange-500/30 to-amber-400/25 text-amber-300'
+                                }`}
+                              >
+                                {blocked ? (
+                                  <Lock className="w-3.5 h-3.5" />
+                                ) : (
+                                  <ModeIcon mode={m.id} className="w-4 h-4" />
                                 )}
                               </div>
-                              <p className="text-[10.5px] text-orange-200/55 leading-snug mt-0.5">
-                                {lockedForUser
-                                  ? 'Chỉ dành cho quản trị viên'
-                                  : exhausted
-                                    ? 'Đã dùng hết hạn mức · Đã khóa'
-                                    : isGloballyLocked && m.id !== 'hydrogen'
-                                      ? 'Tạm khóa do giới hạn sử dụng'
-                                      : m.subtitle}
-                              </p>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </motion.div>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[12.5px] font-semibold text-white truncate flex items-center gap-1.5">
+                                    <span>{m.displayName}</span>
+                                    {blocked && <Lock className="w-3 h-3 text-orange-200/50" />}
+                                  </span>
+                                  {selected && !blocked && (
+                                    <Check className="w-4 h-4 text-amber-400 shrink-0" />
+                                  )}
+                                </div>
+                                <p className="text-[10.5px] text-orange-200/55 leading-snug mt-0.5">
+                                  {lockedForUser
+                                    ? 'Chỉ dành cho quản trị viên'
+                                    : exhausted
+                                      ? 'Đã dùng hết hạn mức · Đã khóa'
+                                      : isGloballyLocked && m.id !== 'hydrogen'
+                                        ? 'Tạm khóa do giới hạn sử dụng'
+                                        : m.subtitle}
+                                </p>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </motion.div>
+                  </>
                 )}
               </AnimatePresence>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => {
+                setModeDropdownOpen(false);
                 setQuotaModalOpen(true);
                 void refreshStatus();
               }}
-              aria-label="Cài đặt hạn mức"
-              className="w-9 h-9 rounded-full bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-orange-100 transition-colors"
+              aria-label="Cài đặt Tami AI"
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-orange-100 transition-colors"
             >
-              <Settings className="w-[17px] h-[17px]" />
+              <Settings className="w-[16px] h-[16px]" />
             </button>
             <button
               type="button"
               onClick={() => {
+                setModeDropdownOpen(false);
                 setActiveView((v) => (v === 'history' ? 'chat' : 'history'));
                 void refreshConversations();
                 void refreshSchedules();
               }}
               aria-label="Lịch sử hoạt động"
-              className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors ${
+              className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-colors ${
                 activeView === 'history'
                   ? 'bg-gradient-to-br from-red-500 via-orange-500 to-amber-400 text-[#1a0905]'
                   : 'bg-white/[0.06] hover:bg-white/[0.12] text-orange-100'
               }`}
             >
-              <History className="w-[17px] h-[17px]" />
+              <History className="w-[16px] h-[16px]" />
             </button>
             <button
               type="button"
               onClick={handleNewChat}
               aria-label="Cuộc trò chuyện mới"
-              className="w-9 h-9 rounded-full bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-orange-100 transition-colors"
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-orange-100 transition-colors"
             >
-              <SquarePen className="w-[17px] h-[17px]" />
+              <SquarePen className="w-[16px] h-[16px]" />
             </button>
             <button
               type="button"
               onClick={() => navigate('profile')}
               aria-label="Hồ sơ cá nhân"
-              className="rounded-full ring-1 ring-amber-400/35 hover:ring-amber-300/70 transition-all"
+              className="shrink-0 rounded-full hover:opacity-90 transition-opacity"
             >
               <Avatar
                 src={currentUser?.avatarUrl}
@@ -1823,7 +1985,7 @@ export function TamiAiPage() {
         )}
 
         {/* Scrollable Content Body */}
-        <main className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 sm:px-6">
+        <main className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 sm:px-6">
           {activeView === 'history' ? (
             <div className="max-w-2xl mx-auto py-4 space-y-4">
               <div className="flex items-center justify-between gap-2">
@@ -2137,15 +2299,80 @@ export function TamiAiPage() {
 
                 const handleDownloadGeneratedImage = async () => {
                   if (!msg.imageUrl) return;
-                  try {
+                  const triggerDownload = (href: string) => {
                     const link = document.createElement('a');
-                    link.href = msg.imageUrl;
+                    link.href = href;
                     link.download = `tami-ai-${msg.id}.png`;
                     document.body.appendChild(link);
                     link.click();
                     link.remove();
+                  };
+
+                  try {
+                    const loadImg = (src: string) =>
+                      new Promise<HTMLImageElement>((resolve, reject) => {
+                        const img = new Image();
+                        img.crossOrigin = 'anonymous';
+                        img.onload = () => resolve(img);
+                        img.onerror = reject;
+                        img.src = src;
+                      });
+
+                    const baseImg = await loadImg(msg.imageUrl);
+                    const canvas = document.createElement('canvas');
+                    canvas.width = baseImg.naturalWidth || 1024;
+                    canvas.height = baseImg.naturalHeight || 1024;
+                    const ctx = canvas.getContext('2d');
+                    if (!ctx) {
+                      triggerDownload(msg.imageUrl);
+                      return;
+                    }
+                    ctx.drawImage(baseImg, 0, 0, canvas.width, canvas.height);
+
+                    // Stamp subtle Tami AI watermark at bottom-left
+                    const pad = Math.round(canvas.width * 0.032);
+                    const logoSize = Math.max(22, Math.round(canvas.width * 0.048));
+                    const fontSize = Math.max(14, Math.round(canvas.width * 0.026));
+                    let logoDrawn = false;
+                    try {
+                      const logoImg = await loadImg(TAMI_AI_LOGO_FALLBACK);
+                      ctx.save();
+                      ctx.globalAlpha = 0.78;
+                      ctx.shadowColor = 'rgba(0,0,0,0.75)';
+                      ctx.shadowBlur = Math.max(4, Math.round(canvas.width * 0.008));
+                      ctx.drawImage(
+                        logoImg,
+                        pad,
+                        canvas.height - pad - logoSize,
+                        logoSize,
+                        logoSize
+                      );
+                      ctx.restore();
+                      logoDrawn = true;
+                    } catch {
+                      logoDrawn = false;
+                    }
+
+                    ctx.save();
+                    ctx.globalAlpha = 0.78;
+                    ctx.font = `700 ${fontSize}px system-ui, -apple-system, sans-serif`;
+                    ctx.fillStyle = '#FFFFFF';
+                    ctx.shadowColor = 'rgba(0,0,0,0.8)';
+                    ctx.shadowBlur = Math.max(4, Math.round(canvas.width * 0.008));
+                    ctx.textBaseline = 'middle';
+                    const textX = pad + (logoDrawn ? logoSize + Math.round(logoSize * 0.3) : 0);
+                    ctx.fillText('Tami AI', textX, canvas.height - pad - logoSize / 2);
+                    ctx.restore();
+
+                    const watermarkedUrl = canvas.toDataURL('image/png');
+                    triggerDownload(watermarkedUrl);
                   } catch {
-                    pushToast('Không thể tải ảnh lúc này.', 'error');
+                    // Graceful fallback when CORS prevents canvas export
+                    try {
+                      triggerDownload(msg.imageUrl);
+                    } catch {
+                      pushToast('Không thể tải ảnh lúc này.', 'error');
+                    }
                   }
                 };
 
@@ -2252,6 +2479,39 @@ export function TamiAiPage() {
                           >
                             <Share2 className="w-3.5 h-3.5" />
                           </button>
+                          {msg.text.trim() && (
+                            <button
+                              type="button"
+                              onClick={() => void handleToggleSpeak(msg.id, msg.text)}
+                              aria-label={
+                                ttsActiveId === msg.id && ttsStatus !== 'idle'
+                                  ? 'Dừng đọc'
+                                  : 'Đọc thành tiếng'
+                              }
+                              className={`h-8 px-2.5 rounded-full inline-flex items-center gap-1.5 text-[11px] font-medium transition-all ${
+                                ttsActiveId === msg.id && ttsStatus !== 'idle'
+                                  ? 'bg-gradient-to-r from-red-500/25 via-orange-500/25 to-amber-400/25 border border-orange-400/45 text-amber-200'
+                                  : 'text-orange-200/55 hover:bg-white/[0.08] hover:text-amber-200 border border-transparent'
+                              }`}
+                            >
+                              {ttsActiveId === msg.id && ttsStatus === 'loading' ? (
+                                <>
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  <span>Đang tạo…</span>
+                                </>
+                              ) : ttsActiveId === msg.id && ttsStatus === 'playing' ? (
+                                <>
+                                  <Square className="w-3 h-3 fill-current" />
+                                  <span>Dừng</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Volume2 className="w-3.5 h-3.5" />
+                                  <span className="hidden sm:inline">Nghe</span>
+                                </>
+                              )}
+                            </button>
+                          )}
                         </div>
                       )}
 
@@ -2281,7 +2541,7 @@ export function TamiAiPage() {
         </main>
 
         {/* Bottom Composer — Normal Flow `shrink-0`, Never Overlaps Messages */}
-        <footer className="shrink-0 px-3 sm:px-6 pt-2 pb-[calc(env(safe-area-inset-bottom,0px)+12px)] bg-[#0c0705]/92 border-t border-orange-200/[0.06]">
+        <footer className="relative z-20 shrink-0 px-3 sm:px-6 pt-2 pb-[calc(env(safe-area-inset-bottom,0px)+12px)] bg-[#0c0705]/92 border-t border-orange-200/[0.06]">
           <div className="max-w-3xl mx-auto space-y-2">
             {(attachments.length > 0 || imageGenMode) && (
               <div className="flex flex-wrap items-center gap-2">
@@ -2721,23 +2981,99 @@ export function TamiAiPage() {
                     <Settings className="w-4 h-4" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-bold text-white">Hạn mức sử dụng Tami AI</h3>
+                    <h3 className="text-sm font-bold text-white">Cài đặt Tami AI</h3>
                     <p className="text-[11px] text-orange-200/55">
-                      Tự tính trên hệ thống theo từng tài khoản
+                      Giọng đọc ngọt ngào & hạn mức tài khoản
                     </p>
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => setQuotaModalOpen(false)}
-                  aria-label="Đóng cài đặt hạn mức"
+                  aria-label="Đóng cài đặt"
                   className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-orange-100"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <div className="p-5 space-y-3.5 max-h-[70vh] overflow-y-auto">
+              <div className="p-5 space-y-4 max-h-[72vh] overflow-y-auto">
+                {/* Sweet Vietnamese Voice Selector */}
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2 px-0.5">
+                    <Volume2 className="w-4 h-4 text-amber-300" />
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-orange-100/80">
+                      Giọng đọc văn bản
+                    </h4>
+                  </div>
+                  <div className="space-y-2">
+                    {TAMI_TTS_VOICES.map((voice) => {
+                      const active = ttsVoice === voice.id;
+                      const previewId = `preview_${voice.id}`;
+                      const isPreviewLoading = ttsActiveId === previewId && ttsStatus === 'loading';
+                      const isPreviewPlaying = ttsActiveId === previewId && ttsStatus === 'playing';
+                      return (
+                        <div
+                          key={voice.id}
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => handleSelectTtsVoice(voice.id)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') handleSelectTtsVoice(voice.id);
+                          }}
+                          className={`p-3 rounded-2xl border flex items-center justify-between gap-2.5 cursor-pointer transition-all ${
+                            active
+                              ? 'bg-gradient-to-r from-red-500/18 via-orange-500/16 to-amber-400/12 border-orange-400/45'
+                              : 'bg-white/[0.04] border-orange-200/10 hover:bg-white/[0.06]'
+                          }`}
+                        >
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <div className="flex items-center gap-2">
+                              <span className="text-[13px] font-semibold text-white">
+                                {voice.name}
+                              </span>
+                              <span className="text-[10.5px] font-medium text-amber-300/90">
+                                {voice.label}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-orange-200/55 leading-snug">
+                              {voice.description}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleSelectTtsVoice(voice.id);
+                              void handleToggleSpeak(previewId, voice.sampleText, voice.id);
+                            }}
+                            className={`h-8 px-2.5 rounded-full shrink-0 inline-flex items-center gap-1.5 text-[11px] font-semibold transition-colors ${
+                              isPreviewPlaying || isPreviewLoading
+                                ? 'bg-gradient-to-r from-red-500 via-orange-500 to-amber-400 text-[#1a0905]'
+                                : 'bg-white/[0.08] hover:bg-white/[0.15] text-orange-50'
+                            }`}
+                          >
+                            {isPreviewLoading ? (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : isPreviewPlaying ? (
+                              <Square className="w-2.5 h-2.5 fill-current" />
+                            ) : (
+                              <Volume2 className="w-3 h-3" />
+                            )}
+                            <span>{isPreviewPlaying ? 'Dừng' : 'Thử'}</span>
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="h-px bg-orange-200/10" />
+
+                <p className="text-xs font-bold uppercase tracking-wider text-orange-100/80 px-0.5">
+                  Hạn mức sử dụng
+                </p>
+
                 {isGloballyLocked && (
                   <div className="p-3 rounded-2xl bg-red-600/15 border border-red-400/35 text-xs text-red-100 flex items-center gap-2">
                     <Lock className="w-4 h-4 shrink-0 text-red-300" />

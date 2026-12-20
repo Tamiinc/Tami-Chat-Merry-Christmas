@@ -135,6 +135,7 @@ async function startServer() {
   mountTamiAiRoute('/api/ai/status', 'status');
   mountTamiAiRoute('/api/ai/quota', 'quota');
   mountTamiAiRoute('/api/ai/stream', 'stream');
+  mountTamiAiRoute('/api/ai/tts', 'tts');
   mountTamiAiRoute('/api/ai/providers/save', 'providers_save');
   mountTamiAiRoute('/api/ai/providers/test', 'providers_test');
   mountTamiAiRoute('/api/ai/providers/delete', 'providers_delete');
