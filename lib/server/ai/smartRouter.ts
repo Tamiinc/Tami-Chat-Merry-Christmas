@@ -569,8 +569,7 @@ export async function executeSmartAiRoute(
           return {
             ok: false,
             code: 'ALL_PROVIDERS_FAILED',
-            message:
-              'Không thể xác thực Cloudflare Workers AI. Hãy kiểm tra lại CLOUDFLARE_ACCOUNT_ID và quyền Workers AI của CLOUDFLARE_API_TOKEN.',
+            message: `Cloudflare Workers AI từ chối xác thực (HTTP ${status}: ${msg}). Hãy kiểm tra: (1) CLOUDFLARE_API_TOKEN phải có quyền Account → Workers AI → Edit (không phải Read), (2) CLOUDFLARE_ACCOUNT_ID là mã 32 ký tự khớp tài khoản đó, (3) bấm Redeploy trên Vercel nếu vừa cập nhật biến môi trường.`,
             attempts: imageAttempts,
           };
         }

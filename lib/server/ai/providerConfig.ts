@@ -124,18 +124,34 @@ async function loadStoredSecretsFromFirestore(force = false): Promise<StoredProv
   return cachedStoredSecrets;
 }
 
+function sanitizeCredential(raw?: string | null): string {
+  if (!raw) return '';
+  return raw
+    .trim()
+    .replace(/^['"`]+|['"`]+$/g, '')
+    .replace(/^bearer\s+/i, '')
+    .trim();
+}
+
+function sanitizeCloudflareAccountId(raw?: string | null): string {
+  const cleaned = sanitizeCredential(raw);
+  if (!cleaned) return '';
+  const hexMatch = cleaned.match(/\b([a-f0-9]{32})\b/i);
+  return hexMatch ? hexMatch[1].toLowerCase() : cleaned;
+}
+
 export async function getResolvedProviderSecrets(): Promise<ProviderSecretConfig> {
   const stored = await loadStoredSecretsFromFirestore(false);
 
-  const envCfAccount = process.env.CLOUDFLARE_ACCOUNT_ID?.trim() || '';
-  const envCfToken = process.env.CLOUDFLARE_API_TOKEN?.trim() || '';
-  const envOrKey = process.env.OPENROUTER_API_KEY?.trim() || '';
-  const envGroqKey = process.env.GROQ_API_KEY?.trim() || '';
+  const envCfAccount = sanitizeCloudflareAccountId(process.env.CLOUDFLARE_ACCOUNT_ID);
+  const envCfToken = sanitizeCredential(process.env.CLOUDFLARE_API_TOKEN);
+  const envOrKey = sanitizeCredential(process.env.OPENROUTER_API_KEY);
+  const envGroqKey = sanitizeCredential(process.env.GROQ_API_KEY);
 
   const resolved: ProviderSecretConfig = {};
 
-  const cfAccountId = envCfAccount || stored.cloudflare?.accountId || '';
-  const cfApiToken = envCfToken || stored.cloudflare?.apiToken || '';
+  const cfAccountId = envCfAccount || sanitizeCloudflareAccountId(stored.cloudflare?.accountId);
+  const cfApiToken = envCfToken || sanitizeCredential(stored.cloudflare?.apiToken);
   if (cfAccountId && cfApiToken) {
     resolved.cloudflare = { accountId: cfAccountId, apiToken: cfApiToken };
   }
@@ -143,13 +159,13 @@ export async function getResolvedProviderSecrets(): Promise<ProviderSecretConfig
   if (envOrKey) {
     resolved.openrouter = { apiKey: envOrKey };
   } else if (stored.openrouter?.apiKey) {
-    resolved.openrouter = { apiKey: stored.openrouter.apiKey };
+    resolved.openrouter = { apiKey: sanitizeCredential(stored.openrouter.apiKey) };
   }
 
   if (envGroqKey) {
     resolved.groq = { apiKey: envGroqKey };
   } else if (stored.groq?.apiKey) {
-    resolved.groq = { apiKey: stored.groq.apiKey };
+    resolved.groq = { apiKey: sanitizeCredential(stored.groq.apiKey) };
   }
 
   return resolved;
@@ -163,20 +179,20 @@ export async function saveProviderSecret(
   await loadStoredSecretsFromFirestore(false);
 
   if (provider === 'cloudflare') {
-    const accountId = (payload.accountId || '').trim();
-    const apiToken = (payload.apiToken || payload.apiKey || '').trim();
+    const accountId = sanitizeCloudflareAccountId(payload.accountId);
+    const apiToken = sanitizeCredential(payload.apiToken || payload.apiKey);
     if (!accountId || !apiToken) {
       throw new Error('Vui lòng nhập đầy đủ Cloudflare Account ID và API Token.');
     }
     cachedStoredSecrets.cloudflare = { accountId, apiToken, updatedAtMs: now };
   } else if (provider === 'openrouter') {
-    const apiKey = (payload.apiKey || payload.apiToken || '').trim();
+    const apiKey = sanitizeCredential(payload.apiKey || payload.apiToken);
     if (!apiKey) {
       throw new Error('Vui lòng nhập OpenRouter API Key.');
     }
     cachedStoredSecrets.openrouter = { apiKey, updatedAtMs: now };
   } else if (provider === 'groq') {
-    const apiKey = (payload.apiKey || payload.apiToken || '').trim();
+    const apiKey = sanitizeCredential(payload.apiKey || payload.apiToken);
     if (!apiKey) {
       throw new Error('Vui lòng nhập GroqCloud API Key.');
     }
@@ -402,10 +418,10 @@ export async function getMaskedProvidersStatus(): Promise<{
   const serviceToken = await getOptionalServiceAccountToken().catch(() => null);
   const firestoreSecretsAvailable = Boolean(serviceToken);
 
-  const envCfAccount = process.env.CLOUDFLARE_ACCOUNT_ID?.trim() || '';
-  const envCfToken = process.env.CLOUDFLARE_API_TOKEN?.trim() || '';
-  const envOrKey = process.env.OPENROUTER_API_KEY?.trim() || '';
-  const envGroqKey = process.env.GROQ_API_KEY?.trim() || '';
+  const envCfAccount = sanitizeCloudflareAccountId(process.env.CLOUDFLARE_ACCOUNT_ID);
+  const envCfToken = sanitizeCredential(process.env.CLOUDFLARE_API_TOKEN);
+  const envOrKey = sanitizeCredential(process.env.OPENROUTER_API_KEY);
+  const envGroqKey = sanitizeCredential(process.env.GROQ_API_KEY);
 
   const cfHasEnv = Boolean(envCfAccount && envCfToken);
   const cfHasSaved = Boolean(stored.cloudflare?.accountId && stored.cloudflare?.apiToken);

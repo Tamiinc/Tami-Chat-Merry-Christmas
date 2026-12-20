@@ -26,13 +26,27 @@ function extractCloudflareErrorMessage(data: any, fallbackStatus: number): strin
   return `Cloudflare Workers AI trả về mã lỗi HTTP ${fallbackStatus}.`;
 }
 
+function cleanCfAccountId(raw: string): string {
+  const cleaned = raw.trim().replace(/^['"`]+|['"`]+$/g, '').trim();
+  const hexMatch = cleaned.match(/\b([a-f0-9]{32})\b/i);
+  return hexMatch ? hexMatch[1].toLowerCase() : cleaned;
+}
+
+function cleanCfToken(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^['"`]+|['"`]+$/g, '')
+    .replace(/^bearer\s+/i, '')
+    .trim();
+}
+
 export async function callCloudflareChat(
   creds: CloudflareCredentials,
   params: ProviderCallParams
 ): Promise<ProviderCallResult> {
   const startMs = Date.now();
-  const accountId = creds.accountId.trim();
-  const apiToken = creds.apiToken.trim();
+  const accountId = cleanCfAccountId(creds.accountId);
+  const apiToken = cleanCfToken(creds.apiToken);
 
   if (!accountId || !apiToken) {
     throw new AiProviderError({
@@ -190,8 +204,8 @@ export async function callCloudflareImageGeneration(
   params: ProviderImageGenParams
 ): Promise<ProviderCallResult> {
   const startMs = Date.now();
-  const accountId = creds.accountId.trim();
-  const apiToken = creds.apiToken.trim();
+  const accountId = cleanCfAccountId(creds.accountId);
+  const apiToken = cleanCfToken(creds.apiToken);
 
   if (!accountId || !apiToken) {
     throw new AiProviderError({
@@ -315,8 +329,8 @@ export async function testCloudflareConnection(
 ): Promise<ProviderHealthTestResult> {
   const startMs = Date.now();
   const checkedAtMs = Date.now();
-  const accountId = creds.accountId.trim();
-  const apiToken = creds.apiToken.trim();
+  const accountId = cleanCfAccountId(creds.accountId);
+  const apiToken = cleanCfToken(creds.apiToken);
 
   if (!accountId || !apiToken) {
     return {

@@ -3253,123 +3253,97 @@ export function TamiAiPage() {
 
                 <div className="h-px bg-orange-200/10" />
 
-                <p className="text-xs font-bold uppercase tracking-wider text-orange-100/80 px-0.5">
-                  Hạn mức sử dụng
-                </p>
-
-                {isGloballyLocked && (
-                  <div className="p-3 rounded-2xl bg-red-600/15 border border-red-400/35 text-xs text-red-100 flex items-center gap-2">
-                    <Lock className="w-4 h-4 shrink-0 text-red-300" />
-                    <span>
-                      Hệ thống đang tạm khóa giới hạn · mở lại sau{' '}
-                      <strong className="font-mono text-amber-200">
-                        {formatCountdownHhMmSs(effectiveRemainingLockMs)}
-                      </strong>
-                    </span>
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between px-0.5">
+                    <p className="text-xs font-bold uppercase tracking-wider text-orange-100/80">
+                      Hạn mức sử dụng
+                    </p>
+                    {(() => {
+                      const eligibleModes = TAMI_AI_MODES.filter(
+                        (m) => isAdmin || m.id !== 'titanium'
+                      );
+                      const totalLimit = eligibleModes.reduce(
+                        (sum, m) => sum + (quota?.limits[m.id] ?? m.quotaLimit),
+                        0
+                      );
+                      const totalUsed = eligibleModes.reduce(
+                        (sum, m) => sum + (quota?.used[m.id] ?? 0),
+                        0
+                      );
+                      const rawPct = totalLimit > 0 ? (totalUsed / totalLimit) * 100 : 0;
+                      const pctLabel =
+                        rawPct >= 100
+                          ? '100%'
+                          : rawPct === 0
+                            ? '0%'
+                            : rawPct < 10
+                              ? `${Math.max(0.1, Number(rawPct.toFixed(1)))}%`
+                              : `${Math.round(rawPct)}%`;
+                      return (
+                        <span
+                          className={`font-mono text-sm font-bold tabular-nums ${
+                            rawPct >= 100 || isGloballyLocked
+                              ? 'text-red-300'
+                              : 'bg-gradient-to-r from-red-400 via-orange-300 to-amber-200 bg-clip-text text-transparent'
+                          }`}
+                        >
+                          {pctLabel}
+                        </span>
+                      );
+                    })()}
                   </div>
-                )}
 
-                {TAMI_AI_MODES.map((m) => {
-                  const lockedForUser = m.id === 'titanium' && !isAdmin;
-                  const limit = quota?.limits[m.id] ?? m.quotaLimit;
-                  const used = quota?.used[m.id] ?? 0;
-                  const remaining = quota?.remaining[m.id] ?? limit;
-                  const pctUsed =
-                    limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
-                  const exhausted = remaining <= 0;
+                  {(() => {
+                    const eligibleModes = TAMI_AI_MODES.filter(
+                      (m) => isAdmin || m.id !== 'titanium'
+                    );
+                    const totalLimit = eligibleModes.reduce(
+                      (sum, m) => sum + (quota?.limits[m.id] ?? m.quotaLimit),
+                      0
+                    );
+                    const totalUsed = eligibleModes.reduce(
+                      (sum, m) => sum + (quota?.used[m.id] ?? 0),
+                      0
+                    );
+                    const rawPct =
+                      totalLimit > 0 ? Math.min(100, (totalUsed / totalLimit) * 100) : 0;
+                    const barWidth =
+                      totalUsed <= 0 ? 0 : Math.min(100, Math.max(2, rawPct));
+                    const isLockedOut =
+                      isGloballyLocked ||
+                      rawPct >= 100 ||
+                      (nonHydrogenAvailableCount === 0 && Boolean(quota));
 
-                  return (
-                    <div
-                      key={m.id}
-                      className={`p-3.5 rounded-2xl border space-y-2 ${
-                        lockedForUser
-                          ? 'bg-white/[0.025] border-orange-200/8 opacity-65'
-                          : exhausted
-                            ? 'bg-red-950/25 border-red-400/35'
-                            : 'bg-white/[0.04] border-orange-200/10'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <ModeIcon
-                            mode={m.id}
-                            className={`w-4 h-4 shrink-0 ${
-                              lockedForUser
-                                ? 'text-orange-200/45'
-                                : exhausted
-                                  ? 'text-red-300'
-                                  : 'text-amber-300'
-                            }`}
+                    return (
+                      <div className="p-4 rounded-2xl bg-white/[0.04] border border-orange-200/12 space-y-2.5">
+                        <div className="h-3.5 w-full rounded-full bg-black/55 overflow-hidden border border-white/10 p-0.5">
+                          <motion.div
+                            initial={false}
+                            animate={{ width: `${barWidth}%` }}
+                            transition={{ duration: 0.45, ease: 'easeOut' }}
+                            className="h-full rounded-full bg-gradient-to-r from-red-500 via-orange-400 to-amber-300 shadow-[0_0_12px_rgba(249,115,22,0.45)]"
                           />
-                          <span className="text-[13px] font-semibold text-white truncate">
-                            {m.displayName}
-                          </span>
-                          {(lockedForUser || exhausted) && (
-                            <Lock className="w-3 h-3 text-orange-200/55 shrink-0" />
-                          )}
                         </div>
-                        {lockedForUser ? (
-                          <span className="text-[10.5px] font-medium text-orange-200/55 shrink-0">
-                            Admin
-                          </span>
-                        ) : (
-                          <span
-                            className={`font-mono text-[11.5px] font-bold shrink-0 tabular-nums ${
-                              exhausted ? 'text-red-300' : 'text-amber-200'
-                            }`}
-                          >
-                            {pctUsed}% đã dùng
-                          </span>
-                        )}
-                      </div>
 
-                      {lockedForUser ? (
-                        <p className="text-[11px] text-orange-200/50">
-                          Chế độ chuyên biệt chỉ dành cho quản trị viên.
-                        </p>
-                      ) : (
-                        <>
-                          <div className="h-2 w-full rounded-full bg-black/45 overflow-hidden border border-white/5">
-                            <div
-                              className={`h-full rounded-full transition-all duration-300 ${
-                                exhausted
-                                  ? 'bg-red-500'
-                                  : pctUsed >= 80
-                                    ? 'bg-gradient-to-r from-orange-500 to-red-500'
-                                    : 'bg-gradient-to-r from-red-500 via-orange-400 to-amber-300'
-                              }`}
-                              style={{ width: `${Math.max(pctUsed > 0 ? 3 : 0, pctUsed)}%` }}
-                            />
-                          </div>
-                          <div className="flex items-center justify-between text-[11px] text-orange-200/65">
+                        {isGloballyLocked ? (
+                          <div className="flex items-center gap-1.5 text-[11.5px] text-red-200">
+                            <Lock className="w-3.5 h-3.5 shrink-0" />
                             <span>
-                              Còn{' '}
-                              <strong className="font-mono text-white">
-                                {remaining.toLocaleString('vi-VN')}
+                              Tạm khóa hạn mức · mở lại sau{' '}
+                              <strong className="font-mono text-amber-200">
+                                {formatCountdownHhMmSs(effectiveRemainingLockMs)}
                               </strong>
-                              /{limit.toLocaleString('vi-VN')} lượt
                             </span>
-                            {exhausted ? (
-                              <span className="text-red-300 font-medium">Đã hết · Đã khóa</span>
-                            ) : (
-                              <span>Đã dùng {used.toLocaleString('vi-VN')}</span>
-                            )}
                           </div>
-                        </>
-                      )}
-                    </div>
-                  );
-                })}
-
-                <div className="p-3 rounded-2xl bg-amber-500/8 border border-amber-300/18 text-[11.5px] text-orange-100/75 leading-relaxed">
-                  Khi một chế độ dùng hết <strong className="text-amber-200">100%</strong> hạn mức,
-                  hệ thống sẽ tự khóa chế độ đó và chuyển về{' '}
-                  <strong className="text-white">Hydrogen</strong>.
-                  {nonHydrogenAvailableCount === 0 && !isGloballyLocked && quota && (
-                    <span className="block mt-1 text-red-200 font-medium">
-                      Hiện chỉ còn Hydrogen khả dụng cho tới khi chu kỳ hạn mức đặt lại.
-                    </span>
-                  )}
+                        ) : isLockedOut ? (
+                          <p className="text-[11.5px] text-red-200/95">
+                            Đã dùng hết hạn mức · Đã tự chuyển về{' '}
+                            <strong className="text-white">Hydrogen</strong>.
+                          </p>
+                        ) : null}
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
             </motion.div>
