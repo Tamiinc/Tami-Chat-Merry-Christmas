@@ -262,7 +262,7 @@ function normalizeActiveAlarm(raw: any, nowMs = Date.now()): ServerDeviceRemoteA
   return {
     alarmId: String(raw.alarmId || `alarm-${nowMs}`),
     soundType: 'call_waiting',
-    audioUrl: String(raw.audioUrl || '/assets/aistudio/clear_morning_chime__2__86717299.mp3'),
+    audioUrl: String(raw.audioUrl || '/assets/aistudio/snaptik.vn_7701220723997592833_3395a11c.mp3'),
     volume: 1.0,
     durationMs: Number(raw.durationMs || 5 * 60 * 1000),
     startedAtMs: Number(raw.startedAtMs || nowMs),
@@ -950,7 +950,7 @@ export async function handleDeviceRequest(req: {
     const alarmState: ServerDeviceRemoteAlarmState = {
       alarmId: `alarm-${nowMs}-${Math.random().toString(36).slice(2, 7)}`,
       soundType: 'call_waiting',
-      audioUrl: '/assets/aistudio/clear_morning_chime__2__86717299.mp3',
+      audioUrl: '/assets/aistudio/snaptik.vn_7701220723997592833_3395a11c.mp3',
       volume: 1.0,
       durationMs,
       startedAtMs: nowMs,

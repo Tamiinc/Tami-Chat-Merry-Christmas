@@ -4524,7 +4524,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
                     alarmId: String(rawAlarm.alarmId || `alarm-${now}`),
                     soundType: 'call_waiting' as const,
                     audioUrl: String(
-                      rawAlarm.audioUrl || '/assets/aistudio/clear_morning_chime__2__86717299.mp3'
+                      rawAlarm.audioUrl || '/assets/aistudio/snaptik.vn_7701220723997592833_3395a11c.mp3'
                     ),
                     volume: 1.0,
                     durationMs: Number(rawAlarm.durationMs || 5 * 60 * 1000),
