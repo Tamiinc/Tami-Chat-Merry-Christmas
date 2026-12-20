@@ -86,10 +86,23 @@ export function classifyAiTask(params: {
 }): TaskClassification {
   const lower = params.prompt.toLowerCase();
 
-  if (
-    params.forceImageGeneration ||
-    /^(vẽ|tạo ảnh|tạo hình|generate image|draw|create an image|minh họa)\b/i.test(lower.trim())
-  ) {
+  const trimmedLower = lower.trim();
+  const isHowToQuestion = /(cách|hướng dẫn|làm sao|làm thế nào|mẹo|how to|tutorial|guide)\s/i.test(
+    trimmedLower
+  );
+  const matchesImageIntent =
+    !isHowToQuestion &&
+    (/^(?:hãy\s+|làm ơn\s+|vui lòng\s+|giúp\s+(?:tôi|mình|em)\s+|bạn\s+có\s+thể\s+|cho\s+(?:tôi|mình|em)\s+)?(?:vẽ|tạo(?:\s+(?:cho\s+(?:tôi|mình|em)|giúp\s+(?:tôi|mình|em)|một|1))?\s*(?:bức\s+|tấm\s+|hình\s+)?(?:ảnh|hình)|sinh\s+(?:một\s+|1\s+)?ảnh|minh\s+họa|generate\s+(?:an?\s+)?image|create\s+(?:an?\s+)?image|draw)\b/i.test(
+      trimmedLower
+    ) ||
+      /(?:vẽ|tạo|sinh)\s+(?:cho\s+(?:tôi|mình|em)|giúp\s+(?:tôi|mình|em))?\s*(?:một\s+|1\s+)?(?:bức\s+|tấm\s+|hình\s+)?(?:ảnh|hình)\b/i.test(
+        trimmedLower
+      ) ||
+      /\b(?:vẽ\s+giúp|vẽ\s+hình|tạo\s+ảnh\s+ai|generate\s+image|create\s+an\s+image)\b/i.test(
+        trimmedLower
+      ));
+
+  if (params.forceImageGeneration || matchesImageIntent) {
     return {
       category: 'image_generation',
       difficulty: 'standard',
@@ -443,7 +456,7 @@ export async function executeSmartAiRoute(
     forceImageGeneration: params.forceImageGeneration,
   });
 
-  // Handle real image generation via Cloudflare FLUX.1 Schnell
+  // Handle real image generation via Cloudflare FLUX.1 Schnell (with SDXL Base 1.0 fallback)
   if (classification.requiresImageGeneration) {
     if (!secrets.cloudflare) {
       return {
@@ -455,48 +468,122 @@ export async function executeSmartAiRoute(
       };
     }
 
-    params.onStatus?.('Đang tạo hình ảnh...');
-    try {
-      const imgRes = await callCloudflareImageGeneration(secrets.cloudflare, {
-        model: '@cf/black-forest-labs/flux-1-schnell',
-        prompt: params.prompt.trim().slice(0, 1200),
-        steps: 4,
-        signal: params.signal,
-      });
-      recordProviderCallSuccess('cloudflare', imgRes.model, imgRes.latencyMs);
-      return {
-        ok: true,
-        text: imgRes.text,
-        imageUrl: imgRes.imageUrl,
-        providerUsed: 'cloudflare',
-        modelUsed: imgRes.model,
-        category: 'image_generation',
-        difficulty: classification.difficulty,
-        failoverCount: 0,
-        synthesized: false,
-        latencyMs: Date.now() - startMs,
-      };
-    } catch (err: any) {
-      recordProviderCallError(
-        'cloudflare',
-        '@cf/black-forest-labs/flux-1-schnell',
-        err?.message || 'Image generation failed',
-        err?.status
-      );
-      return {
-        ok: false,
-        code: 'ALL_PROVIDERS_FAILED',
-        message: err?.message || 'Không thể tạo hình ảnh lúc này. Vui lòng thử lại sau.',
-        attempts: [
+    const cleanedPrompt = params.prompt
+      .trim()
+      .replace(
+        /^(?:hãy\s+|làm ơn\s+|vui lòng\s+|giúp\s+(?:tôi|mình|em)\s+|bạn\s+có\s+thể\s+|cho\s+(?:tôi|mình|em)\s+)?(?:vẽ|tạo(?:\s+(?:cho\s+(?:tôi|mình|em)|giúp\s+(?:tôi|mình|em)|một|1))?\s*(?:bức\s+|tấm\s+|hình\s+)?(?:ảnh|hình)|sinh\s+(?:một\s+|1\s+)?ảnh|vẽ\s+giúp(?:\s+(?:tôi|mình|em))?|tạo\s+ảnh\s+ai|minh\s+họa)\s+/i,
+        ''
+      )
+      .trim();
+    let finalImagePrompt = (cleanedPrompt || params.prompt.trim()).slice(0, 1200);
+
+    // Optimize Vietnamese prompts into clear English visual descriptions for FLUX/SDXL
+    const hasVietnamese = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i.test(
+      finalImagePrompt
+    );
+    if (hasVietnamese) {
+      params.onStatus?.('Đang tối ưu mô tả hình ảnh…');
+      try {
+        const translator = buildCandidateChain(
+          'hydrogen',
           {
-            provider: 'cloudflare',
-            model: '@cf/black-forest-labs/flux-1-schnell',
-            error: err?.message || 'FAILED',
-            status: err?.status || 502,
+            category: 'general',
+            difficulty: 'standard',
+            requiresVision: false,
+            requiresImageGeneration: false,
           },
-        ],
-      };
+          secrets
+        )[0];
+        if (translator) {
+          const translated = await invokeSingleCandidate(
+            { ...translator, timeoutMs: 5500 },
+            secrets,
+            {
+              messages: [
+                {
+                  role: 'system',
+                  content:
+                    'Translate the user Vietnamese image request into ONE concise, vivid English image-generation prompt (max 60 words). Output ONLY the prompt text, no quotes, no explanations.',
+                },
+                { role: 'user', content: finalImagePrompt },
+              ],
+              maxTokens: 120,
+              temperature: 0.3,
+              stream: false,
+              signal: params.signal,
+            }
+          );
+          const candidateText = translated.text.trim().replace(/^["']|["']$/g, '').trim();
+          if (candidateText.length >= 6 && candidateText.length <= 500) {
+            finalImagePrompt = candidateText;
+          }
+        }
+      } catch {
+        // Silently keep cleaned original prompt if quick translation fails
+      }
     }
+
+    const imageModels: Array<{ model: string; steps: number }> = [
+      { model: '@cf/black-forest-labs/flux-1-schnell', steps: 4 },
+      { model: '@cf/stabilityai/stable-diffusion-xl-base-1.0', steps: 20 },
+    ];
+    const imageAttempts: SmartRouteFailureResult['attempts'] = [];
+
+    for (let i = 0; i < imageModels.length; i++) {
+      const target = imageModels[i];
+      params.onStatus?.(
+        i === 0 ? 'Đang tạo hình ảnh AI…' : 'Đang thử mô hình tạo ảnh dự phòng…'
+      );
+      try {
+        const imgRes = await callCloudflareImageGeneration(secrets.cloudflare, {
+          model: target.model,
+          prompt: finalImagePrompt,
+          steps: target.steps,
+          signal: params.signal,
+        });
+        recordProviderCallSuccess('cloudflare', imgRes.model, imgRes.latencyMs);
+        return {
+          ok: true,
+          text: imgRes.text,
+          imageUrl: imgRes.imageUrl,
+          providerUsed: 'cloudflare',
+          modelUsed: imgRes.model,
+          category: 'image_generation',
+          difficulty: classification.difficulty,
+          failoverCount: i,
+          synthesized: false,
+          latencyMs: Date.now() - startMs,
+        };
+      } catch (err: any) {
+        const status = Number(err?.status) || 502;
+        const msg = err?.message || 'Image generation failed';
+        recordProviderCallError('cloudflare', target.model, msg, status);
+        imageAttempts.push({
+          provider: 'cloudflare',
+          model: target.model,
+          error: msg,
+          status,
+        });
+        // Auth errors (401/403) won't succeed on another model of the same account
+        if (status === 401 || status === 403 || err?.code === 'CLOUDFLARE_NOT_CONFIGURED') {
+          return {
+            ok: false,
+            code: 'ALL_PROVIDERS_FAILED',
+            message:
+              'Không thể xác thực Cloudflare Workers AI. Hãy kiểm tra lại CLOUDFLARE_ACCOUNT_ID và quyền Workers AI của CLOUDFLARE_API_TOKEN.',
+            attempts: imageAttempts,
+          };
+        }
+      }
+    }
+
+    const lastErr = imageAttempts[imageAttempts.length - 1];
+    return {
+      ok: false,
+      code: 'ALL_PROVIDERS_FAILED',
+      message: lastErr?.error || 'Không thể tạo hình ảnh lúc này. Vui lòng thử lại sau.',
+      attempts: imageAttempts,
+    };
   }
 
   const candidates = buildCandidateChain(params.mode, classification, secrets);

@@ -714,7 +714,7 @@ export async function handleTamiAiRequest(
             : [];
           const safeImageUrl =
             typeof m.imageUrl === 'string' &&
-            (/^https:\/\//i.test(m.imageUrl) || (m.imageUrl.startsWith('data:image/') && m.imageUrl.length < 220_000))
+            (/^https:\/\//i.test(m.imageUrl) || (m.imageUrl.startsWith('data:image/') && m.imageUrl.length < 700_000))
               ? m.imageUrl
               : undefined;
           return {

@@ -213,6 +213,17 @@ export async function callCloudflareImageGeneration(
     params.signal
   );
 
+  const isFluxModel = params.model.toLowerCase().includes('flux');
+  const requestBody: Record<string, unknown> = isFluxModel
+    ? {
+        prompt: params.prompt,
+        steps: Math.min(8, Math.max(2, params.steps ?? 4)),
+      }
+    : {
+        prompt: params.prompt,
+        num_steps: Math.min(20, Math.max(10, params.steps ?? 20)),
+      };
+
   try {
     const res = await fetch(endpoint, {
       method: 'POST',
@@ -220,20 +231,24 @@ export async function callCloudflareImageGeneration(
         Authorization: `Bearer ${apiToken}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        prompt: params.prompt,
-        steps: Math.min(8, Math.max(2, params.steps ?? 4)),
-      }),
+      body: JSON.stringify(requestBody),
       signal,
     });
 
     if (!res.ok) {
-      const rawErr = await res.json().catch(() => null);
+      const rawText = await res.text().catch(() => '');
+      let parsedErr: any = null;
+      try {
+        parsedErr = rawText ? JSON.parse(rawText) : null;
+      } catch {
+        parsedErr = rawText ? { message: rawText.slice(0, 260) } : null;
+      }
       throw new AiProviderError({
         provider: 'cloudflare',
         model: params.model,
         status: res.status,
-        message: extractCloudflareErrorMessage(rawErr, res.status),
+        retryable: res.status >= 500 || res.status === 429 || res.status === 404,
+        message: extractCloudflareErrorMessage(parsedErr, res.status),
       });
     }
 
@@ -249,9 +264,19 @@ export async function callCloudflareImageGeneration(
       const json = (await res.json().catch(() => null)) as Record<string, any> | null;
       const b64 = json?.result?.image || json?.image;
       if (typeof b64 === 'string' && b64.trim()) {
-        imageDataUrl = b64.startsWith('data:image/')
-          ? b64
-          : `data:image/jpeg;base64,${b64.trim()}`;
+        const cleanB64 = b64.trim();
+        if (cleanB64.startsWith('data:image/')) {
+          imageDataUrl = cleanB64;
+        } else {
+          const detectedMime = cleanB64.startsWith('iVBOR')
+            ? 'image/png'
+            : cleanB64.startsWith('UklGR')
+              ? 'image/webp'
+              : cleanB64.startsWith('R0lGOD')
+                ? 'image/gif'
+                : 'image/jpeg';
+          imageDataUrl = `data:${detectedMime};base64,${cleanB64}`;
+        }
       }
     }
 

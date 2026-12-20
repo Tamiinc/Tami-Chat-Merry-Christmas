@@ -81,13 +81,17 @@ async function loadStoredSecretsFromFirestore(force = false): Promise<StoredProv
     const snap = await firestoreGetDoc(SECRETS_DOC_PATH, serviceToken);
     if (snap.exists && snap.data) {
       const next: StoredProviderSecrets = {};
-      if (snap.data.cfAccountIdEnc && snap.data.cfApiTokenEnc) {
-        const accountId = decryptSecret(String(snap.data.cfAccountIdEnc));
-        const apiToken = decryptSecret(String(snap.data.cfApiTokenEnc));
-        if (accountId && apiToken) {
+      if (snap.data.cfAccountIdEnc || snap.data.cfApiTokenEnc) {
+        const accountId = snap.data.cfAccountIdEnc
+          ? decryptSecret(String(snap.data.cfAccountIdEnc))
+          : null;
+        const apiToken = snap.data.cfApiTokenEnc
+          ? decryptSecret(String(snap.data.cfApiTokenEnc))
+          : null;
+        if (accountId || apiToken) {
           next.cloudflare = {
-            accountId,
-            apiToken,
+            accountId: accountId || '',
+            apiToken: apiToken || '',
             updatedAtMs: Number(snap.data.cfUpdatedAtMs) || now,
           };
         }
@@ -130,13 +134,10 @@ export async function getResolvedProviderSecrets(): Promise<ProviderSecretConfig
 
   const resolved: ProviderSecretConfig = {};
 
-  if (envCfAccount && envCfToken) {
-    resolved.cloudflare = { accountId: envCfAccount, apiToken: envCfToken };
-  } else if (stored.cloudflare?.accountId && stored.cloudflare?.apiToken) {
-    resolved.cloudflare = {
-      accountId: stored.cloudflare.accountId,
-      apiToken: stored.cloudflare.apiToken,
-    };
+  const cfAccountId = envCfAccount || stored.cloudflare?.accountId || '';
+  const cfApiToken = envCfToken || stored.cloudflare?.apiToken || '';
+  if (cfAccountId && cfApiToken) {
+    resolved.cloudflare = { accountId: cfAccountId, apiToken: cfApiToken };
   }
 
   if (envOrKey) {

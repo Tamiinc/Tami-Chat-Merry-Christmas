@@ -258,8 +258,19 @@ function buildContextualSuggestions(
 }
 
 function isImagePromptText(text: string): boolean {
-  return /^(vẽ|tạo ảnh|tạo hình|generate image|draw|create an image|minh họa)\b/i.test(
-    text.trim().toLowerCase()
+  const lower = text.trim().toLowerCase();
+  if (!lower) return false;
+  if (/(cách|hướng dẫn|làm sao|làm thế nào|mẹo|how to|tutorial|guide)\s/i.test(lower)) {
+    return false;
+  }
+  return (
+    /^(?:hãy\s+|làm ơn\s+|vui lòng\s+|giúp\s+(?:tôi|mình|em)\s+|bạn\s+có\s+thể\s+|cho\s+(?:tôi|mình|em)\s+)?(?:vẽ|tạo(?:\s+(?:cho\s+(?:tôi|mình|em)|giúp\s+(?:tôi|mình|em)|một|1))?\s*(?:bức\s+|tấm\s+|hình\s+)?(?:ảnh|hình)|sinh\s+(?:một\s+|1\s+)?ảnh|minh\s+họa|generate\s+(?:an?\s+)?image|create\s+(?:an?\s+)?image|draw)\b/i.test(
+      lower
+    ) ||
+    /(?:vẽ|tạo|sinh)\s+(?:cho\s+(?:tôi|mình|em)|giúp\s+(?:tôi|mình|em))?\s*(?:một\s+|1\s+)?(?:bức\s+|tấm\s+|hình\s+)?(?:ảnh|hình)\b/i.test(
+      lower
+    ) ||
+    /\b(?:vẽ\s+giúp|vẽ\s+hình|tạo\s+ảnh\s+ai|generate\s+image|create\s+an\s+image)\b/i.test(lower)
   );
 }
 
@@ -327,12 +338,84 @@ function buildThinkingSteps(
   ];
 }
 
+const THREE_DOT_TIMES = [0, 0.14, 0.28, 0.62, 0.76, 0.86, 1];
+const THREE_DOT_DURATION = 3.0;
+
 function ThreeDotLoader() {
   return (
-    <span className="inline-flex items-center gap-1.5 py-1" aria-label="Đang chờ phản hồi">
-      <span className="w-2 h-2 rounded-full bg-red-500 animate-bounce [animation-delay:-0.28s]" />
-      <span className="w-2 h-2 rounded-full bg-orange-400 animate-bounce [animation-delay:-0.14s]" />
-      <span className="w-2 h-2 rounded-full bg-amber-300 animate-bounce" />
+    <span
+      className="relative inline-flex w-10 h-8 items-center justify-center shrink-0"
+      aria-label="Đang chờ phản hồi"
+    >
+      {/* Subtle warm pulse glow when the three dots pull together at the center */}
+      <motion.span
+        className="absolute w-3.5 h-3.5 rounded-full bg-gradient-to-tr from-red-500 via-orange-400 to-amber-300 blur-[5px] pointer-events-none"
+        animate={{
+          opacity: [0, 0, 0.15, 0.2, 0.85, 0.6, 0],
+          scale: [0.6, 0.6, 0.9, 1, 1.55, 1.1, 0.6],
+        }}
+        transition={{
+          duration: THREE_DOT_DURATION,
+          times: THREE_DOT_TIMES,
+          repeat: Infinity,
+          ease: 'easeInOut',
+        }}
+      />
+
+      {/* Orbiting container: spins smoothly 720° per cycle so loop resets seamlessly */}
+      <motion.span
+        className="relative inline-flex w-8 h-8 items-center justify-center"
+        animate={{ rotate: [0, 0, 60, 540, 720, 720, 720] }}
+        transition={{
+          duration: THREE_DOT_DURATION,
+          times: THREE_DOT_TIMES,
+          repeat: Infinity,
+          ease: ['linear', 'easeInOut', 'linear', 'easeIn', 'easeInOut', 'easeOut'],
+        }}
+      >
+        <motion.span
+          className="absolute w-2 h-2 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.65)]"
+          animate={{
+            x: [-10, -10, -9, -9, 0, 0, -10],
+            y: [0, 0, 0, 0, 0, 0, 0],
+            scale: [1, 1, 0.95, 0.95, 1.18, 1.02, 1],
+          }}
+          transition={{
+            duration: THREE_DOT_DURATION,
+            times: THREE_DOT_TIMES,
+            repeat: Infinity,
+            ease: 'easeInOut',
+          }}
+        />
+        <motion.span
+          className="absolute w-2 h-2 rounded-full bg-orange-400 shadow-[0_0_8px_rgba(251,146,60,0.65)]"
+          animate={{
+            x: [0, 0, 4.5, 4.5, 0, 0, 0],
+            y: [0, 0, -7.8, -7.8, 0, 0, 0],
+            scale: [1, 1, 0.95, 0.95, 1.18, 1.02, 1],
+          }}
+          transition={{
+            duration: THREE_DOT_DURATION,
+            times: THREE_DOT_TIMES,
+            repeat: Infinity,
+            ease: 'easeInOut',
+          }}
+        />
+        <motion.span
+          className="absolute w-2 h-2 rounded-full bg-amber-300 shadow-[0_0_8px_rgba(252,211,77,0.7)]"
+          animate={{
+            x: [10, 10, 4.5, 4.5, 0, 0, 10],
+            y: [0, 0, 7.8, 7.8, 0, 0, 0],
+            scale: [1, 1, 0.95, 0.95, 1.18, 1.02, 1],
+          }}
+          transition={{
+            duration: THREE_DOT_DURATION,
+            times: THREE_DOT_TIMES,
+            repeat: Infinity,
+            ease: 'easeInOut',
+          }}
+        />
+      </motion.span>
     </span>
   );
 }
@@ -399,6 +482,7 @@ function ImageGenerationCard({
   isDone: boolean;
   onDownload?: () => void;
 }) {
+  const [previewOpen, setPreviewOpen] = useState(false);
   const pct = Math.max(0, Math.min(100, Math.round(isDone && imageUrl ? 100 : progress)));
   const caption =
     pct < 32
@@ -457,15 +541,14 @@ function ImageGenerationCard({
             </div>
             {onDownload && (
               <div className="absolute bottom-3 right-3 flex items-center gap-1.5">
-                <a
-                  href={imageUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <button
+                  type="button"
+                  onClick={() => setPreviewOpen(true)}
                   className="h-8 px-3 rounded-full bg-black/55 hover:bg-black/75 backdrop-blur-md border border-white/15 text-[11px] font-semibold text-white inline-flex items-center gap-1.5 transition-colors"
                 >
                   <ImageIcon className="w-3.5 h-3.5" />
                   <span>Xem lớn</span>
-                </a>
+                </button>
                 <button
                   type="button"
                   onClick={onDownload}
@@ -476,6 +559,67 @@ function ImageGenerationCard({
                 </button>
               </div>
             )}
+            <AnimatePresence>
+              {previewOpen && (
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="fixed inset-0 z-[120] bg-black/92 backdrop-blur-md flex items-center justify-center p-4"
+                  onClick={() => setPreviewOpen(false)}
+                >
+                  <motion.div
+                    initial={{ scale: 0.94, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    exit={{ scale: 0.94, opacity: 0 }}
+                    transition={{ duration: 0.2 }}
+                    className="relative max-w-[92vw] max-h-[86vh] rounded-3xl overflow-hidden border border-orange-300/25 shadow-2xl"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <img
+                      src={imageUrl}
+                      alt="Hình ảnh tạo bởi Tami AI"
+                      className="max-w-[92vw] max-h-[86vh] object-contain bg-[#0c0705]"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none select-none absolute bottom-3 left-3 flex items-center gap-1.5 opacity-85 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]"
+                    >
+                      <img
+                        src={TAMI_AI_OTP_LOGO_URL}
+                        alt=""
+                        className="w-5 h-5 object-contain"
+                        draggable={false}
+                      />
+                      <span className="text-xs font-bold tracking-wide text-white/95">
+                        Tami AI
+                      </span>
+                    </div>
+                    <div className="absolute top-3 right-3 flex items-center gap-2">
+                      {onDownload && (
+                        <button
+                          type="button"
+                          onClick={onDownload}
+                          aria-label="Tải ảnh"
+                          className="h-9 px-3 rounded-full bg-black/65 hover:bg-black/85 border border-white/20 text-xs font-semibold text-white inline-flex items-center gap-1.5"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>Tải xuống</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setPreviewOpen(false)}
+                        aria-label="Đóng xem ảnh"
+                        className="w-9 h-9 rounded-full bg-black/65 hover:bg-black/85 border border-white/20 text-white flex items-center justify-center"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </motion.div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </>
         ) : (
           <div className="relative w-full h-full flex flex-col justify-between p-4">
@@ -2179,6 +2323,26 @@ export function TamiAiPage() {
                 </p>
               </motion.div>
 
+              <motion.div
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.3, delay: 0.09 }}
+                className="flex flex-wrap items-center justify-center gap-2"
+              >
+                <button
+                  type="button"
+                  disabled={isGloballyLocked}
+                  onClick={() => {
+                    setImageGenMode(true);
+                    window.requestAnimationFrame(() => textareaRef.current?.focus());
+                  }}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-gradient-to-r from-red-500/20 via-orange-500/20 to-amber-400/20 hover:from-red-500/32 hover:via-orange-500/32 hover:to-amber-400/30 border border-orange-400/45 text-[13px] font-semibold text-amber-100 shadow-[0_0_20px_rgba(249,115,22,0.18)] transition-all disabled:opacity-45"
+                >
+                  <ImagePlus className="w-4 h-4 text-amber-300" />
+                  <span>Tạo ảnh AI</span>
+                </button>
+              </motion.div>
+
               {/* 3 Automatic Left-Aligned Starter Suggestions */}
               <motion.div
                 initial={{ opacity: 0, y: 10 }}
@@ -2622,6 +2786,25 @@ export function TamiAiPage() {
                 className="w-9 h-9 rounded-full hover:bg-white/[0.08] text-orange-100 flex items-center justify-center shrink-0 transition-colors disabled:opacity-40"
               >
                 <Plus className="w-5 h-5" />
+              </button>
+
+              <button
+                type="button"
+                disabled={isGloballyLocked}
+                onClick={() => {
+                  setImageGenMode((prev) => !prev);
+                  window.requestAnimationFrame(() => textareaRef.current?.focus());
+                }}
+                aria-label={imageGenMode ? 'Tắt chế độ tạo ảnh AI' : 'Bật chế độ tạo ảnh AI'}
+                aria-pressed={imageGenMode}
+                title="Tạo ảnh AI"
+                className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-all disabled:opacity-40 ${
+                  imageGenMode
+                    ? 'bg-gradient-to-tr from-red-500 via-orange-500 to-amber-300 text-[#1a0905] shadow-[0_0_14px_rgba(249,115,22,0.45)]'
+                    : 'text-orange-200/75 hover:bg-white/[0.08] hover:text-amber-200'
+                }`}
+              >
+                <ImagePlus className="w-[18px] h-[18px]" />
               </button>
 
               <textarea
