@@ -3110,7 +3110,7 @@ export function ChatPage() {
             )}
           </div>
 
-          <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-2 pb-24">
+          <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-2 pb-36">
             {filteredConversations.length === 0 &&
             !directoryLoading &&
             directoryMatches.length === 0 ? (
@@ -4251,16 +4251,6 @@ export function ChatPage() {
                                             {msg.location.lat.toFixed(5)}, {msg.location.lng.toFixed(5)}
                                           </span>
                                           <div className="flex items-center gap-1.5 shrink-0">
-                                            <button
-                                              type="button"
-                                              onClick={(e) => {
-                                                e.stopPropagation();
-                                                navigate('location');
-                                              }}
-                                              className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 font-semibold transition-colors"
-                                            >
-                                              Định vị
-                                            </button>
                                             <a
                                               href={`https://www.openstreetmap.org/?mlat=${msg.location.lat}&mlon=${msg.location.lng}#map=17/${msg.location.lat}/${msg.location.lng}`}
                                               target="_blank"

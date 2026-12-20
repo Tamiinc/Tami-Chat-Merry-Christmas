@@ -7,10 +7,13 @@ import {
   type DockWebGLSurfaceHandle,
   type PointerUniformState,
 } from '@/src/components/navigation/DockWebGLSurface';
+import { Lock } from 'lucide-react';
+import { TAMI_AI_MODES, type TamiAiModeId } from '@/lib/shared/tamiAiConfig';
+import { fetchTamiAiStatus, TITANIUM_ADMIN_ONLY_MESSAGE } from '@/src/lib/ai/tamiAiClient';
 import { SolidPhoneSvgIcon } from '@/src/components/ui/TamiIcons';
 import type { RouteId } from '@/src/types/tami';
 
-type DockTabId = 'chat' | 'calls' | 'location' | 'settings';
+type DockTabId = 'chat' | 'calls' | 'settings';
 
 interface DockTabConfig {
   id: DockTabId;
@@ -57,6 +60,8 @@ export function LiquidGlassDock() {
   const {
     route,
     navigate,
+    pushToast,
+    isAuthenticated,
     unreadChatsCount,
     isChatThreadOpen,
     isChatSidebarCollapsed,
@@ -64,6 +69,51 @@ export function LiquidGlassDock() {
   const { dict } = useLanguage();
   const { theme } = useTheme();
   const isDark = theme === 'dark' || theme === 'night' || route === 'chat';
+
+  const [isAiAdmin, setIsAiAdmin] = useState(false);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setIsAiAdmin(false);
+      return;
+    }
+    let cancelled = false;
+    void fetchTamiAiStatus().then((res) => {
+      if (!cancelled && res.ok) {
+        setIsAiAdmin(Boolean(res.data.isAdmin));
+      }
+    });
+    const handleStatusSync = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ isAdmin?: boolean }>).detail;
+      if (detail && typeof detail.isAdmin === 'boolean') {
+        setIsAiAdmin(detail.isAdmin);
+      }
+    };
+    window.addEventListener('tami-ai-status-updated', handleStatusSync);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('tami-ai-status-updated', handleStatusSync);
+    };
+  }, [isAuthenticated]);
+
+  const handleOpenTamiAi = useCallback(
+    (mode?: TamiAiModeId) => {
+      if (mode === 'titanium' && !isAiAdmin) {
+        pushToast(TITANIUM_ADMIN_ONLY_MESSAGE, 'info');
+        return;
+      }
+      if (mode) {
+        try {
+          window.sessionStorage.setItem('tami_ai_pending_mode', mode);
+        } catch {
+          // Ignore sessionStorage errors
+        }
+        window.dispatchEvent(new CustomEvent('tami-ai-select-mode', { detail: mode }));
+      }
+      navigate('ai');
+    },
+    [isAiAdmin, navigate, pushToast]
+  );
 
   const rawId = useId();
   const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
@@ -77,7 +127,6 @@ export function LiquidGlassDock() {
   const itemRefs = useRef<Record<DockTabId, HTMLButtonElement | null>>({
     chat: null,
     calls: null,
-    location: null,
     settings: null,
   });
 
@@ -173,16 +222,6 @@ export function LiquidGlassDock() {
         ),
       },
       {
-        id: 'location',
-        label: dict.nav.location,
-        renderIcon: (active) => (
-          <DockSvgIcon active={active} isDark={isDark}>
-            <path d="M12 21s-6.5-5.65-6.5-11a6.5 6.5 0 1113 0c0 5.35-6.5 11-6.5 11z" />
-            <circle cx="12" cy="10" r="2.3" />
-          </DockSvgIcon>
-        ),
-      },
-      {
         id: 'settings',
         label: dict.nav.settings,
         renderIcon: (active) => (
@@ -193,11 +232,11 @@ export function LiquidGlassDock() {
         ),
       },
     ],
-    [dict.nav.chat, dict.nav.calls, dict.nav.location, dict.nav.settings, unreadChatsCount, isDark]
+    [dict.nav.chat, dict.nav.calls, dict.nav.settings, unreadChatsCount, isDark]
   );
 
   const isDockRoute = (value: RouteId): value is DockTabId =>
-    value === 'chat' || value === 'calls' || value === 'location' || value === 'settings';
+    value === 'chat' || value === 'calls' || value === 'settings';
 
   const activeDockTab: DockTabId | null = dragHoverTab ?? (isDockRoute(route) ? route : null);
 
@@ -784,6 +823,70 @@ export function LiquidGlassDock() {
             })}
           </div>
         </nav>
+
+        {/* Dedicated Tami AI Section Directly Below the Dock */}
+        <section
+          data-tami-ai-dock-bar="true"
+          data-swipe-ignore="true"
+          aria-label="Khu vực Tami AI"
+          className={`tami-ai-dock-bar ${isDark ? 'is-tone-dark' : ''}`}
+        >
+          <button
+            type="button"
+            onClick={() => handleOpenTamiAi()}
+            className="tami-ai-dock-brand"
+            aria-label="Mở Tami AI"
+          >
+            <svg width="16" height="16" viewBox="0 0 64 64" fill="none" className="shrink-0" aria-hidden="true">
+              <defs>
+                <linearGradient id={`${dockIconGradientId}-ai`} x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stopColor="#38BDF8" />
+                  <stop offset="55%" stopColor="#3B82F6" />
+                  <stop offset="100%" stopColor="#818CF8" />
+                </linearGradient>
+              </defs>
+              <path
+                d="M32 8L53 20V44L32 56L11 44V20L32 8Z"
+                fill={`url(#${dockIconGradientId}-ai)`}
+                fillOpacity="0.26"
+                stroke={`url(#${dockIconGradientId}-ai)`}
+                strokeWidth="4"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M22 25H42M32 25V42"
+                stroke={isDark ? '#FFFFFF' : '#0F172A'}
+                strokeWidth="5"
+                strokeLinecap="round"
+              />
+            </svg>
+            <span className="truncate">Tami AI</span>
+          </button>
+
+          <div className="tami-ai-dock-modes" role="group" aria-label="Chọn nhanh chế độ Tami AI">
+            {TAMI_AI_MODES.map((m) => {
+              const lockedForUser = m.id === 'titanium' && !isAiAdmin;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => handleOpenTamiAi(m.id)}
+                  aria-disabled={lockedForUser || undefined}
+                  title={lockedForUser ? TITANIUM_ADMIN_ONLY_MESSAGE : m.displayName}
+                  className={`tami-ai-mode-chip ${lockedForUser ? 'is-locked' : ''}`}
+                >
+                  <span
+                    className="tami-ai-mode-dot"
+                    style={{ backgroundColor: lockedForUser ? '#94A3B8' : m.accentHex }}
+                    aria-hidden="true"
+                  />
+                  <span>{m.shortName}</span>
+                  {lockedForUser && <Lock className="w-2.5 h-2.5 opacity-80 shrink-0" />}
+                </button>
+              );
+            })}
+          </div>
+        </section>
       </div>
     </div>
   );

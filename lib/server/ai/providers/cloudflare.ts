@@ -1,0 +1,373 @@
+import { TAMI_AI_MODELS } from '../../../shared/tamiAiConfig.js';
+import {
+  AiProviderError,
+  consumeOpenAiCompatibleSse,
+  createCombinedAbortSignal,
+  type ProviderCallParams,
+  type ProviderCallResult,
+  type ProviderHealthTestResult,
+  type ProviderImageGenParams,
+} from './types.js';
+
+export interface CloudflareCredentials {
+  accountId: string;
+  apiToken: string;
+}
+
+const DEFAULT_TIMEOUT_MS = 45_000;
+
+function extractCloudflareErrorMessage(data: any, fallbackStatus: number): string {
+  if (Array.isArray(data?.errors) && data.errors.length > 0) {
+    const first = data.errors[0];
+    if (first?.message) return String(first.message);
+  }
+  if (typeof data?.error === 'string' && data.error) return data.error;
+  if (typeof data?.message === 'string' && data.message) return data.message;
+  return `Cloudflare Workers AI trả về mã lỗi HTTP ${fallbackStatus}.`;
+}
+
+export async function callCloudflareChat(
+  creds: CloudflareCredentials,
+  params: ProviderCallParams
+): Promise<ProviderCallResult> {
+  const startMs = Date.now();
+  const accountId = creds.accountId.trim();
+  const apiToken = creds.apiToken.trim();
+
+  if (!accountId || !apiToken) {
+    throw new AiProviderError({
+      provider: 'cloudflare',
+      model: params.model,
+      status: 503,
+      retryable: false,
+      code: 'CLOUDFLARE_NOT_CONFIGURED',
+      message: 'Thiếu CLOUDFLARE_ACCOUNT_ID hoặc CLOUDFLARE_API_TOKEN.',
+    });
+  }
+
+  const endpoint = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(
+    accountId
+  )}/ai/run/${params.model}`;
+
+  const isVisionModel = params.model.toLowerCase().includes('vision');
+  const hasImages = Boolean(params.images && params.images.length > 0);
+  const { signal, cleanup } = createCombinedAbortSignal(
+    params.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    params.signal
+  );
+
+  try {
+    let requestBody: Record<string, unknown>;
+
+    if (isVisionModel && hasImages && params.images?.[0]) {
+      const systemMsg = params.messages.find((m) => m.role === 'system')?.content || '';
+      const latestUser = [...params.messages].reverse().find((m) => m.role === 'user')?.content || '';
+      const imgBytes = Array.from(Buffer.from(params.images[0].base64, 'base64'));
+      requestBody = {
+        prompt: `${systemMsg ? `${systemMsg}\n\n` : ''}${latestUser || 'Hãy phân tích hình ảnh này chi tiết.'}`,
+        image: imgBytes,
+        max_tokens: params.maxTokens ?? 1600,
+      };
+    } else {
+      requestBody = {
+        messages: params.messages.map((m) => ({
+          role: m.role,
+          content: m.content,
+        })),
+        max_tokens: params.maxTokens ?? 2048,
+        temperature: typeof params.temperature === 'number' ? params.temperature : 0.6,
+        stream: Boolean(params.stream && params.onDelta),
+      };
+    }
+
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(requestBody),
+      signal,
+    });
+
+    if (!res.ok) {
+      const rawErr = await res.json().catch(() => null);
+      const msg = extractCloudflareErrorMessage(rawErr, res.status);
+      throw new AiProviderError({
+        provider: 'cloudflare',
+        model: params.model,
+        status: res.status,
+        message: msg,
+      });
+    }
+
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+
+    if (params.stream && params.onDelta && contentType.includes('text/event-stream')) {
+      const streamed = await consumeOpenAiCompatibleSse(res, params.onDelta);
+      if (!streamed.text.trim()) {
+        throw new AiProviderError({
+          provider: 'cloudflare',
+          model: params.model,
+          status: 502,
+          code: 'EMPTY_STREAM_RESPONSE',
+          message: 'Cloudflare Workers AI trả về phản hồi rỗng.',
+        });
+      }
+      return {
+        provider: 'cloudflare',
+        model: params.model,
+        text: streamed.text,
+        latencyMs: Date.now() - startMs,
+        usage: streamed.usage,
+      };
+    }
+
+    const data = (await res.json().catch(() => null)) as Record<string, any> | null;
+    if (data && data.success === false) {
+      throw new AiProviderError({
+        provider: 'cloudflare',
+        model: params.model,
+        status: 502,
+        message: extractCloudflareErrorMessage(data, 502),
+      });
+    }
+
+    const text =
+      (typeof data?.result?.response === 'string' && data.result.response) ||
+      (typeof data?.result?.choices?.[0]?.message?.content === 'string' &&
+        data.result.choices[0].message.content) ||
+      (typeof data?.response === 'string' && data.response) ||
+      '';
+
+    if (!text.trim()) {
+      throw new AiProviderError({
+        provider: 'cloudflare',
+        model: params.model,
+        status: 502,
+        code: 'EMPTY_RESPONSE',
+        message: 'Cloudflare Workers AI không trả về nội dung văn bản.',
+      });
+    }
+
+    if (params.onDelta) {
+      params.onDelta(text);
+    }
+
+    return {
+      provider: 'cloudflare',
+      model: params.model,
+      text,
+      latencyMs: Date.now() - startMs,
+      usage: data?.result?.usage
+        ? {
+            promptTokens: Number(data.result.usage.prompt_tokens) || undefined,
+            completionTokens: Number(data.result.usage.completion_tokens) || undefined,
+            totalTokens: Number(data.result.usage.total_tokens) || undefined,
+          }
+        : undefined,
+    };
+  } catch (err: any) {
+    if (err instanceof AiProviderError) throw err;
+    const isAbort = err?.name === 'AbortError' || String(err?.message || '').includes('TIMEOUT_');
+    throw new AiProviderError({
+      provider: 'cloudflare',
+      model: params.model,
+      status: isAbort ? 504 : 502,
+      retryable: true,
+      code: isAbort ? 'CLOUDFLARE_TIMEOUT' : 'CLOUDFLARE_NETWORK_ERROR',
+      message: isAbort
+        ? 'Cloudflare Workers AI quá thời gian phản hồi.'
+        : err?.message || 'Lỗi kết nối đến Cloudflare Workers AI.',
+    });
+  } finally {
+    cleanup();
+  }
+}
+
+export async function callCloudflareImageGeneration(
+  creds: CloudflareCredentials,
+  params: ProviderImageGenParams
+): Promise<ProviderCallResult> {
+  const startMs = Date.now();
+  const accountId = creds.accountId.trim();
+  const apiToken = creds.apiToken.trim();
+
+  if (!accountId || !apiToken) {
+    throw new AiProviderError({
+      provider: 'cloudflare',
+      model: params.model,
+      status: 503,
+      retryable: false,
+      code: 'CLOUDFLARE_NOT_CONFIGURED',
+      message: 'Thiếu CLOUDFLARE_ACCOUNT_ID hoặc CLOUDFLARE_API_TOKEN để tạo hình ảnh.',
+    });
+  }
+
+  const endpoint = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(
+    accountId
+  )}/ai/run/${params.model}`;
+
+  const { signal, cleanup } = createCombinedAbortSignal(
+    params.timeoutMs ?? 60_000,
+    params.signal
+  );
+
+  try {
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        prompt: params.prompt,
+        steps: Math.min(8, Math.max(2, params.steps ?? 4)),
+      }),
+      signal,
+    });
+
+    if (!res.ok) {
+      const rawErr = await res.json().catch(() => null);
+      throw new AiProviderError({
+        provider: 'cloudflare',
+        model: params.model,
+        status: res.status,
+        message: extractCloudflareErrorMessage(rawErr, res.status),
+      });
+    }
+
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    let imageDataUrl = '';
+
+    if (contentType.includes('image/')) {
+      const arrayBuf = await res.arrayBuffer();
+      const b64 = Buffer.from(arrayBuf).toString('base64');
+      const mime = contentType.split(';')[0] || 'image/png';
+      imageDataUrl = `data:${mime};base64,${b64}`;
+    } else {
+      const json = (await res.json().catch(() => null)) as Record<string, any> | null;
+      const b64 = json?.result?.image || json?.image;
+      if (typeof b64 === 'string' && b64.trim()) {
+        imageDataUrl = b64.startsWith('data:image/')
+          ? b64
+          : `data:image/jpeg;base64,${b64.trim()}`;
+      }
+    }
+
+    if (!imageDataUrl) {
+      throw new AiProviderError({
+        provider: 'cloudflare',
+        model: params.model,
+        status: 502,
+        code: 'IMAGE_GENERATION_EMPTY',
+        message: 'Cloudflare Workers AI không trả về dữ liệu hình ảnh.',
+      });
+    }
+
+    return {
+      provider: 'cloudflare',
+      model: params.model,
+      text: 'Đã tạo hình ảnh theo mô tả của bạn.',
+      imageUrl: imageDataUrl,
+      latencyMs: Date.now() - startMs,
+    };
+  } catch (err: any) {
+    if (err instanceof AiProviderError) throw err;
+    throw new AiProviderError({
+      provider: 'cloudflare',
+      model: params.model,
+      status: 502,
+      message: err?.message || 'Lỗi tạo ảnh bằng Cloudflare Workers AI.',
+    });
+  } finally {
+    cleanup();
+  }
+}
+
+export async function testCloudflareConnection(
+  creds: CloudflareCredentials
+): Promise<ProviderHealthTestResult> {
+  const startMs = Date.now();
+  const checkedAtMs = Date.now();
+  const accountId = creds.accountId.trim();
+  const apiToken = creds.apiToken.trim();
+
+  if (!accountId || !apiToken) {
+    return {
+      provider: 'cloudflare',
+      ok: false,
+      latencyMs: 0,
+      availableModels: [],
+      matchedConfiguredModels: [],
+      error: 'Vui lòng nhập đầy đủ Cloudflare Account ID và API Token.',
+      checkedAtMs,
+    };
+  }
+
+  const { signal, cleanup } = createCombinedAbortSignal(15_000);
+  try {
+    const res = await fetch(
+      `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(
+        accountId
+      )}/ai/models/search?per_page=100`,
+      {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${apiToken}`,
+          'Content-Type': 'application/json',
+        },
+        signal,
+      }
+    );
+
+    const data = (await res.json().catch(() => null)) as Record<string, any> | null;
+    if (!res.ok || data?.success === false) {
+      return {
+        provider: 'cloudflare',
+        ok: false,
+        latencyMs: Date.now() - startMs,
+        availableModels: [],
+        matchedConfiguredModels: [],
+        error: extractCloudflareErrorMessage(data, res.status),
+        checkedAtMs,
+      };
+    }
+
+    const modelsRaw = Array.isArray(data?.result) ? data.result : [];
+    const availableModels = modelsRaw
+      .map((m: any) => String(m?.name || m?.id || '').trim())
+      .filter(Boolean);
+
+    const desiredModels = TAMI_AI_MODELS.cloudflare.map((m) => m.model);
+    const availableSet = new Set(availableModels.map((m) => m.toLowerCase()));
+    const matchedConfiguredModels = desiredModels.filter((m) =>
+      availableSet.has(m.toLowerCase())
+    );
+
+    return {
+      provider: 'cloudflare',
+      ok: true,
+      latencyMs: Date.now() - startMs,
+      availableModels: availableModels.slice(0, 60),
+      matchedConfiguredModels,
+      quotaInfo: {
+        totalModelsListed: availableModels.length,
+        note: 'Hạn mức Neurons hàng ngày xem trực tiếp tại Cloudflare Dashboard → AI → Workers AI.',
+      },
+      checkedAtMs,
+    };
+  } catch (err: any) {
+    return {
+      provider: 'cloudflare',
+      ok: false,
+      latencyMs: Date.now() - startMs,
+      availableModels: [],
+      matchedConfiguredModels: [],
+      error: err?.message || 'Không thể kết nối tới Cloudflare API.',
+      checkedAtMs,
+    };
+  } finally {
+    cleanup();
+  }
+}

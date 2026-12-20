@@ -321,6 +321,18 @@ service cloud.firestore {
         allow delete: if isOwner(userId);
       }
 
+      // Owner-only Tami AI conversation history (synced across devices)
+      match /ai_conversations/{convId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+                              && request.resource.data.uid == userId
+                              && request.resource.data.title is string
+                              && request.resource.data.title.size() <= 160
+                              && request.resource.data.mode in ['hydrogen', 'helium', 'neon', 'carbon', 'titanium']
+                              && request.resource.data.status in ['active', 'completed']
+                              && request.resource.data.updatedAtMs is number;
+      }
+
       // Strictly private per-owner contact aliases (`Tên gợi nhớ`, never visible or notified to target contact)
       match /contact_aliases/{contactUid} {
         allow read, delete: if isOwner(userId);
@@ -1913,6 +1925,22 @@ service cloud.firestore {
                               'updated_at_ms', 'updated_by_uid'
                             ]);
       allow delete: if false;
+    }
+
+    // Authoritative Tami AI per-user quotas & Titanium 5-hour global lock — backend-only
+    match /ai_usage_quotas/{userId} {
+      allow read, write: if false;
+    }
+
+    // Tami AI Titanium usage & unauthorized attempt audit logs — Admin read, backend write only
+    match /titanium_audit_logs/{logId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // Encrypted AI provider credentials (`system_secrets/ai_providers`) — strictly backend-only
+    match /system_secrets/{docId} {
+      allow read, write: if false;
     }
 
     // Default deny for all other collections

@@ -166,6 +166,16 @@ service firebase.storage {
       allow delete: if isCommunityMemberOrOwner(communityId);
     }
 
+    // Private Tami AI attachments: strictly isolated to account owner UID (<= 25 MB, safe types)
+    match /ai_attachments/{userId}/{convId}/{fileName} {
+      allow read, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+                            && request.resource != null
+                            && request.resource.size > 0
+                            && request.resource.size <= 25 * 1024 * 1024
+                            && isSafeChatUploadContentType();
+    }
+
     // Default deny for any other Storage paths
     match /{allPaths=**} {
       allow read, write: if false;

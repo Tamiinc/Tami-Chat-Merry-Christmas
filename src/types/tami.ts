@@ -2,7 +2,7 @@ import { TAMI_CLOUD_LOGO_DATA_URI } from '@/src/lib/cloud/tamiCloudLogoBase64';
 
 export type RouteId =
   | 'chat'
-  | 'location'
+  | 'ai'
   | 'calls'
   | 'settings'
   | 'login'

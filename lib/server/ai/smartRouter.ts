@@ -1,0 +1,794 @@
+import type {
+  TamiAiDifficulty,
+  TamiAiModeId,
+  TamiAiProviderId,
+  TamiAiTaskCategory,
+} from '../../shared/tamiAiConfig.js';
+import {
+  getResolvedProviderSecrets,
+  isModelOnCooldown,
+  recordProviderCallError,
+  recordProviderCallSuccess,
+} from './providerConfig.js';
+import {
+  callCloudflareChat,
+  callCloudflareImageGeneration,
+} from './providers/cloudflare.js';
+import { callGroqChat } from './providers/groq.js';
+import { callOpenRouterChat } from './providers/openrouter.js';
+import {
+  AiProviderError,
+  type ProviderCallResult,
+  type ProviderInlineImage,
+  type ProviderMessage,
+  type ProviderSecretConfig,
+} from './providers/types.js';
+
+export interface RouteCandidate {
+  provider: TamiAiProviderId;
+  model: string;
+  role: 'primary' | 'fallback' | 'synthesis';
+  timeoutMs: number;
+}
+
+export interface TaskClassification {
+  category: TamiAiTaskCategory;
+  difficulty: TamiAiDifficulty;
+  requiresVision: boolean;
+  requiresImageGeneration: boolean;
+}
+
+export interface SmartRouteExecutionParams {
+  mode: TamiAiModeId;
+  prompt: string;
+  history: Array<{ role: 'user' | 'assistant'; text: string }>;
+  documentContext?: string;
+  images?: ProviderInlineImage[];
+  forceImageGeneration?: boolean;
+  systemContextSuffix?: string;
+  stream?: boolean;
+  onStatus?: (label: string) => void;
+  onDelta?: (chunk: string) => void;
+  signal?: AbortSignal;
+}
+
+export interface SmartRouteExecutionResult {
+  ok: true;
+  text: string;
+  imageUrl?: string;
+  providerUsed: TamiAiProviderId;
+  modelUsed: string;
+  category: TamiAiTaskCategory;
+  difficulty: TamiAiDifficulty;
+  failoverCount: number;
+  synthesized: boolean;
+  latencyMs: number;
+}
+
+export interface SmartRouteFailureResult {
+  ok: false;
+  code: 'NO_PROVIDER_CONFIGURED' | 'ALL_PROVIDERS_FAILED' | 'UNSUPPORTED_CAPABILITY';
+  message: string;
+  attempts: Array<{
+    provider: TamiAiProviderId;
+    model: string;
+    error: string;
+    status: number;
+  }>;
+}
+
+export function classifyAiTask(params: {
+  mode: TamiAiModeId;
+  prompt: string;
+  hasImages: boolean;
+  hasDocuments: boolean;
+  forceImageGeneration?: boolean;
+}): TaskClassification {
+  const lower = params.prompt.toLowerCase();
+
+  if (
+    params.forceImageGeneration ||
+    /^(vẽ|tạo ảnh|tạo hình|generate image|draw|create an image|minh họa)\b/i.test(lower.trim())
+  ) {
+    return {
+      category: 'image_generation',
+      difficulty: 'standard',
+      requiresVision: false,
+      requiresImageGeneration: true,
+    };
+  }
+
+  if (params.mode === 'titanium') {
+    return {
+      category: 'cybersecurity',
+      difficulty: 'extreme',
+      requiresVision: params.hasImages,
+      requiresImageGeneration: false,
+    };
+  }
+
+  if (
+    /(owasp|lỗ hổng|vulnerability|xss|sql injection|ssrf|csrf|malware|mã độc|hardening|nginx|firewall|intrusion|xâm nhập|incident response|pentest|kiểm thử xâm nhập|cve-|log bảo mật)/i.test(
+      lower
+    )
+  ) {
+    return {
+      category: 'cybersecurity',
+      difficulty: params.mode === 'carbon' ? 'extreme' : 'advanced',
+      requiresVision: params.hasImages,
+      requiresImageGeneration: false,
+    };
+  }
+
+  if (params.hasImages) {
+    return {
+      category: 'vision',
+      difficulty: params.mode === 'carbon' ? 'extreme' : 'standard',
+      requiresVision: true,
+      requiresImageGeneration: false,
+    };
+  }
+
+  if (
+    /(kiến trúc|architecture|microservices|distributed|hệ thống lớn|scalable|tái cấu trúc lớn|multi-service|design doc|rfc|so sánh toàn diện)/i.test(
+      lower
+    )
+  ) {
+    return {
+      category: 'architecture',
+      difficulty: 'extreme',
+      requiresVision: false,
+      requiresImageGeneration: false,
+    };
+  }
+
+  if (/(ui\/?ux|giao diện|tailwind|css|html|layout|responsive|animation|component react)/i.test(lower)) {
+    return {
+      category: 'ui_ux',
+      difficulty: params.mode === 'carbon' ? 'extreme' : 'advanced',
+      requiresVision: false,
+      requiresImageGeneration: false,
+    };
+  }
+
+  if (
+    /(code|lập trình|typescript|javascript|python|java|kotlin|swift|sql|react|next\.js|debug|sửa lỗi|stack trace|exception|bug|api|regex|function|thuật toán|algorithm)/i.test(
+      lower
+    )
+  ) {
+    return {
+      category: 'coding',
+      difficulty: params.mode === 'carbon' ? 'extreme' : params.prompt.length > 800 ? 'advanced' : 'standard',
+      requiresVision: false,
+      requiresImageGeneration: false,
+    };
+  }
+
+  if (params.hasDocuments) {
+    return {
+      category: 'document',
+      difficulty: params.mode === 'carbon' ? 'extreme' : params.mode === 'neon' ? 'advanced' : 'standard',
+      requiresVision: false,
+      requiresImageGeneration: false,
+    };
+  }
+
+  if (/(dịch|translate|chuyển ngữ|tiếng anh|tiếng trung|tiếng nhật|tiếng hàn|tiếng pháp)/i.test(lower)) {
+    return {
+      category: 'translation',
+      difficulty: 'standard',
+      requiresVision: false,
+      requiresImageGeneration: false,
+    };
+  }
+
+  if (/(tóm tắt|summary|summarize|rút gọn|ý chính)/i.test(lower)) {
+    return {
+      category: 'summary',
+      difficulty: 'standard',
+      requiresVision: false,
+      requiresImageGeneration: false,
+    };
+  }
+
+  if (/(phân tích dữ liệu|csv|excel|bảng số liệu|sql|biểu đồ|thống kê|kpi)/i.test(lower)) {
+    return {
+      category: 'data_analysis',
+      difficulty: params.mode === 'carbon' ? 'extreme' : 'advanced',
+      requiresVision: false,
+      requiresImageGeneration: false,
+    };
+  }
+
+  if (/(phân tích sâu|suy luận|chứng minh|chiến lược|trade-?off|nghiên cứu|tổng hợp nhiều nguồn)/i.test(lower)) {
+    return {
+      category: 'reasoning',
+      difficulty: params.mode === 'carbon' ? 'extreme' : 'advanced',
+      requiresVision: false,
+      requiresImageGeneration: false,
+    };
+  }
+
+  if (/(viết bài|chỉnh sửa văn bản|email|soạn thảo|bài viết|content|copywriting|blog)/i.test(lower)) {
+    return {
+      category: 'writing',
+      difficulty: params.prompt.length > 600 ? 'standard' : 'light',
+      requiresVision: false,
+      requiresImageGeneration: false,
+    };
+  }
+
+  return {
+    category: 'general',
+    difficulty:
+      params.mode === 'carbon'
+        ? 'extreme'
+        : params.mode === 'neon'
+          ? 'advanced'
+          : params.mode === 'helium'
+            ? 'standard'
+            : 'light',
+    requiresVision: false,
+    requiresImageGeneration: false,
+  };
+}
+
+function buildSystemPrompt(mode: TamiAiModeId, classification: TaskClassification, suffix?: string): string {
+  const baseIdentity =
+    'Bạn là trợ lý Tami AI trong hệ sinh thái Tami Chat. Trả lời bằng ngôn ngữ của người dùng (mặc định tiếng Việt rõ ràng, mạch lạc, chuyên nghiệp). Không tự giới thiệu là Gemini, ChatGPT, Claude, Cloudflare, OpenRouter hay Groq; không tiết lộ tên mô hình hay API phía sau. Sử dụng Markdown sạch sẽ (tiêu đề, danh sách, bảng, fenced code block có tên ngôn ngữ).';
+
+  const modeRules: Record<TamiAiModeId, string> = {
+    hydrogen:
+      'Chế độ hiện tại: Tami AI Hydrogen. Ưu tiên trả lời súc tích, đúng trọng tâm, dễ hiểu và nhanh gọn.',
+    helium:
+      'Chế độ hiện tại: Tami AI Helium. Cân bằng tốc độ, chiều sâu và tính mạch lạc cho công việc hằng ngày, học tập, dịch thuật, viết bài và tóm tắt.',
+    neon:
+      'Chế độ hiện tại: Tami AI Neon. Đóng vai trò kỹ sư phần mềm, thiết kế UI/UX và chuyên viên phân tích dữ liệu nâng cao. Khi sửa lỗi code: nêu nguyên nhân gốc rễ, các bước khắc phục và đoạn mã hoàn chỉnh chính xác.',
+    carbon:
+      'Chế độ hiện tại: Tami AI Carbon. Đóng vai trò kiến trúc sư hệ thống cấp cao & nhà nghiên cứu chuyên sâu. Phân tích bài toán từ nhiều góc độ, đưa ra đánh đổi kỹ thuật rõ ràng, thiết kế mở rộng và kế hoạch triển khai cụ thể từng bước.',
+    titanium: [
+      'Chế độ hiện tại: Tami AI Titanium — Chuyên ngành An ninh mạng (Cybersecurity Specialist).',
+      'NHIỆM VỤ CHUYÊN MÔN: phân tích lỗ hổng bảo mật, rà soát mã nguồn tìm lỗi bảo mật, kiểm tra cấu hình máy chủ/website, phân tích log hệ thống tìm dấu hiệu xâm nhập, đánh giá theo OWASP Top 10, phân tích mã độc theo hướng phòng thủ, hỗ trợ kiểm thử xâm nhập trong môi trường được ủy quyền, đưa ra phương án khắc phục/hardening cụ thể, điều tra và ứng phó sự cố.',
+      'NGUYÊN TẮC BẮT BUỘC: Ưu tiên độ chính xác, khả năng kiểm chứng và bảo vệ dữ liệu. Nếu thiếu bằng chứng trong log/code, hãy nói rõ phần nào chưa đủ dữ kiện để kết luận. TUYỆT ĐỐI CHỈ hỗ trợ phòng thủ hợp pháp và kiểm thử được ủy quyền; từ chối cung cấp hướng dẫn tấn công phá hoại, khai thác trái phép hoặc phát tán mã độc.',
+      'Cấu trúc gợi ý: (1) Đánh giá tổng quan & mức độ rủi ro, (2) Phát hiện chi tiết kèm bằng chứng/vị trí, (3) Khuyến nghị khắc phục & hardening cụ thể, (4) Checklist kiểm chứng lại.',
+    ].join(' '),
+  };
+
+  const categoryExtra =
+    classification.category === 'document'
+      ? 'Khi đọc nhiều tài liệu đính kèm, luôn nêu rõ thông tin trích từ tài liệu nào và không bịa dữ liệu không có trong tài liệu.'
+      : '';
+
+  return [baseIdentity, modeRules[mode], categoryExtra, suffix?.trim() || '']
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+function isProviderConfigured(secrets: ProviderSecretConfig, provider: TamiAiProviderId): boolean {
+  if (provider === 'cloudflare') {
+    return Boolean(secrets.cloudflare?.accountId && secrets.cloudflare?.apiToken);
+  }
+  if (provider === 'openrouter') {
+    return Boolean(secrets.openrouter?.apiKey);
+  }
+  if (provider === 'groq') {
+    return Boolean(secrets.groq?.apiKey);
+  }
+  return false;
+}
+
+export function buildCandidateChain(
+  mode: TamiAiModeId,
+  classification: TaskClassification,
+  secrets: ProviderSecretConfig
+): RouteCandidate[] {
+  let raw: RouteCandidate[] = [];
+
+  if (classification.requiresVision) {
+    raw = [
+      { provider: 'openrouter', model: 'nvidia/nemotron-3.5-super-vl:free', role: 'primary', timeoutMs: 48_000 },
+      { provider: 'cloudflare', model: '@cf/meta/llama-3.2-11b-vision-instruct', role: 'fallback', timeoutMs: 45_000 },
+    ];
+  } else if (mode === 'titanium') {
+    raw = [
+      { provider: 'openrouter', model: 'nvidia/nemotron-3-ultra-550b-a55b:free', role: 'primary', timeoutMs: 55_000 },
+      { provider: 'openrouter', model: 'z-ai/glm-5.3:free', role: 'fallback', timeoutMs: 50_000 },
+      { provider: 'cloudflare', model: '@cf/openai/gpt-oss-120b', role: 'fallback', timeoutMs: 48_000 },
+      { provider: 'groq', model: 'openai/gpt-oss-120b', role: 'fallback', timeoutMs: 38_000 },
+      { provider: 'cloudflare', model: '@cf/qwen/qwen2.5-coder-32b-instruct', role: 'fallback', timeoutMs: 45_000 },
+      { provider: 'openrouter', model: 'recursive/flint-v1.1:free', role: 'fallback', timeoutMs: 48_000 },
+    ];
+  } else if (mode === 'carbon') {
+    raw = [
+      { provider: 'openrouter', model: 'nvidia/nemotron-3-ultra-550b-a55b:free', role: 'primary', timeoutMs: 55_000 },
+      { provider: 'groq', model: 'openai/gpt-oss-120b', role: 'synthesis', timeoutMs: 38_000 },
+      { provider: 'cloudflare', model: '@cf/openai/gpt-oss-120b', role: 'fallback', timeoutMs: 48_000 },
+      { provider: 'openrouter', model: 'z-ai/glm-5.3:free', role: 'fallback', timeoutMs: 50_000 },
+      { provider: 'openrouter', model: 'recursive/flint-v1.1:free', role: 'fallback', timeoutMs: 48_000 },
+      { provider: 'cloudflare', model: '@cf/qwen/qwen2.5-coder-32b-instruct', role: 'fallback', timeoutMs: 45_000 },
+    ];
+  } else if (mode === 'neon') {
+    if (classification.category === 'coding' || classification.category === 'ui_ux') {
+      raw = [
+        { provider: 'cloudflare', model: '@cf/qwen/qwen2.5-coder-32b-instruct', role: 'primary', timeoutMs: 45_000 },
+        { provider: 'groq', model: 'openai/gpt-oss-120b', role: 'fallback', timeoutMs: 35_000 },
+        { provider: 'openrouter', model: 'recursive/flint-v1.1:free', role: 'fallback', timeoutMs: 45_000 },
+        { provider: 'cloudflare', model: '@cf/openai/gpt-oss-120b', role: 'fallback', timeoutMs: 48_000 },
+        { provider: 'openrouter', model: 'z-ai/glm-5.3:free', role: 'fallback', timeoutMs: 48_000 },
+        { provider: 'groq', model: 'qwen/qwen3.8-27b', role: 'fallback', timeoutMs: 30_000 },
+      ];
+    } else {
+      raw = [
+        { provider: 'openrouter', model: 'z-ai/glm-5.3:free', role: 'primary', timeoutMs: 48_000 },
+        { provider: 'groq', model: 'openai/gpt-oss-120b', role: 'fallback', timeoutMs: 35_000 },
+        { provider: 'cloudflare', model: '@cf/openai/gpt-oss-120b', role: 'fallback', timeoutMs: 48_000 },
+        { provider: 'openrouter', model: 'recursive/flint-v1.1:free', role: 'fallback', timeoutMs: 45_000 },
+        { provider: 'cloudflare', model: '@cf/qwen/qwen2.5-coder-32b-instruct', role: 'fallback', timeoutMs: 45_000 },
+        { provider: 'groq', model: 'qwen/qwen3.8-27b', role: 'fallback', timeoutMs: 30_000 },
+      ];
+    }
+  } else if (mode === 'helium') {
+    raw = [
+      { provider: 'cloudflare', model: '@cf/google/gemma-4-26b-a4b-it', role: 'primary', timeoutMs: 38_000 },
+      { provider: 'groq', model: 'qwen/qwen3.8-27b', role: 'fallback', timeoutMs: 28_000 },
+      { provider: 'openrouter', model: 'z-ai/glm-5.3:free', role: 'fallback', timeoutMs: 42_000 },
+      { provider: 'cloudflare', model: '@cf/zai-org/glm-4.7-flash', role: 'fallback', timeoutMs: 32_000 },
+      { provider: 'groq', model: 'openai/gpt-oss-120b', role: 'fallback', timeoutMs: 35_000 },
+      { provider: 'openrouter', model: 'recursive/flint-v1.1:free', role: 'fallback', timeoutMs: 42_000 },
+    ];
+  } else {
+    // Hydrogen: ultra-fast, lightweight, quota-saving
+    raw = [
+      { provider: 'groq', model: 'qwen/qwen3.8-27b', role: 'primary', timeoutMs: 22_000 },
+      { provider: 'cloudflare', model: '@cf/zai-org/glm-4.7-flash', role: 'fallback', timeoutMs: 26_000 },
+      { provider: 'cloudflare', model: '@cf/google/gemma-4-26b-a4b-it', role: 'fallback', timeoutMs: 32_000 },
+      { provider: 'openrouter', model: 'z-ai/glm-5.3:free', role: 'fallback', timeoutMs: 38_000 },
+      { provider: 'groq', model: 'openai/gpt-oss-120b', role: 'fallback', timeoutMs: 32_000 },
+    ];
+  }
+
+  // Keep only configured providers; push cooled-down models to the back instead of dropping them entirely
+  const configured = raw.filter((c) => isProviderConfigured(secrets, c.provider));
+  const healthy = configured.filter((c) => !isModelOnCooldown(c.provider, c.model));
+  const cooled = configured.filter((c) => isModelOnCooldown(c.provider, c.model));
+  return [...healthy, ...cooled];
+}
+
+async function invokeSingleCandidate(
+  candidate: RouteCandidate,
+  secrets: ProviderSecretConfig,
+  params: {
+    messages: ProviderMessage[];
+    images?: ProviderInlineImage[];
+    maxTokens: number;
+    temperature: number;
+    stream: boolean;
+    onDelta?: (chunk: string) => void;
+    signal?: AbortSignal;
+  }
+): Promise<ProviderCallResult> {
+  if (candidate.provider === 'cloudflare' && secrets.cloudflare) {
+    return callCloudflareChat(secrets.cloudflare, {
+      model: candidate.model,
+      messages: params.messages,
+      images: params.images,
+      maxTokens: params.maxTokens,
+      temperature: params.temperature,
+      timeoutMs: candidate.timeoutMs,
+      stream: params.stream,
+      onDelta: params.onDelta,
+      signal: params.signal,
+    });
+  }
+  if (candidate.provider === 'openrouter' && secrets.openrouter) {
+    return callOpenRouterChat(secrets.openrouter, {
+      model: candidate.model,
+      messages: params.messages,
+      images: params.images,
+      maxTokens: params.maxTokens,
+      temperature: params.temperature,
+      timeoutMs: candidate.timeoutMs,
+      stream: params.stream,
+      onDelta: params.onDelta,
+      signal: params.signal,
+    });
+  }
+  if (candidate.provider === 'groq' && secrets.groq) {
+    return callGroqChat(secrets.groq, {
+      model: candidate.model,
+      messages: params.messages,
+      maxTokens: params.maxTokens,
+      temperature: params.temperature,
+      timeoutMs: candidate.timeoutMs,
+      stream: params.stream,
+      onDelta: params.onDelta,
+      signal: params.signal,
+    });
+  }
+
+  throw new AiProviderError({
+    provider: candidate.provider,
+    model: candidate.model,
+    status: 503,
+    retryable: false,
+    message: `Nhà cung cấp ${candidate.provider} chưa được cấu hình.`,
+  });
+}
+
+export async function executeSmartAiRoute(
+  params: SmartRouteExecutionParams
+): Promise<SmartRouteExecutionResult | SmartRouteFailureResult> {
+  const startMs = Date.now();
+  const secrets = await getResolvedProviderSecrets();
+  const hasAnyProvider =
+    isProviderConfigured(secrets, 'cloudflare') ||
+    isProviderConfigured(secrets, 'openrouter') ||
+    isProviderConfigured(secrets, 'groq');
+
+  if (!hasAnyProvider) {
+    return {
+      ok: false,
+      code: 'NO_PROVIDER_CONFIGURED',
+      message:
+        'Chưa có nhà cung cấp AI nào được kết nối. Quản trị viên hãy vào Cài đặt → Kết nối Tami AI để nhập API Key của Cloudflare Workers AI, OpenRouter hoặc GroqCloud.',
+      attempts: [],
+    };
+  }
+
+  const classification = classifyAiTask({
+    mode: params.mode,
+    prompt: params.prompt,
+    hasImages: Boolean(params.images && params.images.length > 0),
+    hasDocuments: Boolean(params.documentContext && params.documentContext.trim()),
+    forceImageGeneration: params.forceImageGeneration,
+  });
+
+  // Handle real image generation via Cloudflare FLUX.1 Schnell
+  if (classification.requiresImageGeneration) {
+    if (!secrets.cloudflare) {
+      return {
+        ok: false,
+        code: 'UNSUPPORTED_CAPABILITY',
+        message:
+          'Tính năng tạo hình ảnh bằng AI cần kết nối Cloudflare Workers AI (CLOUDFLARE_ACCOUNT_ID và CLOUDFLARE_API_TOKEN).',
+        attempts: [],
+      };
+    }
+
+    params.onStatus?.('Đang tạo hình ảnh...');
+    try {
+      const imgRes = await callCloudflareImageGeneration(secrets.cloudflare, {
+        model: '@cf/black-forest-labs/flux-1-schnell',
+        prompt: params.prompt.trim().slice(0, 1200),
+        steps: 4,
+        signal: params.signal,
+      });
+      recordProviderCallSuccess('cloudflare', imgRes.model, imgRes.latencyMs);
+      return {
+        ok: true,
+        text: imgRes.text,
+        imageUrl: imgRes.imageUrl,
+        providerUsed: 'cloudflare',
+        modelUsed: imgRes.model,
+        category: 'image_generation',
+        difficulty: classification.difficulty,
+        failoverCount: 0,
+        synthesized: false,
+        latencyMs: Date.now() - startMs,
+      };
+    } catch (err: any) {
+      recordProviderCallError(
+        'cloudflare',
+        '@cf/black-forest-labs/flux-1-schnell',
+        err?.message || 'Image generation failed',
+        err?.status
+      );
+      return {
+        ok: false,
+        code: 'ALL_PROVIDERS_FAILED',
+        message: err?.message || 'Không thể tạo hình ảnh lúc này. Vui lòng thử lại sau.',
+        attempts: [
+          {
+            provider: 'cloudflare',
+            model: '@cf/black-forest-labs/flux-1-schnell',
+            error: err?.message || 'FAILED',
+            status: err?.status || 502,
+          },
+        ],
+      };
+    }
+  }
+
+  const candidates = buildCandidateChain(params.mode, classification, secrets);
+  if (candidates.length === 0) {
+    return {
+      ok: false,
+      code: 'UNSUPPORTED_CAPABILITY',
+      message: classification.requiresVision
+        ? 'Phân tích hình ảnh cần kết nối OpenRouter hoặc Cloudflare Workers AI.'
+        : 'Chưa có nhà cung cấp AI khả dụng cho yêu cầu này.',
+      attempts: [],
+    };
+  }
+
+  const systemPrompt = buildSystemPrompt(
+    params.mode,
+    classification,
+    params.systemContextSuffix
+  );
+
+  const normalizedHistory: ProviderMessage[] = (params.history || [])
+    .slice(-14)
+    .filter((h) => h && (h.role === 'user' || h.role === 'assistant') && typeof h.text === 'string' && h.text.trim())
+    .map((h) => ({
+      role: h.role,
+      content: h.text.trim().slice(0, 6000),
+    }));
+
+  const userContentParts: string[] = [];
+  if (params.documentContext?.trim()) {
+    userContentParts.push(params.documentContext.trim());
+  }
+  if (params.prompt.trim()) {
+    userContentParts.push(params.prompt.trim());
+  }
+  const finalUserMessage = userContentParts.join('\n\n') || 'Hãy phân tích nội dung đính kèm.';
+
+  const messages: ProviderMessage[] = [
+    { role: 'system', content: systemPrompt },
+    ...normalizedHistory,
+    { role: 'user', content: finalUserMessage },
+  ];
+
+  const maxTokens =
+    params.mode === 'carbon'
+      ? 3500
+      : params.mode === 'titanium'
+        ? 3200
+        : params.mode === 'neon'
+          ? 2800
+          : params.mode === 'helium'
+            ? 2000
+            : 1200;
+
+  const temperature =
+    params.mode === 'titanium' ? 0.25 : params.mode === 'neon' ? 0.35 : params.mode === 'carbon' ? 0.45 : 0.65;
+
+  // Carbon multi-model synthesis when ≥2 distinct candidates exist and non-vision extreme prompt
+  const shouldSynthesize =
+    params.mode === 'carbon' &&
+    !classification.requiresVision &&
+    params.prompt.trim().length >= 30 &&
+    candidates.length >= 2;
+
+  const attempts: SmartRouteFailureResult['attempts'] = [];
+
+  if (shouldSynthesize) {
+    params.onStatus?.('Đang phân tích sâu và phối hợp mô hình...');
+    const primary = candidates[0];
+    const secondary = candidates.find(
+      (c) => c.provider !== primary.provider || c.model !== primary.model
+    );
+
+    if (secondary) {
+      const [r1, r2] = await Promise.allSettled([
+        invokeSingleCandidate(primary, secrets, {
+          messages,
+          maxTokens: 2200,
+          temperature: 0.4,
+          stream: false,
+          signal: params.signal,
+        }),
+        invokeSingleCandidate(secondary, secrets, {
+          messages: [
+            { role: 'system', content: systemPrompt },
+            ...normalizedHistory,
+            {
+              role: 'user',
+              content: `Hãy đưa ra góc nhìn phân tích độc lập, các rủi ro kỹ thuật tiềm ẩn và đề xuất kiểm chứng cho yêu cầu sau:\n\n${finalUserMessage}`,
+            },
+          ],
+          maxTokens: 1400,
+          temperature: 0.35,
+          stream: false,
+          signal: params.signal,
+        }),
+      ]);
+
+      if (r1.status === 'fulfilled') {
+        recordProviderCallSuccess(primary.provider, primary.model, r1.value.latencyMs);
+      } else {
+        const err: any = r1.reason;
+        recordProviderCallError(primary.provider, primary.model, err?.message || 'Error', err?.status);
+        attempts.push({
+          provider: primary.provider,
+          model: primary.model,
+          error: err?.message || 'FAILED',
+          status: err?.status || 502,
+        });
+      }
+
+      if (r2.status === 'fulfilled') {
+        recordProviderCallSuccess(secondary.provider, secondary.model, r2.value.latencyMs);
+      } else {
+        const err: any = r2.reason;
+        recordProviderCallError(secondary.provider, secondary.model, err?.message || 'Error', err?.status);
+        attempts.push({
+          provider: secondary.provider,
+          model: secondary.model,
+          error: err?.message || 'FAILED',
+          status: err?.status || 502,
+        });
+      }
+
+      if (r1.status === 'fulfilled' && r2.status === 'fulfilled') {
+        params.onStatus?.('Đang tổng hợp kết quả cuối cùng...');
+        try {
+          const synthMessages: ProviderMessage[] = [
+            { role: 'system', content: systemPrompt },
+            {
+              role: 'user',
+              content: [
+                `Yêu cầu gốc của người dùng:\n${finalUserMessage}`,
+                `\n--- Bản phân tích #1 ---\n${r1.value.text}`,
+                `\n--- Bản phân tích & phản biện #2 ---\n${r2.value.text}`,
+                `\nHãy tổng hợp thành MỘT câu trả lời duy nhất hoàn chỉnh, chặt chẽ, loại bỏ trùng lặp và nêu rõ các quyết định kiến trúc quan trọng. Không đề cập đến việc có hai bản phân tích.`,
+              ].join('\n'),
+            },
+          ];
+
+          const synth = await invokeSingleCandidate(secondary, secrets, {
+            messages: synthMessages,
+            maxTokens,
+            temperature: 0.4,
+            stream: Boolean(params.stream && params.onDelta),
+            onDelta: params.onDelta,
+            signal: params.signal,
+          });
+          recordProviderCallSuccess(secondary.provider, secondary.model, synth.latencyMs);
+
+          return {
+            ok: true,
+            text: synth.text,
+            providerUsed: synth.provider,
+            modelUsed: synth.model,
+            category: classification.category,
+            difficulty: classification.difficulty,
+            failoverCount: attempts.length,
+            synthesized: true,
+            latencyMs: Date.now() - startMs,
+          };
+        } catch {
+          // Return primary response seamlessly if synthesis step fails
+          if (params.onDelta) params.onDelta(r1.value.text);
+          return {
+            ok: true,
+            text: r1.value.text,
+            providerUsed: r1.value.provider,
+            modelUsed: r1.value.model,
+            category: classification.category,
+            difficulty: classification.difficulty,
+            failoverCount: attempts.length,
+            synthesized: false,
+            latencyMs: Date.now() - startMs,
+          };
+        }
+      } else if (r1.status === 'fulfilled') {
+        if (params.onDelta) params.onDelta(r1.value.text);
+        return {
+          ok: true,
+          text: r1.value.text,
+          providerUsed: r1.value.provider,
+          modelUsed: r1.value.model,
+          category: classification.category,
+          difficulty: classification.difficulty,
+          failoverCount: attempts.length,
+          synthesized: false,
+          latencyMs: Date.now() - startMs,
+        };
+      } else if (r2.status === 'fulfilled') {
+        if (params.onDelta) params.onDelta(r2.value.text);
+        return {
+          ok: true,
+          text: r2.value.text,
+          providerUsed: r2.value.provider,
+          modelUsed: r2.value.model,
+          category: classification.category,
+          difficulty: classification.difficulty,
+          failoverCount: attempts.length,
+          synthesized: false,
+          latencyMs: Date.now() - startMs,
+        };
+      }
+      // If both failed, fall through to remaining candidates starting from index 2
+    }
+  }
+
+  // Standard ordered fallback execution (never infinite loop)
+  params.onStatus?.(
+    params.mode === 'titanium'
+      ? 'Đang phân tích bảo mật...'
+      : params.mode === 'carbon'
+        ? 'Đang suy luận chuyên sâu...'
+        : 'Đang suy nghĩ...'
+  );
+
+  for (let i = 0; i < candidates.length; i++) {
+    if (params.signal?.aborted) {
+      return {
+        ok: false,
+        code: 'ALL_PROVIDERS_FAILED',
+        message: 'Yêu cầu đã bị hủy.',
+        attempts,
+      };
+    }
+
+    const candidate = candidates[i];
+    // Skip candidates already tried in Carbon synthesis phase
+    if (
+      attempts.some(
+        (a) => a.provider === candidate.provider && a.model === candidate.model
+      )
+    ) {
+      continue;
+    }
+
+    if (attempts.length > 0) {
+      params.onStatus?.('Đang tối ưu phản hồi...');
+    }
+
+    let emittedAnyDelta = false;
+    try {
+      const result = await invokeSingleCandidate(candidate, secrets, {
+        messages,
+        images: params.images,
+        maxTokens,
+        temperature,
+        stream: Boolean(params.stream && params.onDelta),
+        onDelta: params.onDelta
+          ? (chunk) => {
+              emittedAnyDelta = true;
+              params.onDelta!(chunk);
+            }
+          : undefined,
+        signal: params.signal,
+      });
+
+      recordProviderCallSuccess(candidate.provider, candidate.model, result.latencyMs);
+      return {
+        ok: true,
+        text: result.text,
+        providerUsed: result.provider,
+        modelUsed: result.model,
+        category: classification.category,
+        difficulty: classification.difficulty,
+        failoverCount: attempts.length,
+        synthesized: false,
+        latencyMs: Date.now() - startMs,
+      };
+    } catch (err: any) {
+      const msg = err?.message || 'PROVIDER_CALL_FAILED';
+      const status = typeof err?.status === 'number' ? err.status : 502;
+      recordProviderCallError(candidate.provider, candidate.model, msg, status);
+      attempts.push({
+        provider: candidate.provider,
+        model: candidate.model,
+        error: msg,
+        status,
+      });
+
+      // If streaming already sent partial text to the client, stop failover to avoid corrupted output
+      if (emittedAnyDelta) {
+        break;
+      }
+    }
+  }
+
+  return {
+    ok: false,
+    code: 'ALL_PROVIDERS_FAILED',
+    message:
+      'Tất cả kết nối AI hiện đang quá tải hoặc gặp sự cố. Vui lòng thử lại sau ít phút.',
+    attempts,
+  };
+}

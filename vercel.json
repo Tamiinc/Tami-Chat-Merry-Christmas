@@ -5,6 +5,42 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/api/ai/status",
+      "destination": "/api/chat?action=status"
+    },
+    {
+      "source": "/api/ai/quota",
+      "destination": "/api/chat?action=quota"
+    },
+    {
+      "source": "/api/ai/stream",
+      "destination": "/api/chat?action=stream"
+    },
+    {
+      "source": "/api/ai/providers/save",
+      "destination": "/api/chat?action=providers_save"
+    },
+    {
+      "source": "/api/ai/providers/test",
+      "destination": "/api/chat?action=providers_test"
+    },
+    {
+      "source": "/api/ai/providers/delete",
+      "destination": "/api/chat?action=providers_delete"
+    },
+    {
+      "source": "/api/ai/providers",
+      "destination": "/api/chat?action=providers"
+    },
+    {
+      "source": "/api/ai/conversations/rename",
+      "destination": "/api/chat?action=conversations_rename"
+    },
+    {
+      "source": "/api/ai/conversations",
+      "destination": "/api/chat?action=conversations"
+    },
+    {
       "source": "/api/ai",
       "destination": "/api/chat"
     },

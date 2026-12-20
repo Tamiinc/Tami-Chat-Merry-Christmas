@@ -7,7 +7,7 @@ const CallModal = lazy(() =>
   import('@/src/components/call/CallModal').then((m) => ({ default: m.CallModal }))
 );
 
-const tabOrder: RouteId[] = ['chat', 'calls', 'location', 'settings'];
+const tabOrder: RouteId[] = ['chat', 'calls', 'settings'];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const {
@@ -25,7 +25,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const touchInDockRef = useRef<boolean>(false);
 
   const handleTouchStart = (e: React.TouchEvent) => {
-    if (!isAuthenticated || (route === 'chat' && isChatThreadOpen)) return;
+    if (!isAuthenticated || route === 'ai' || (route === 'chat' && isChatThreadOpen)) return;
     const target = e.target as HTMLElement | null;
     if (target?.closest?.('#bottomDockContainer') || target?.closest?.('[data-swipe-ignore]')) {
       touchInDockRef.current = true;
@@ -39,14 +39,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   const handleTouchMove = (e: React.TouchEvent) => {
-    if (!isAuthenticated || touchInDockRef.current || (route === 'chat' && isChatThreadOpen)) return;
+    if (!isAuthenticated || route === 'ai' || touchInDockRef.current || (route === 'chat' && isChatThreadOpen)) return;
     const touch = e.targetTouches?.[0];
     if (!touch) return;
     touchEndX.current = touch.clientX;
   };
 
   const handleTouchEnd = () => {
-    if (!isAuthenticated || (route === 'chat' && isChatThreadOpen)) return;
+    if (!isAuthenticated || route === 'ai' || (route === 'chat' && isChatThreadOpen)) return;
     if (touchInDockRef.current) {
       touchInDockRef.current = false;
       return;
@@ -76,12 +76,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const isChatRoute = route === 'chat';
+  const isFullscreenRoute = route === 'chat' || route === 'ai';
 
   return (
     <div
       className={`${
-        isChatRoute
+        isFullscreenRoute
           ? 'h-[100dvh] max-h-[100dvh] overflow-hidden overscroll-none'
           : 'min-h-screen'
       } flex flex-col pt-[env(safe-area-inset-top,0px)]`}
@@ -89,15 +89,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
     >
-      {/* Main Content Area with True Fullscreen Mode for Chat and Safe Bottom Padding for Other Tabs */}
+      {/* Main Content Area with True Fullscreen Mode for Chat & Tami AI and Safe Bottom Padding for Other Tabs */}
       <main
         className={`flex-1 min-h-0 min-w-0 ${
-          isChatRoute
+          isFullscreenRoute
             ? 'w-full p-0 overflow-hidden relative flex flex-col'
-            : 'pb-36 sm:pb-40'
+            : 'pb-48 sm:pb-52'
         }`}
       >
-        {isChatRoute ? (
+        {isFullscreenRoute ? (
           <div className="w-full h-full flex-1 min-h-0 flex flex-col">{children}</div>
         ) : (
           <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-1.5 pb-6 sm:pt-3 sm:pb-8">
@@ -106,8 +106,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
       </main>
 
-      {/* Single Unified Liquid Glass Bottom Dock */}
-      <LiquidGlassDock />
+      {/* Single Unified Liquid Glass Bottom Dock (hidden inside immersive Tami AI view) */}
+      {route !== 'ai' && <LiquidGlassDock />}
 
       {/* Real-time LiveKit Voice/Video Call Modal */}
       {activeCall && (

@@ -19,8 +19,7 @@ import { DeviceLostLockScreen } from '@/src/components/device/DeviceLostLockScre
 import { detectPlatform } from '@/src/lib/platform/platformDetection';
 import { ChatPage } from '@/src/pages/ChatPage';
 
-const loadLocationPage = () =>
-  import('@/src/pages/LocationPage').then((m) => ({ default: m.LocationPage }));
+const loadTamiAiPage = () => import('@/src/pages/TamiAiPage').then((m) => ({ default: m.TamiAiPage }));
 const loadCallsPage = () => import('@/src/pages/CallsPage').then((m) => ({ default: m.CallsPage }));
 const loadSettingsPage = () =>
   import('@/src/pages/SettingsPage').then((m) => ({ default: m.SettingsPage }));
@@ -32,7 +31,7 @@ const loadLoginPage = () => import('@/src/pages/AuthPages').then((m) => ({ defau
 const loadRegisterPage = () =>
   import('@/src/pages/AuthPages').then((m) => ({ default: m.RegisterPage }));
 
-const LocationPage = lazy(loadLocationPage);
+const TamiAiPage = lazy(loadTamiAiPage);
 const CallsPage = lazy(loadCallsPage);
 const SettingsPage = lazy(loadSettingsPage);
 const ProfilePage = lazy(loadProfilePage);
@@ -61,7 +60,7 @@ function TamiRouter() {
       cancelIdleCallback?: (id: number) => void;
     };
     const prefetch = () => {
-      void loadLocationPage();
+      void loadTamiAiPage();
       void loadSettingsPage();
       void loadCallsPage();
       void loadProfilePage();
@@ -81,7 +80,7 @@ function TamiRouter() {
     if (!isDesktop) return;
     const effectiveRoute = !isAuthenticated && route !== 'register' ? 'login' : route;
     const routeTitles: Record<string, string> = {
-      location: 'Định vị · Tami PC',
+      ai: 'Tami AI · Tami PC',
       calls: 'Cuộc gọi · Tami PC',
       settings: 'Cài đặt · Tami PC',
       profile: 'Hồ sơ · Tami PC',
@@ -103,8 +102,8 @@ function TamiRouter() {
     page = route === 'register' ? <RegisterPage /> : <LoginPage />;
   } else {
     switch (route) {
-      case 'location':
-        page = <LocationPage />;
+      case 'ai':
+        page = <TamiAiPage />;
         break;
       case 'calls':
         page = <CallsPage />;

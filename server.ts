@@ -9,7 +9,7 @@ import { handleCallAvailabilityRequest } from './lib/server/callAvailabilityHand
 import { handleCallManagementRequest } from './lib/server/callManagementHandler.js';
 import { initCallSignalingServer } from './lib/server/callSignalingServer.js';
 import { handleCleanupExpiredRequest } from './lib/server/cleanupExpiredMessages.js';
-import { handleAiRouterRequest } from './lib/server/aiRouter.js';
+import { handleTamiAiRequest } from './lib/server/ai/tamiAiHandler.js';
 import { handlePostsRequest } from './lib/server/postsHandler.js';
 import { handleJournalsRequest } from './lib/server/journalsHandler.js';
 import { handleEventsRequest } from './lib/server/eventsHandler.js';
@@ -109,20 +109,41 @@ async function startServer() {
     return res.status(result.statusCode).send(result.body);
   });
 
-  // Tami Intelligence 5.0 Unified Chat, Tool Calling & AI Router (/api/chat, /api/ai, legacy /api/gemini)
-  app.all(['/api/chat', '/api/ai', '/api/gemini'], async (req, res) => {
-    const result = await handleAiRouterRequest({
-      httpMethod: req.method.toUpperCase(),
-      headers: req.headers as Record<string, string | string[] | undefined>,
-      body: req.body,
-      clientIp: req.ip,
-    });
+  // Tami AI Multi-Provider Smart Router, Quota, Titanium Lockout & Admin Connections API
+  const mountTamiAiRoute = (routePath: string, actionHint?: string) => {
+    app.all(routePath, async (req, res) => {
+      const result = await handleTamiAiRequest({
+        httpMethod: req.method.toUpperCase(),
+        headers: req.headers as Record<string, string | string[] | undefined>,
+        body: req.body,
+        query: req.query as Record<string, string | string[] | undefined>,
+        actionHint,
+        rawRes: res,
+        clientIp: req.ip,
+      });
 
-    for (const [k, v] of Object.entries(result.headers)) {
-      res.setHeader(k, v);
-    }
-    return res.status(result.statusCode).send(result.body);
-  });
+      if (result.handledStream || res.writableEnded) {
+        return;
+      }
+      for (const [k, v] of Object.entries(result.headers)) {
+        res.setHeader(k, v);
+      }
+      return res.status(result.statusCode).send(result.body);
+    });
+  };
+
+  mountTamiAiRoute('/api/ai/status', 'status');
+  mountTamiAiRoute('/api/ai/quota', 'quota');
+  mountTamiAiRoute('/api/ai/stream', 'stream');
+  mountTamiAiRoute('/api/ai/providers/save', 'providers_save');
+  mountTamiAiRoute('/api/ai/providers/test', 'providers_test');
+  mountTamiAiRoute('/api/ai/providers/delete', 'providers_delete');
+  mountTamiAiRoute('/api/ai/providers', 'providers');
+  mountTamiAiRoute('/api/ai/conversations/rename', 'conversations_rename');
+  mountTamiAiRoute('/api/ai/conversations', 'conversations');
+  mountTamiAiRoute('/api/ai');
+  mountTamiAiRoute('/api/chat');
+  mountTamiAiRoute('/api/gemini');
 
   // Posts CRUD & Ownership API
   app.all('/api/posts', async (req, res) => {

@@ -1,0 +1,657 @@
+import { getDownloadURL, ref, uploadBytesResumable } from 'firebase/storage';
+import { auth, storage } from '@/src/lib/firebase/config';
+import { getTwoFactorAuthHeaders } from '@/src/lib/firebase/twoFactorService';
+import type {
+  ProviderGuideSpec,
+  TamiAiModeDefinition,
+  TamiAiModeId,
+  TamiAiModelEntry,
+  TamiAiProviderId,
+  TamiAiQuotaSnapshot,
+} from '@/lib/shared/tamiAiConfig';
+import type { AiAttachmentItem } from '@/src/lib/ai/aiClient';
+
+export const TITANIUM_ADMIN_ONLY_MESSAGE = 'Tami AI Titanium chỉ dành cho quản trị viên.';
+
+export interface TamiAiAttachmentMeta {
+  id?: string;
+  name: string;
+  formatLabel?: string;
+  size?: number;
+  kind: 'image' | 'document' | 'code';
+  previewUrl?: string;
+  url?: string;
+  storagePath?: string;
+  extractStatus?: 'processed' | 'vision' | 'failed' | 'unsupported';
+}
+
+export interface AttachmentReportItem {
+  name: string;
+  format: string;
+  status: 'processed' | 'vision' | 'failed' | 'unsupported';
+  error?: string;
+}
+
+export interface TamiAiStatusResponse {
+  ok: boolean;
+  isAdmin: boolean;
+  ready: boolean;
+  modes: TamiAiModeDefinition[];
+  quota: TamiAiQuotaSnapshot;
+  requestId?: string;
+}
+
+export interface ProviderHealthTestClientResult {
+  provider: TamiAiProviderId;
+  ok: boolean;
+  latencyMs: number;
+  availableModels: string[];
+  matchedConfiguredModels: string[];
+  quotaInfo?: Record<string, unknown> | null;
+  error?: string;
+  checkedAtMs: number;
+}
+
+export interface MaskedProviderClientStatus {
+  id: TamiAiProviderId;
+  configured: boolean;
+  source: 'env' | 'saved' | 'none';
+  accountIdMasked: string | null;
+  apiKeyMasked: string | null;
+  updatedAtMs: number | null;
+  persistenceMode: 'env' | 'firestore_encrypted' | 'memory_only' | 'none';
+  metrics: {
+    totalCalls: number;
+    successCalls: number;
+    errorCalls: number;
+    lastLatencyMs: number | null;
+    avgLatencyMs: number | null;
+    lastModel: string | null;
+    lastSuccessAtMs: number | null;
+    lastErrorAtMs: number | null;
+    lastError: string | null;
+    consecutiveErrors: number;
+    cooldownUntilMs: number | null;
+    lastHealthTest: ProviderHealthTestClientResult | null;
+  };
+}
+
+export interface AdminProvidersResponse {
+  ok: boolean;
+  hasAnyConfigured: boolean;
+  firestoreSecretsAvailable: boolean;
+  providers: MaskedProviderClientStatus[];
+  models?: Record<TamiAiProviderId, TamiAiModelEntry[]>;
+  guides?: ProviderGuideSpec[];
+  testResult?: ProviderHealthTestClientResult;
+  message?: string;
+  error?: string;
+}
+
+export interface TamiAiConversationMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  imageUrl?: string;
+  mode: TamiAiModeId;
+  createdAtMs: number;
+  status?: 'streaming' | 'done' | 'error';
+  attachmentsSummary?: TamiAiAttachmentMeta[];
+  attachmentReport?: AttachmentReportItem[];
+  feedback?: 'up' | 'down' | null;
+}
+
+export interface TamiAiConversation {
+  id: string;
+  uid?: string;
+  title: string;
+  mode: TamiAiModeId;
+  status: 'active' | 'completed';
+  messageCount: number;
+  previewText: string;
+  messages: TamiAiConversationMessage[];
+  updatedAtMs: number;
+  createdAtMs: number;
+}
+
+export interface TamiAiStreamCallbacks {
+  onMeta?: (data: { requestId?: string; mode?: TamiAiModeId }) => void;
+  onStatus?: (label: string) => void;
+  onDelta?: (chunk: string) => void;
+  onImage?: (imageUrl: string) => void;
+  onQuota?: (quota: TamiAiQuotaSnapshot) => void;
+  onDone?: (data: {
+    requestId?: string;
+    mode: TamiAiModeId;
+    text: string;
+    imageUrl?: string;
+    attachmentReport?: AttachmentReportItem[];
+    quota: TamiAiQuotaSnapshot;
+  }) => void;
+  onError?: (error: {
+    code: string;
+    message: string;
+    quota?: TamiAiQuotaSnapshot;
+    attachmentReport?: AttachmentReportItem[];
+    requestId?: string;
+  }) => void;
+}
+
+async function buildAuthHeaders(extra?: Record<string, string>): Promise<Record<string, string>> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...extra,
+  };
+  await auth.authStateReady().catch(() => {});
+  const user = auth.currentUser;
+  if (user) {
+    const idToken = await user.getIdToken();
+    if (idToken) {
+      headers.Authorization = `Bearer ${idToken}`;
+      Object.assign(headers, getTwoFactorAuthHeaders(user.uid));
+    }
+  }
+  return headers;
+}
+
+export async function fetchTamiAiStatus(): Promise<
+  { ok: true; data: TamiAiStatusResponse } | { ok: false; error: string }
+> {
+  try {
+    const headers = await buildAuthHeaders();
+    if (!headers.Authorization) {
+      return { ok: false, error: 'Vui lòng đăng nhập để sử dụng Tami AI.' };
+    }
+    const resp = await fetch('/api/ai/status', {
+      method: 'GET',
+      headers,
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data?.ok) {
+      return {
+        ok: false,
+        error: data?.message || data?.error || 'Không thể tải trạng thái Tami AI.',
+      };
+    }
+    return { ok: true, data: data as TamiAiStatusResponse };
+  } catch {
+    return { ok: false, error: 'Không thể kết nối máy chủ Tami AI.' };
+  }
+}
+
+export async function streamTamiAiMessage(
+  payload: {
+    mode: TamiAiModeId;
+    prompt: string;
+    history?: Array<{ role: 'user' | 'assistant'; text: string }>;
+    attachments?: AiAttachmentItem[];
+    generateImage?: boolean;
+  },
+  callbacks: TamiAiStreamCallbacks,
+  signal?: AbortSignal
+): Promise<void> {
+  let headers: Record<string, string>;
+  try {
+    headers = await buildAuthHeaders({ Accept: 'text/event-stream' });
+  } catch {
+    callbacks.onError?.({
+      code: 'AUTH_ERROR',
+      message: 'Không thể xác thực phiên đăng nhập. Vui lòng đăng nhập lại.',
+    });
+    return;
+  }
+
+  if (!headers.Authorization) {
+    callbacks.onError?.({
+      code: 'AUTH_REQUIRED',
+      message: 'Vui lòng đăng nhập tài khoản Tami Chat để sử dụng Tami AI.',
+    });
+    return;
+  }
+
+  const serializedAttachments = (payload.attachments || [])
+    .filter((a) => a.status !== 'error')
+    .map((a) => ({
+      id: a.id,
+      name: a.name,
+      mimeType: a.mimeType,
+      size: a.size,
+      kind: a.kind,
+      ...(a.base64 ? { base64: a.base64 } : {}),
+      ...(a.textContent ? { textContent: a.textContent } : {}),
+    }));
+
+  let resp: Response;
+  try {
+    resp = await fetch('/api/ai/stream', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        mode: payload.mode,
+        prompt: payload.prompt,
+        history: (payload.history || []).slice(-16),
+        attachments: serializedAttachments,
+        generateImage: Boolean(payload.generateImage),
+        stream: true,
+      }),
+      signal,
+    });
+  } catch (err: any) {
+    if (err?.name === 'AbortError') {
+      return;
+    }
+    callbacks.onError?.({
+      code: 'NETWORK_ERROR',
+      message: 'Không thể kết nối tới dịch vụ Tami AI. Vui lòng kiểm tra mạng.',
+    });
+    return;
+  }
+
+  const contentType = (resp.headers.get('content-type') || '').toLowerCase();
+
+  // JSON error or fallback response (e.g., 429 Titanium lock, 503 unconfigured, 401 auth)
+  if (!contentType.includes('text/event-stream')) {
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data?.ok) {
+      if (data?.quota) callbacks.onQuota?.(data.quota as TamiAiQuotaSnapshot);
+      callbacks.onError?.({
+        code: String(data?.error || 'REQUEST_FAILED'),
+        message: String(data?.message || data?.error || 'Không thể xử lý yêu cầu lúc này.'),
+        quota: data?.quota as TamiAiQuotaSnapshot | undefined,
+        requestId: data?.requestId,
+      });
+      return;
+    }
+
+    if (data.quota) callbacks.onQuota?.(data.quota as TamiAiQuotaSnapshot);
+    if (data.imageUrl) callbacks.onImage?.(String(data.imageUrl));
+    if (data.text) callbacks.onDelta?.(String(data.text));
+    callbacks.onDone?.({
+      requestId: data.requestId,
+      mode: data.mode || payload.mode,
+      text: String(data.text || ''),
+      imageUrl: data.imageUrl,
+      quota: data.quota as TamiAiQuotaSnapshot,
+    });
+    return;
+  }
+
+  if (!resp.body) {
+    callbacks.onError?.({
+      code: 'EMPTY_STREAM',
+      message: 'Không nhận được luồng phản hồi từ máy chủ Tami AI.',
+    });
+    return;
+  }
+
+  const reader = resp.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let receivedTerminal = false;
+
+  const dispatchEvent = (rawEvent: string) => {
+    const lines = rawEvent.split(/\r?\n/);
+    let eventName = 'message';
+    const dataLines: string[] = [];
+
+    for (const line of lines) {
+      if (line.startsWith('event:')) {
+        eventName = line.slice(6).trim();
+      } else if (line.startsWith('data:')) {
+        dataLines.push(line.slice(5).trim());
+      }
+    }
+
+    if (!dataLines.length) return;
+    let parsed: Record<string, any>;
+    try {
+      parsed = JSON.parse(dataLines.join('\n'));
+    } catch {
+      return;
+    }
+
+    switch (eventName) {
+      case 'meta':
+        callbacks.onMeta?.({ requestId: parsed.requestId, mode: parsed.mode });
+        break;
+      case 'status':
+        if (typeof parsed.label === 'string') callbacks.onStatus?.(parsed.label);
+        break;
+      case 'delta':
+        if (typeof parsed.chunk === 'string') callbacks.onDelta?.(parsed.chunk);
+        break;
+      case 'image':
+        if (typeof parsed.imageUrl === 'string') callbacks.onImage?.(parsed.imageUrl);
+        break;
+      case 'quota':
+        if (parsed.quota) callbacks.onQuota?.(parsed.quota as TamiAiQuotaSnapshot);
+        break;
+      case 'done':
+        receivedTerminal = true;
+        if (parsed.quota) callbacks.onQuota?.(parsed.quota as TamiAiQuotaSnapshot);
+        callbacks.onDone?.({
+          requestId: parsed.requestId,
+          mode: parsed.mode || payload.mode,
+          text: String(parsed.text || ''),
+          imageUrl: parsed.imageUrl,
+          attachmentReport: Array.isArray(parsed.attachmentReport)
+            ? (parsed.attachmentReport as AttachmentReportItem[])
+            : undefined,
+          quota: parsed.quota as TamiAiQuotaSnapshot,
+        });
+        break;
+      case 'error':
+        receivedTerminal = true;
+        if (parsed.quota) callbacks.onQuota?.(parsed.quota as TamiAiQuotaSnapshot);
+        callbacks.onError?.({
+          code: String(parsed.error || 'STREAM_ERROR'),
+          message: String(parsed.message || 'Hệ thống Tami AI tạm thời gián đoạn.'),
+          quota: parsed.quota as TamiAiQuotaSnapshot | undefined,
+          attachmentReport: Array.isArray(parsed.attachmentReport)
+            ? (parsed.attachmentReport as AttachmentReportItem[])
+            : undefined,
+          requestId: parsed.requestId,
+        });
+        break;
+      default:
+        break;
+    }
+  };
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+
+      let boundary = buffer.indexOf('\n\n');
+      while (boundary !== -1) {
+        const block = buffer.slice(0, boundary).trim();
+        buffer = buffer.slice(boundary + 2);
+        if (block) dispatchEvent(block);
+        boundary = buffer.indexOf('\n\n');
+      }
+    }
+    const tail = buffer.trim();
+    if (tail) dispatchEvent(tail);
+  } catch (err: any) {
+    if (err?.name === 'AbortError') return;
+    if (!receivedTerminal) {
+      callbacks.onError?.({
+        code: 'STREAM_INTERRUPTED',
+        message: 'Kết nối phản hồi bị gián đoạn. Vui lòng thử lại.',
+      });
+    }
+  }
+}
+
+// =========================================================================
+// ADMIN PROVIDER MANAGEMENT
+// =========================================================================
+
+export async function fetchAiProvidersAdmin(): Promise<
+  { ok: true; data: AdminProvidersResponse } | { ok: false; error: string; status?: number }
+> {
+  try {
+    const headers = await buildAuthHeaders();
+    const resp = await fetch('/api/ai/providers', { method: 'GET', headers });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data?.ok) {
+      return {
+        ok: false,
+        status: resp.status,
+        error: data?.message || data?.error || 'Không thể tải cấu hình kết nối API.',
+      };
+    }
+    return { ok: true, data: data as AdminProvidersResponse };
+  } catch {
+    return { ok: false, error: 'Lỗi kết nối máy chủ khi tải cấu hình API.' };
+  }
+}
+
+export async function saveAiProviderAdmin(payload: {
+  provider: TamiAiProviderId;
+  accountId?: string;
+  apiToken?: string;
+  apiKey?: string;
+}): Promise<{ ok: true; data: AdminProvidersResponse } | { ok: false; error: string }> {
+  try {
+    const headers = await buildAuthHeaders();
+    const resp = await fetch('/api/ai/providers/save', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data?.ok) {
+      return {
+        ok: false,
+        error: data?.message || data?.error || 'Không thể lưu thông tin kết nối.',
+      };
+    }
+    return { ok: true, data: data as AdminProvidersResponse };
+  } catch {
+    return { ok: false, error: 'Không thể gửi cấu hình tới backend.' };
+  }
+}
+
+export async function testAiProviderAdmin(payload: {
+  provider: TamiAiProviderId;
+  accountId?: string;
+  apiToken?: string;
+  apiKey?: string;
+}): Promise<
+  | { ok: true; data: AdminProvidersResponse }
+  | { ok: false; error: string; data?: AdminProvidersResponse }
+> {
+  try {
+    const headers = await buildAuthHeaders();
+    const resp = await fetch('/api/ai/providers/test', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data?.ok) {
+      return {
+        ok: false,
+        error: data?.testResult?.error || data?.message || data?.error || 'Kiểm tra kết nối thất bại.',
+        data: data?.providers ? (data as AdminProvidersResponse) : undefined,
+      };
+    }
+    return { ok: true, data: data as AdminProvidersResponse };
+  } catch {
+    return { ok: false, error: 'Không thể kiểm tra kết nối API lúc này.' };
+  }
+}
+
+export async function deleteAiProviderAdmin(
+  provider: TamiAiProviderId
+): Promise<{ ok: true; data: AdminProvidersResponse } | { ok: false; error: string }> {
+  try {
+    const headers = await buildAuthHeaders();
+    const resp = await fetch('/api/ai/providers/delete', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ provider }),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data?.ok) {
+      return {
+        ok: false,
+        error: data?.message || data?.error || 'Không thể xóa kết nối.',
+      };
+    }
+    return { ok: true, data: data as AdminProvidersResponse };
+  } catch {
+    return { ok: false, error: 'Không thể kết nối máy chủ để xóa key.' };
+  }
+}
+
+// =========================================================================
+// CROSS-DEVICE CONVERSATIONS HISTORY
+// =========================================================================
+
+export async function fetchAiConversations(): Promise<TamiAiConversation[]> {
+  try {
+    const headers = await buildAuthHeaders();
+    if (!headers.Authorization) return [];
+    const resp = await fetch('/api/ai/conversations', { method: 'GET', headers });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !Array.isArray(data?.conversations)) return [];
+    return data.conversations as TamiAiConversation[];
+  } catch {
+    return [];
+  }
+}
+
+export async function saveAiConversation(payload: {
+  id?: string;
+  title: string;
+  mode: TamiAiModeId;
+  status: 'active' | 'completed';
+  messages: TamiAiConversationMessage[];
+  createdAtMs?: number;
+}): Promise<TamiAiConversation | null> {
+  try {
+    const headers = await buildAuthHeaders();
+    if (!headers.Authorization) return null;
+    const resp = await fetch('/api/ai/conversations', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+    });
+    const data = await resp.json().catch(() => ({}));
+    return resp.ok && data?.conversation ? (data.conversation as TamiAiConversation) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function renameAiConversation(
+  id: string,
+  title: string
+): Promise<TamiAiConversation | null> {
+  try {
+    const headers = await buildAuthHeaders();
+    if (!headers.Authorization) return null;
+    const resp = await fetch('/api/ai/conversations/rename', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ id, title: title.trim() }),
+    });
+    const data = await resp.json().catch(() => ({}));
+    return resp.ok && data?.conversation ? (data.conversation as TamiAiConversation) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function deleteAiConversation(id: string): Promise<boolean> {
+  try {
+    const headers = await buildAuthHeaders();
+    if (!headers.Authorization) return false;
+    const resp = await fetch(`/api/ai/conversations?id=${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers,
+    });
+    return resp.ok;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Upload attachment to user-isolated Firebase Storage path (`ai_attachments/{uid}/{convId}/{fileId}`)
+ * with real progress reporting (0–100%). Returns null URL cleanly if Storage is unavailable/denied.
+ */
+export async function uploadAiAttachmentToStorage(
+  item: AiAttachmentItem,
+  uid: string,
+  convId: string,
+  onProgress?: (pct: number) => void
+): Promise<{ url: string; storagePath: string } | null> {
+  if (!item.rawFile || !uid || !convId) return null;
+  const safeName = item.name.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 80) || 'file';
+  const storagePath = `ai_attachments/${uid}/${convId}/${item.id}_${safeName}`;
+  const storageRef = ref(storage, storagePath);
+
+  return new Promise((resolve) => {
+    const task = uploadBytesResumable(storageRef, item.rawFile!, {
+      contentType: item.mimeType || 'application/octet-stream',
+    });
+
+    task.on(
+      'state_changed',
+      (snapshot) => {
+        if (snapshot.totalBytes > 0) {
+          const pct = Math.min(99, Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100));
+          onProgress?.(pct);
+        }
+      },
+      () => {
+        resolve(null);
+      },
+      async () => {
+        try {
+          const url = await getDownloadURL(task.snapshot.ref);
+          onProgress?.(100);
+          resolve({ url, storagePath });
+        } catch {
+          resolve(null);
+        }
+      }
+    );
+  });
+}
+
+export type ConversationDateGroupKey = 'today' | 'yesterday' | 'week' | 'older';
+
+export interface GroupedConversations {
+  key: ConversationDateGroupKey;
+  label: string;
+  items: TamiAiConversation[];
+}
+
+export function groupConversationsByDate(
+  conversations: TamiAiConversation[],
+  nowMs = Date.now()
+): GroupedConversations[] {
+  const now = new Date(nowMs);
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startOfYesterday = startOfToday - 24 * 60 * 60 * 1000;
+  const startOf7Days = startOfToday - 7 * 24 * 60 * 60 * 1000;
+
+  const buckets: Record<ConversationDateGroupKey, TamiAiConversation[]> = {
+    today: [],
+    yesterday: [],
+    week: [],
+    older: [],
+  };
+
+  const sorted = [...conversations].sort((a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0));
+
+  for (const conv of sorted) {
+    const ts = conv.updatedAtMs || conv.createdAtMs || 0;
+    if (ts >= startOfToday) {
+      buckets.today.push(conv);
+    } else if (ts >= startOfYesterday) {
+      buckets.yesterday.push(conv);
+    } else if (ts >= startOf7Days) {
+      buckets.week.push(conv);
+    } else {
+      buckets.older.push(conv);
+    }
+  }
+
+  const ordered: Array<{ key: ConversationDateGroupKey; label: string }> = [
+    { key: 'today', label: 'Hôm nay' },
+    { key: 'yesterday', label: 'Hôm qua' },
+    { key: 'week', label: '7 ngày gần đây' },
+    { key: 'older', label: 'Cũ hơn' },
+  ];
+
+  return ordered
+    .filter((g) => buckets[g.key].length > 0)
+    .map((g) => ({ key: g.key, label: g.label, items: buckets[g.key] }));
+}

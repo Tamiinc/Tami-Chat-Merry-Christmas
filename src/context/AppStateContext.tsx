@@ -199,7 +199,7 @@ import {
 
 const VALID_ROUTES: RouteId[] = [
   'chat',
-  'location',
+  'ai',
   'calls',
   'notifications',
   'profile',
@@ -869,11 +869,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     };
   }, [requestBrowserGpsPermission]);
 
-  useEffect(() => {
-    if (route === 'location' && gpsPermission === 'prompt') {
-      void requestBrowserGpsPermission();
-    }
-  }, [gpsPermission, requestBrowserGpsPermission, route]);
 
   useEffect(() => {
     remoteAlarmAudio.installAutoUnlockListener();

@@ -37,6 +37,7 @@ import { PWAInstallButton } from '@/src/components/ui/PWAInstallButton';
 import { SolidPhoneSvgIcon } from '@/src/components/ui/TamiIcons';
 import { AccountVerificationSection } from '@/src/components/settings/AccountVerificationSection';
 import { AccountLifecycleSection } from '@/src/components/settings/AccountLifecycleSection';
+import { AiProviderSettingsSection } from '@/src/components/settings/AiProviderSettingsSection';
 import { TamiOsVersionCard } from '@/src/components/settings/TamiOsVersionCard';
 import { PolicyModal } from '@/src/components/legal/PolicyModal';
 import type { PolicyDocumentId } from '@/src/data/policies';
@@ -970,6 +971,9 @@ export function SettingsPage() {
           </div>
         </div>
       </GlassCard>
+
+      {/* Quản trị kết nối API Tami AI (Chỉ hiển thị cho Admin) */}
+      <AiProviderSettingsSection />
 
       {/* Mục 6: Xác minh tài khoản & Doanh nghiệp (QR Tami + Kiểm duyệt) */}
       <AccountVerificationSection />

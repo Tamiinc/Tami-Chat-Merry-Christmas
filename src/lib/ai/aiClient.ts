@@ -27,6 +27,11 @@ export interface AiAttachmentItem {
   previewUrl?: string;
   base64?: string;
   textContent?: string;
+  rawFile?: File;
+  storageUrl?: string;
+  storagePath?: string;
+  uploadProgress?: number;
+  extractStatus?: 'processed' | 'vision' | 'failed' | 'unsupported';
   fromCamera?: boolean;
   status: AiAttachmentStatus;
   error?: string;
@@ -48,11 +53,11 @@ export interface AiInvocationResult {
 }
 
 export const AI_MAX_ATTACHMENTS = 8;
-export const AI_MAX_IMAGE_BYTES = 8 * 1024 * 1024;
-export const AI_MAX_DOC_BYTES = 10 * 1024 * 1024;
+export const AI_MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+export const AI_MAX_DOC_BYTES = 15 * 1024 * 1024;
 
 export const AI_FILE_ACCEPT =
-  '.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.md,.csv,.tsv,.json,.log,.xml,.yaml,.yml,.ts,.tsx,.js,.jsx,.py,.java,.go,.rs,.cpp,.c,.h,.cs,.php,.rb,.sql,.html,.css,.sh,image/png,image/jpeg,image/webp';
+  '.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.md,.csv,.tsv,.json,.log,.xml,.yaml,.yml,.ts,.tsx,.js,.jsx,.py,.java,.go,.rs,.cpp,.c,.h,.cs,.php,.rb,.sql,.html,.css,.sh,image/png,image/jpeg,image/webp,image/gif,image/bmp';
 
 const TEXT_CODE_EXTS = new Set([
   'txt',
@@ -196,13 +201,14 @@ export async function prepareAiAttachmentsFromFiles(
 
     const ext = getExtFromFileName(file.name);
     const mime = (file.type || '').toLowerCase();
+    const allowedImageExts = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'];
     const isImage =
-      mime.startsWith('image/') && ['png', 'jpeg', 'jpg', 'webp'].includes(mime.split('/')[1] || ext);
-    const isImageExt = ['png', 'jpg', 'jpeg', 'webp'].includes(ext);
+      mime.startsWith('image/') && allowedImageExts.includes(mime.split('/')[1] || ext);
+    const isImageExt = allowedImageExts.includes(ext);
 
     if (isImage || isImageExt) {
       if (file.size > AI_MAX_IMAGE_BYTES) {
-        errors.push(`Ảnh "${file.name}" vượt quá giới hạn 8 MB.`);
+        errors.push(`Ảnh "${file.name}" vượt quá giới hạn 10 MB.`);
         continue;
       }
       try {
@@ -216,6 +222,8 @@ export async function prepareAiAttachmentsFromFiles(
           kind: 'image',
           previewUrl: dataUrl,
           base64,
+          rawFile: file,
+          uploadProgress: 0,
           fromCamera: options.fromCamera,
           status: 'ready',
         });
@@ -227,13 +235,13 @@ export async function prepareAiAttachmentsFromFiles(
 
     if (!TEXT_CODE_EXTS.has(ext) && !OFFICE_PDF_EXTS.has(ext)) {
       errors.push(
-        `Không hỗ trợ "${file.name}". Chỉ hỗ trợ PDF, DOC, DOCX, PPT, PPTX, XLS, XLSX, TXT, mã nguồn và ảnh.`
+        `Không hỗ trợ "${file.name}". Hỗ trợ ảnh (JPG/PNG/WEBP/GIF/BMP), PDF, DOC, DOCX, PPT, PPTX, XLS, XLSX, TXT, CSV và mã nguồn.`
       );
       continue;
     }
 
     if (file.size > AI_MAX_DOC_BYTES) {
-      errors.push(`Tài liệu "${file.name}" vượt quá giới hạn 10 MB.`);
+      errors.push(`Tài liệu "${file.name}" vượt quá giới hạn 15 MB.`);
       continue;
     }
 
@@ -248,6 +256,8 @@ export async function prepareAiAttachmentsFromFiles(
           size: file.size,
           kind: CODE_ONLY_EXTS.has(ext) ? 'code' : 'document',
           textContent,
+          rawFile: file,
+          uploadProgress: 0,
           status: 'ready',
         });
       } else {
@@ -260,6 +270,8 @@ export async function prepareAiAttachmentsFromFiles(
           size: file.size,
           kind: 'document',
           base64,
+          rawFile: file,
+          uploadProgress: 0,
           status: 'ready',
         });
       }
@@ -321,11 +333,19 @@ export async function invokeTamiAi(payload: {
       }
     }
 
+    const mappedMode =
+      payload.tool === 'code'
+        ? 'neon'
+        : payload.tool === 'document' || payload.tool === 'summary' || payload.tool === 'translate'
+          ? 'helium'
+          : 'hydrogen';
+
     const resp = await fetch(endpoint, {
       method: 'POST',
       headers,
       body: JSON.stringify({
         ...payload,
+        mode: mappedMode,
         attachments: serializedAttachments,
       }),
     });

@@ -1,0 +1,488 @@
+import crypto from 'crypto';
+import type { TamiAiProviderId } from '../../shared/tamiAiConfig.js';
+import {
+  firestoreGetDoc,
+  firestoreSetDoc,
+  getOptionalServiceAccountToken,
+  logServerEvent,
+} from '../firebaseServer.js';
+import type { ProviderHealthTestResult, ProviderSecretConfig } from './providers/types.js';
+
+const SECRETS_DOC_PATH = 'system_secrets/ai_providers';
+const EPHEMERAL_AES_KEY = crypto.randomBytes(32);
+
+function getAesKey(): Buffer {
+  const configured =
+    process.env.AI_SECRETS_ENCRYPTION_KEY?.trim() ||
+    process.env.VERIFICATION_SIGNING_SECRET?.trim() ||
+    process.env.OTP_HMAC_SECRET?.trim();
+  if (configured && configured.length >= 16) {
+    return crypto.createHash('sha256').update(configured, 'utf8').digest();
+  }
+  return EPHEMERAL_AES_KEY;
+}
+
+function encryptSecret(plaintext: string): string {
+  const key = getAesKey();
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `v1:${iv.toString('base64')}:${tag.toString('base64')}:${encrypted.toString('base64')}`;
+}
+
+function decryptSecret(payload: string): string | null {
+  try {
+    if (!payload || !payload.startsWith('v1:')) return null;
+    const parts = payload.split(':');
+    if (parts.length !== 4) return null;
+    const iv = Buffer.from(parts[1], 'base64');
+    const tag = Buffer.from(parts[2], 'base64');
+    const encrypted = Buffer.from(parts[3], 'base64');
+    const decipher = crypto.createDecipheriv('aes-256-gcm', getAesKey(), iv);
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString('utf8');
+  } catch {
+    return null;
+  }
+}
+
+export function maskSecret(value?: string | null): string | null {
+  if (!value) return null;
+  const clean = value.trim();
+  if (!clean) return null;
+  if (clean.length <= 8) return `${clean.slice(0, 2)}••••`;
+  return `${clean.slice(0, 4)}••••${clean.slice(-4)}`;
+}
+
+// Server-memory encrypted cache (never serialized directly to clients)
+interface StoredProviderSecrets {
+  cloudflare?: { accountId: string; apiToken: string; updatedAtMs: number };
+  openrouter?: { apiKey: string; updatedAtMs: number };
+  groq?: { apiKey: string; updatedAtMs: number };
+}
+
+let cachedStoredSecrets: StoredProviderSecrets = {};
+let lastFirestoreLoadMs = 0;
+const FIRESTORE_CACHE_TTL_MS = 60_000;
+
+async function loadStoredSecretsFromFirestore(force = false): Promise<StoredProviderSecrets> {
+  const now = Date.now();
+  if (!force && lastFirestoreLoadMs > 0 && now - lastFirestoreLoadMs < FIRESTORE_CACHE_TTL_MS) {
+    return cachedStoredSecrets;
+  }
+
+  const serviceToken = await getOptionalServiceAccountToken().catch(() => null);
+  if (!serviceToken) {
+    return cachedStoredSecrets;
+  }
+
+  try {
+    const snap = await firestoreGetDoc(SECRETS_DOC_PATH, serviceToken);
+    if (snap.exists && snap.data) {
+      const next: StoredProviderSecrets = {};
+      if (snap.data.cfAccountIdEnc && snap.data.cfApiTokenEnc) {
+        const accountId = decryptSecret(String(snap.data.cfAccountIdEnc));
+        const apiToken = decryptSecret(String(snap.data.cfApiTokenEnc));
+        if (accountId && apiToken) {
+          next.cloudflare = {
+            accountId,
+            apiToken,
+            updatedAtMs: Number(snap.data.cfUpdatedAtMs) || now,
+          };
+        }
+      }
+      if (snap.data.orApiKeyEnc) {
+        const apiKey = decryptSecret(String(snap.data.orApiKeyEnc));
+        if (apiKey) {
+          next.openrouter = {
+            apiKey,
+            updatedAtMs: Number(snap.data.orUpdatedAtMs) || now,
+          };
+        }
+      }
+      if (snap.data.groqApiKeyEnc) {
+        const apiKey = decryptSecret(String(snap.data.groqApiKeyEnc));
+        if (apiKey) {
+          next.groq = {
+            apiKey,
+            updatedAtMs: Number(snap.data.groqUpdatedAtMs) || now,
+          };
+        }
+      }
+      cachedStoredSecrets = { ...next };
+      lastFirestoreLoadMs = now;
+    }
+  } catch {
+    // Keep existing in-memory cache if Firestore read fails
+  }
+
+  return cachedStoredSecrets;
+}
+
+export async function getResolvedProviderSecrets(): Promise<ProviderSecretConfig> {
+  const stored = await loadStoredSecretsFromFirestore(false);
+
+  const envCfAccount = process.env.CLOUDFLARE_ACCOUNT_ID?.trim() || '';
+  const envCfToken = process.env.CLOUDFLARE_API_TOKEN?.trim() || '';
+  const envOrKey = process.env.OPENROUTER_API_KEY?.trim() || '';
+  const envGroqKey = process.env.GROQ_API_KEY?.trim() || '';
+
+  const resolved: ProviderSecretConfig = {};
+
+  if (envCfAccount && envCfToken) {
+    resolved.cloudflare = { accountId: envCfAccount, apiToken: envCfToken };
+  } else if (stored.cloudflare?.accountId && stored.cloudflare?.apiToken) {
+    resolved.cloudflare = {
+      accountId: stored.cloudflare.accountId,
+      apiToken: stored.cloudflare.apiToken,
+    };
+  }
+
+  if (envOrKey) {
+    resolved.openrouter = { apiKey: envOrKey };
+  } else if (stored.openrouter?.apiKey) {
+    resolved.openrouter = { apiKey: stored.openrouter.apiKey };
+  }
+
+  if (envGroqKey) {
+    resolved.groq = { apiKey: envGroqKey };
+  } else if (stored.groq?.apiKey) {
+    resolved.groq = { apiKey: stored.groq.apiKey };
+  }
+
+  return resolved;
+}
+
+export async function saveProviderSecret(
+  provider: TamiAiProviderId,
+  payload: { accountId?: string; apiToken?: string; apiKey?: string }
+): Promise<{ ok: boolean; persistence: 'firestore_encrypted' | 'memory_only'; updatedAtMs: number }> {
+  const now = Date.now();
+  await loadStoredSecretsFromFirestore(false);
+
+  if (provider === 'cloudflare') {
+    const accountId = (payload.accountId || '').trim();
+    const apiToken = (payload.apiToken || payload.apiKey || '').trim();
+    if (!accountId || !apiToken) {
+      throw new Error('Vui lòng nhập đầy đủ Cloudflare Account ID và API Token.');
+    }
+    cachedStoredSecrets.cloudflare = { accountId, apiToken, updatedAtMs: now };
+  } else if (provider === 'openrouter') {
+    const apiKey = (payload.apiKey || payload.apiToken || '').trim();
+    if (!apiKey) {
+      throw new Error('Vui lòng nhập OpenRouter API Key.');
+    }
+    cachedStoredSecrets.openrouter = { apiKey, updatedAtMs: now };
+  } else if (provider === 'groq') {
+    const apiKey = (payload.apiKey || payload.apiToken || '').trim();
+    if (!apiKey) {
+      throw new Error('Vui lòng nhập GroqCloud API Key.');
+    }
+    cachedStoredSecrets.groq = { apiKey, updatedAtMs: now };
+  }
+
+  // Clear health cooldown after credentials change
+  clearProviderCooldown(provider);
+
+  const serviceToken = await getOptionalServiceAccountToken().catch(() => null);
+  let persistence: 'firestore_encrypted' | 'memory_only' = 'memory_only';
+
+  if (serviceToken) {
+    try {
+      const updateData: Record<string, unknown> = { updatedAtMs: now };
+      const maskPaths: string[] = ['updatedAtMs'];
+
+      if (provider === 'cloudflare' && cachedStoredSecrets.cloudflare) {
+        updateData.cfAccountIdEnc = encryptSecret(cachedStoredSecrets.cloudflare.accountId);
+        updateData.cfApiTokenEnc = encryptSecret(cachedStoredSecrets.cloudflare.apiToken);
+        updateData.cfUpdatedAtMs = now;
+        maskPaths.push('cfAccountIdEnc', 'cfApiTokenEnc', 'cfUpdatedAtMs');
+      } else if (provider === 'openrouter' && cachedStoredSecrets.openrouter) {
+        updateData.orApiKeyEnc = encryptSecret(cachedStoredSecrets.openrouter.apiKey);
+        updateData.orUpdatedAtMs = now;
+        maskPaths.push('orApiKeyEnc', 'orUpdatedAtMs');
+      } else if (provider === 'groq' && cachedStoredSecrets.groq) {
+        updateData.groqApiKeyEnc = encryptSecret(cachedStoredSecrets.groq.apiKey);
+        updateData.groqUpdatedAtMs = now;
+        maskPaths.push('groqApiKeyEnc', 'groqUpdatedAtMs');
+      }
+
+      await firestoreSetDoc(SECRETS_DOC_PATH, updateData, serviceToken, maskPaths);
+      lastFirestoreLoadMs = now;
+      persistence = 'firestore_encrypted';
+    } catch {
+      persistence = 'memory_only';
+    }
+  }
+
+  logServerEvent('tami_ai_provider_secret_updated', { provider, persistence });
+  return { ok: true, persistence, updatedAtMs: now };
+}
+
+export async function deleteProviderSecret(provider: TamiAiProviderId): Promise<void> {
+  const now = Date.now();
+  await loadStoredSecretsFromFirestore(false);
+  delete cachedStoredSecrets[provider];
+  clearProviderCooldown(provider);
+
+  const serviceToken = await getOptionalServiceAccountToken().catch(() => null);
+  if (serviceToken) {
+    try {
+      const updateData: Record<string, unknown> = { updatedAtMs: now };
+      const maskPaths: string[] = ['updatedAtMs'];
+      if (provider === 'cloudflare') {
+        updateData.cfAccountIdEnc = null;
+        updateData.cfApiTokenEnc = null;
+        maskPaths.push('cfAccountIdEnc', 'cfApiTokenEnc');
+      } else if (provider === 'openrouter') {
+        updateData.orApiKeyEnc = null;
+        maskPaths.push('orApiKeyEnc');
+      } else if (provider === 'groq') {
+        updateData.groqApiKeyEnc = null;
+        maskPaths.push('groqApiKeyEnc');
+      }
+      await firestoreSetDoc(SECRETS_DOC_PATH, updateData, serviceToken, maskPaths);
+      lastFirestoreLoadMs = now;
+    } catch {
+      // Non-fatal
+    }
+  }
+}
+
+// =========================================================================
+// Live Runtime Telemetry, Metrics & Circuit-Breaker Cooldowns
+// =========================================================================
+
+export interface ProviderRuntimeMetrics {
+  totalCalls: number;
+  successCalls: number;
+  errorCalls: number;
+  lastLatencyMs: number | null;
+  avgLatencyMs: number | null;
+  lastModel: string | null;
+  lastSuccessAtMs: number | null;
+  lastErrorAtMs: number | null;
+  lastError: string | null;
+  consecutiveErrors: number;
+  cooldownUntilMs: number | null;
+  lastHealthTest: ProviderHealthTestResult | null;
+}
+
+function emptyMetrics(): ProviderRuntimeMetrics {
+  return {
+    totalCalls: 0,
+    successCalls: 0,
+    errorCalls: 0,
+    lastLatencyMs: null,
+    avgLatencyMs: null,
+    lastModel: null,
+    lastSuccessAtMs: null,
+    lastErrorAtMs: null,
+    lastError: null,
+    consecutiveErrors: 0,
+    cooldownUntilMs: null,
+    lastHealthTest: null,
+  };
+}
+
+const providerMetrics = new Map<TamiAiProviderId, ProviderRuntimeMetrics>([
+  ['cloudflare', emptyMetrics()],
+  ['openrouter', emptyMetrics()],
+  ['groq', emptyMetrics()],
+]);
+
+const modelCooldowns = new Map<string, number>();
+
+export function recordProviderCallSuccess(
+  provider: TamiAiProviderId,
+  model: string,
+  latencyMs: number
+): void {
+  const m = providerMetrics.get(provider) || emptyMetrics();
+  m.totalCalls += 1;
+  m.successCalls += 1;
+  m.lastLatencyMs = latencyMs;
+  m.avgLatencyMs =
+    m.avgLatencyMs === null
+      ? latencyMs
+      : Math.round(m.avgLatencyMs * 0.7 + latencyMs * 0.3);
+  m.lastModel = model;
+  m.lastSuccessAtMs = Date.now();
+  m.consecutiveErrors = 0;
+  m.cooldownUntilMs = null;
+  providerMetrics.set(provider, m);
+  modelCooldowns.delete(`${provider}:${model}`);
+}
+
+export function recordProviderCallError(
+  provider: TamiAiProviderId,
+  model: string,
+  errorMessage: string,
+  status?: number
+): void {
+  const now = Date.now();
+  const m = providerMetrics.get(provider) || emptyMetrics();
+  m.totalCalls += 1;
+  m.errorCalls += 1;
+  m.lastModel = model;
+  m.lastErrorAtMs = now;
+  m.lastError = errorMessage.slice(0, 260);
+  m.consecutiveErrors += 1;
+
+  // Model-level short cooldown on rate limits or transient overload
+  if (status === 429) {
+    modelCooldowns.set(`${provider}:${model}`, now + 45_000);
+  } else if (status === 502 || status === 503 || status === 504) {
+    modelCooldowns.set(`${provider}:${model}`, now + 20_000);
+  }
+
+  // Provider-level cooldown only after 3 consecutive failures
+  if (m.consecutiveErrors >= 3) {
+    m.cooldownUntilMs = now + 30_000;
+  }
+  providerMetrics.set(provider, m);
+}
+
+export function recordProviderHealthTest(result: ProviderHealthTestResult): void {
+  const m = providerMetrics.get(result.provider) || emptyMetrics();
+  m.lastHealthTest = result;
+  if (result.ok) {
+    m.lastLatencyMs = result.latencyMs;
+    m.lastSuccessAtMs = result.checkedAtMs;
+    m.consecutiveErrors = 0;
+    m.cooldownUntilMs = null;
+  } else {
+    m.lastErrorAtMs = result.checkedAtMs;
+    m.lastError = result.error?.slice(0, 260) || 'Kiểm tra kết nối thất bại.';
+  }
+  providerMetrics.set(result.provider, m);
+}
+
+export function clearProviderCooldown(provider: TamiAiProviderId): void {
+  const m = providerMetrics.get(provider);
+  if (m) {
+    m.consecutiveErrors = 0;
+    m.cooldownUntilMs = null;
+  }
+  for (const key of modelCooldowns.keys()) {
+    if (key.startsWith(`${provider}:`)) {
+      modelCooldowns.delete(key);
+    }
+  }
+}
+
+export function isModelOnCooldown(provider: TamiAiProviderId, model: string): boolean {
+  const now = Date.now();
+  const providerCd = providerMetrics.get(provider)?.cooldownUntilMs;
+  if (providerCd && now < providerCd) return true;
+  const modelCd = modelCooldowns.get(`${provider}:${model}`);
+  if (modelCd && now < modelCd) return true;
+  return false;
+}
+
+export interface MaskedProviderStatus {
+  id: TamiAiProviderId;
+  configured: boolean;
+  source: 'env' | 'saved' | 'none';
+  accountIdMasked: string | null;
+  apiKeyMasked: string | null;
+  updatedAtMs: number | null;
+  persistenceMode: 'env' | 'firestore_encrypted' | 'memory_only' | 'none';
+  metrics: ProviderRuntimeMetrics;
+}
+
+export async function getMaskedProvidersStatus(): Promise<{
+  hasAnyConfigured: boolean;
+  firestoreSecretsAvailable: boolean;
+  providers: MaskedProviderStatus[];
+}> {
+  const stored = await loadStoredSecretsFromFirestore(false);
+  const serviceToken = await getOptionalServiceAccountToken().catch(() => null);
+  const firestoreSecretsAvailable = Boolean(serviceToken);
+
+  const envCfAccount = process.env.CLOUDFLARE_ACCOUNT_ID?.trim() || '';
+  const envCfToken = process.env.CLOUDFLARE_API_TOKEN?.trim() || '';
+  const envOrKey = process.env.OPENROUTER_API_KEY?.trim() || '';
+  const envGroqKey = process.env.GROQ_API_KEY?.trim() || '';
+
+  const cfHasEnv = Boolean(envCfAccount && envCfToken);
+  const cfHasSaved = Boolean(stored.cloudflare?.accountId && stored.cloudflare?.apiToken);
+  const orHasEnv = Boolean(envOrKey);
+  const orHasSaved = Boolean(stored.openrouter?.apiKey);
+  const groqHasEnv = Boolean(envGroqKey);
+  const groqHasSaved = Boolean(stored.groq?.apiKey);
+
+  const providers: MaskedProviderStatus[] = [
+    {
+      id: 'cloudflare',
+      configured: cfHasEnv || cfHasSaved,
+      source: cfHasEnv ? 'env' : cfHasSaved ? 'saved' : 'none',
+      accountIdMasked: cfHasEnv
+        ? maskSecret(envCfAccount)
+        : cfHasSaved
+          ? maskSecret(stored.cloudflare?.accountId)
+          : null,
+      apiKeyMasked: cfHasEnv
+        ? maskSecret(envCfToken)
+        : cfHasSaved
+          ? maskSecret(stored.cloudflare?.apiToken)
+          : null,
+      updatedAtMs: cfHasEnv ? null : stored.cloudflare?.updatedAtMs || null,
+      persistenceMode: cfHasEnv
+        ? 'env'
+        : cfHasSaved
+          ? firestoreSecretsAvailable
+            ? 'firestore_encrypted'
+            : 'memory_only'
+          : 'none',
+      metrics: providerMetrics.get('cloudflare') || emptyMetrics(),
+    },
+    {
+      id: 'openrouter',
+      configured: orHasEnv || orHasSaved,
+      source: orHasEnv ? 'env' : orHasSaved ? 'saved' : 'none',
+      accountIdMasked: null,
+      apiKeyMasked: orHasEnv
+        ? maskSecret(envOrKey)
+        : orHasSaved
+          ? maskSecret(stored.openrouter?.apiKey)
+          : null,
+      updatedAtMs: orHasEnv ? null : stored.openrouter?.updatedAtMs || null,
+      persistenceMode: orHasEnv
+        ? 'env'
+        : orHasSaved
+          ? firestoreSecretsAvailable
+            ? 'firestore_encrypted'
+            : 'memory_only'
+          : 'none',
+      metrics: providerMetrics.get('openrouter') || emptyMetrics(),
+    },
+    {
+      id: 'groq',
+      configured: groqHasEnv || groqHasSaved,
+      source: groqHasEnv ? 'env' : groqHasSaved ? 'saved' : 'none',
+      accountIdMasked: null,
+      apiKeyMasked: groqHasEnv
+        ? maskSecret(envGroqKey)
+        : groqHasSaved
+          ? maskSecret(stored.groq?.apiKey)
+          : null,
+      updatedAtMs: groqHasEnv ? null : stored.groq?.updatedAtMs || null,
+      persistenceMode: groqHasEnv
+        ? 'env'
+        : groqHasSaved
+          ? firestoreSecretsAvailable
+            ? 'firestore_encrypted'
+            : 'memory_only'
+          : 'none',
+      metrics: providerMetrics.get('groq') || emptyMetrics(),
+    },
+  ];
+
+  return {
+    hasAnyConfigured: providers.some((p) => p.configured),
+    firestoreSecretsAvailable,
+    providers,
+  };
+}
