@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Bookmark,
@@ -63,7 +63,6 @@ import type {
 } from '@/src/types/tami';
 
 type ProfileTab = 'all' | 'photos' | 'events';
-const PROFILE_TABS: ProfileTab[] = ['all', 'photos', 'events'];
 
 export function ProfilePage() {
   const {
@@ -173,9 +172,6 @@ export function ProfilePage() {
   const [aliasEditOpen, setAliasEditOpen] = useState(false);
   const [isCallingProfile, setIsCallingProfile] = useState(false);
   const [aliasDraft, setAliasDraft] = useState('');
-
-  // Touch horizontal swipe across strictly 3 profile tabs
-  const swipeTouchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const profileObj = isOtherProfile ? viewedUser || currentUser : currentUser;
   const isOwner = !isOtherProfile;
@@ -478,29 +474,6 @@ export function ProfilePage() {
     }
   };
 
-  const handleTabTouchStart = (e: React.TouchEvent) => {
-    const touch = e.targetTouches?.[0];
-    if (!touch) return;
-    swipeTouchStartRef.current = { x: touch.clientX, y: touch.clientY };
-  };
-
-  const handleTabTouchEnd = (e: React.TouchEvent) => {
-    const start = swipeTouchStartRef.current;
-    swipeTouchStartRef.current = null;
-    if (!start) return;
-    const touch = e.changedTouches?.[0];
-    if (!touch) return;
-    const dx = start.x - touch.clientX;
-    const dy = start.y - touch.clientY;
-    if (Math.abs(dx) < 58 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
-    const idx = PROFILE_TABS.indexOf(tab);
-    if (dx > 0 && idx < PROFILE_TABS.length - 1) {
-      setTab(PROFILE_TABS[idx + 1]);
-    } else if (dx < 0 && idx > 0) {
-      setTab(PROFILE_TABS[idx - 1]);
-    }
-  };
-
   if (isOtherProfile && loadingProfile) {
     return (
       <div className="max-w-4xl mx-auto py-20 flex flex-col items-center justify-center space-y-3">
@@ -798,13 +771,8 @@ export function ProfilePage() {
         ]}
       />
 
-      {/* Swipeable Tab Content Container (isolated from AppShell root tab swipe) */}
-      <div
-        data-swipe-ignore="true"
-        onTouchStart={handleTabTouchStart}
-        onTouchEnd={handleTabTouchEnd}
-        className="space-y-5"
-      >
+      {/* Tab Content Container */}
+      <div className="space-y-5">
         {tab === 'all' && (
           <>
             {/* Featured Content (hidden automatically if empty) */}
