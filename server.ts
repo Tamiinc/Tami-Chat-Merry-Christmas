@@ -35,7 +35,7 @@ const __dirname = path.dirname(__filename);
 
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: '35mb' }));
+  app.use(express.json({ limit: '50mb' }));
 
   // LiveKit Token generation endpoint (shares exact verification & issuance logic with Vercel Function)
   app.all(['/api/livekit-token', '/api/calls/token'], async (req, res) => {
@@ -135,6 +135,11 @@ async function startServer() {
 
   mountTamiAiRoute('/api/ai/status', 'status');
   mountTamiAiRoute('/api/ai/quota', 'quota');
+  mountTamiAiRoute('/api/ai/plans/qr-create', 'plan_qr_create');
+  mountTamiAiRoute('/api/ai/plans/qr-list', 'plan_qr_list');
+  mountTamiAiRoute('/api/ai/plans/qr-revoke', 'plan_qr_revoke');
+  mountTamiAiRoute('/api/ai/plans/redeem', 'plan_redeem');
+  mountTamiAiRoute('/api/ai/plans', 'plans');
   mountTamiAiRoute('/api/ai/stream', 'stream');
   mountTamiAiRoute('/api/ai/tts', 'tts');
   mountTamiAiRoute('/api/ai/providers/save', 'providers_save');

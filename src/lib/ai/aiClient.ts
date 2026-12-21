@@ -186,19 +186,16 @@ export function readFileAsBase64(file: File): Promise<{ base64: string; dataUrl:
 
 export async function prepareAiAttachmentsFromFiles(
   files: FileList | File[],
-  options: { existingCount?: number; fromCamera?: boolean } = {}
+  options: { existingCount?: number; fromCamera?: boolean; unlimitedImages?: boolean } = {}
 ): Promise<{ items: AiAttachmentItem[]; errors: string[] }> {
   const fileArray = Array.from(files);
   const existingCount = options.existingCount || 0;
+  const unlimitedImages = Boolean(options.unlimitedImages);
   const items: AiAttachmentItem[] = [];
   const errors: string[] = [];
+  let nonImageAdded = 0;
 
   for (const file of fileArray) {
-    if (existingCount + items.length >= AI_MAX_ATTACHMENTS) {
-      errors.push(`Tối đa ${AI_MAX_ATTACHMENTS} tệp đính kèm mỗi lần gửi.`);
-      break;
-    }
-
     const ext = getExtFromFileName(file.name);
     const mime = (file.type || '').toLowerCase();
     const allowedImageExts = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'];
@@ -207,6 +204,10 @@ export async function prepareAiAttachmentsFromFiles(
     const isImageExt = allowedImageExts.includes(ext);
 
     if (isImage || isImageExt) {
+      if (!unlimitedImages && existingCount + items.length >= AI_MAX_ATTACHMENTS) {
+        errors.push(`Tối đa ${AI_MAX_ATTACHMENTS} tệp đính kèm mỗi lần gửi.`);
+        continue;
+      }
       if (file.size > AI_MAX_IMAGE_BYTES) {
         errors.push(`Ảnh "${file.name}" vượt quá giới hạn 10 MB.`);
         continue;
@@ -233,6 +234,14 @@ export async function prepareAiAttachmentsFromFiles(
       continue;
     }
 
+    if (
+      (!unlimitedImages && existingCount + items.length >= AI_MAX_ATTACHMENTS) ||
+      (unlimitedImages && nonImageAdded >= AI_MAX_ATTACHMENTS)
+    ) {
+      errors.push(`Tối đa ${AI_MAX_ATTACHMENTS} tài liệu mỗi lần gửi.`);
+      continue;
+    }
+
     if (!TEXT_CODE_EXTS.has(ext) && !OFFICE_PDF_EXTS.has(ext)) {
       errors.push(
         `Không hỗ trợ "${file.name}". Hỗ trợ ảnh (JPG/PNG/WEBP/GIF/BMP), PDF, DOC, DOCX, PPT, PPTX, XLS, XLSX, TXT, CSV và mã nguồn.`
@@ -244,6 +253,8 @@ export async function prepareAiAttachmentsFromFiles(
       errors.push(`Tài liệu "${file.name}" vượt quá giới hạn 15 MB.`);
       continue;
     }
+
+    nonImageAdded += 1;
 
     try {
       if (TEXT_CODE_EXTS.has(ext)) {

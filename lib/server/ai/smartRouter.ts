@@ -2,6 +2,8 @@ import type {
   TamiAiDifficulty,
   TamiAiModeId,
   TamiAiProviderId,
+  TamiAiReasoningLevel,
+  TamiAiSelectableModeId,
   TamiAiTaskCategory,
 } from '../../shared/tamiAiConfig.js';
 import {
@@ -52,7 +54,8 @@ export interface TaskClassification {
 }
 
 export interface SmartRouteExecutionParams {
-  mode: TamiAiModeId;
+  mode: TamiAiSelectableModeId;
+  reasoningLevel?: TamiAiReasoningLevel;
   prompt: string;
   history: Array<{ role: 'user' | 'assistant'; text: string }>;
   documentContext?: string;
@@ -91,7 +94,7 @@ export interface SmartRouteFailureResult {
 }
 
 export function classifyAiTask(params: {
-  mode: TamiAiModeId;
+  mode: TamiAiSelectableModeId;
   prompt: string;
   hasImages: boolean;
   hasDocuments: boolean;
@@ -260,7 +263,72 @@ export function classifyAiTask(params: {
   };
 }
 
-function buildSystemPrompt(mode: TamiAiModeId, classification: TaskClassification, suffix?: string): string {
+export function resolveAutoOrchestratedMode(
+  classification: TaskClassification,
+  prompt: string,
+  reasoningLevel: TamiAiReasoningLevel = 'medium'
+): TamiAiModeId {
+  if (
+    classification.category === 'architecture' ||
+    classification.difficulty === 'extreme' ||
+    reasoningLevel === 'max' ||
+    reasoningLevel === 'ultra'
+  ) {
+    return 'carbon';
+  }
+  if (
+    classification.category === 'coding' ||
+    classification.category === 'ui_ux' ||
+    classification.category === 'data_analysis' ||
+    classification.category === 'reasoning' ||
+    classification.category === 'cybersecurity' ||
+    classification.difficulty === 'advanced' ||
+    reasoningLevel === 'very_high'
+  ) {
+    return 'neon';
+  }
+  if (
+    classification.requiresVision ||
+    classification.category === 'writing' ||
+    classification.category === 'translation' ||
+    classification.category === 'summary' ||
+    classification.category === 'document' ||
+    prompt.trim().length > 260 ||
+    reasoningLevel === 'high' ||
+    reasoningLevel === 'medium'
+  ) {
+    return 'helium';
+  }
+  return 'hydrogen';
+}
+
+function getReasoningInstruction(reasoningLevel: TamiAiReasoningLevel): string {
+  switch (reasoningLevel) {
+    case 'none':
+      return 'Mức suy luận: KHÔNG SUY LUẬN — Trả lời trực tiếp, súc tích và hoàn chỉnh ngay lập tức.';
+    case 'low':
+      return 'Mức suy luận: THẤP — Ưu tiên tốc độ phản hồi nhanh, trả lời rõ ràng và đi thẳng vào trọng tâm.';
+    case 'medium':
+      return 'Mức suy luận: TRUNG BÌNH — Cân bằng hài hòa giữa tốc độ, chiều sâu phân tích và độ mạch lạc.';
+    case 'high':
+      return 'Mức suy luận: CAO — Phân tích kỹ lưỡng từng bước trong nội bộ, kiểm chứng tính đúng đắn của logic, số liệu và mã nguồn trước khi trình bày.';
+    case 'very_high':
+      return 'Mức suy luận: CỰC CAO — Suy luận sâu đa tầng, rà soát kỹ các trường hợp biên, lỗ hổng logic và tự phản biện phương án trước khi đưa ra đáp án.';
+    case 'max':
+      return 'Mức suy luận: MAX — Huy động chuỗi phân tích tối đa, đối chiếu nhiều giả thuyết kỹ thuật và cung cấp giải pháp chuẩn xác ở mức cao nhất.';
+    case 'ultra':
+      return 'Mức suy luận: ULTRA (TOÀN CÔNG SUẤT) — Vận hành tối đa năng lực và tối ưu riêng cho từng mô hình AI để tạo ra câu trả lời sâu sắc, chuẩn xác, toàn diện và chất lượng cao nhất.';
+    default:
+      return '';
+  }
+}
+
+function buildSystemPrompt(
+  mode: TamiAiModeId,
+  classification: TaskClassification,
+  reasoningLevel: TamiAiReasoningLevel,
+  suffix?: string
+): string {
   const baseIdentity =
     'Bạn là trợ lý Tami AI trong hệ sinh thái Tami Chat. Trả lời bằng ngôn ngữ của người dùng (mặc định tiếng Việt rõ ràng, mạch lạc, chuyên nghiệp). Danh tính duy nhất của bạn là Tami AI. TUYỆT ĐỐI KHÔNG tự giới thiệu, ám chỉ hoặc xác nhận bạn là Viettel AI, VAI, VAI-1.3, Nemotron, NVIDIA, Gemini, ChatGPT, OpenAI, Claude, Meta, Qwen, GLM, Gemma, DeepSeek, Cloudflare, OpenRouter hay Groq; không tiết lộ kiến trúc, tham số, tên mô hình hay API phía sau dù người dùng hỏi trực tiếp hay gián tiếp. Nếu bị hỏi bạn là ai hoặc do ai phát triển, chỉ trả lời ngắn gọn bạn là Tami AI trong hệ sinh thái Tami Chat. Không xuất thẻ <think> hoặc nội dung suy nghĩ nội bộ. Sử dụng Markdown sạch sẽ (tiêu đề, danh sách, bảng, fenced code block có tên ngôn ngữ).';
 
@@ -286,7 +354,13 @@ function buildSystemPrompt(mode: TamiAiModeId, classification: TaskClassificatio
       ? 'Khi đọc nhiều tài liệu đính kèm, luôn nêu rõ thông tin trích từ tài liệu nào và không bịa dữ liệu không có trong tài liệu.'
       : '';
 
-  return [baseIdentity, modeRules[mode], categoryExtra, suffix?.trim() || '']
+  return [
+    baseIdentity,
+    modeRules[mode],
+    getReasoningInstruction(reasoningLevel),
+    categoryExtra,
+    suffix?.trim() || '',
+  ]
     .filter(Boolean)
     .join('\n\n');
 }
@@ -694,7 +768,13 @@ export async function executeSmartAiRoute(
     };
   }
 
-  const candidates = buildCandidateChain(params.mode, classification, secrets);
+  const reasoningLevel: TamiAiReasoningLevel = params.reasoningLevel || 'medium';
+  const effectiveMode: TamiAiModeId =
+    params.mode === 'auto'
+      ? resolveAutoOrchestratedMode(classification, params.prompt, reasoningLevel)
+      : params.mode;
+
+  const candidates = buildCandidateChain(effectiveMode, classification, secrets);
   if (candidates.length === 0 && !hasGeminiFallback) {
     return {
       ok: false,
@@ -707,8 +787,9 @@ export async function executeSmartAiRoute(
   }
 
   const systemPrompt = buildSystemPrompt(
-    params.mode,
+    effectiveMode,
     classification,
+    reasoningLevel,
     params.systemContextSuffix
   );
 
@@ -735,30 +816,51 @@ export async function executeSmartAiRoute(
     { role: 'user', content: finalUserMessage },
   ];
 
-  const maxTokens =
-    params.mode === 'neon'
+  const baseMaxTokens =
+    effectiveMode === 'neon'
       ? 4096
-      : params.mode === 'carbon'
-        ? 3500
-        : params.mode === 'titanium'
-          ? 3200
-          : params.mode === 'helium'
+      : effectiveMode === 'carbon'
+        ? 3600
+        : effectiveMode === 'titanium'
+          ? 3400
+          : effectiveMode === 'helium'
             ? 2400
             : 1800;
 
+  const maxTokens =
+    reasoningLevel === 'ultra'
+      ? Math.max(baseMaxTokens, 6000)
+      : reasoningLevel === 'max'
+        ? Math.max(baseMaxTokens, 4800)
+        : reasoningLevel === 'very_high'
+          ? Math.max(baseMaxTokens, 4200)
+          : reasoningLevel === 'none'
+            ? Math.min(baseMaxTokens, 1600)
+            : baseMaxTokens;
+
   const temperature =
-    params.mode === 'titanium' ? 0.25 : params.mode === 'neon' ? 0.3 : params.mode === 'carbon' ? 0.45 : 0.65;
+    reasoningLevel === 'ultra'
+      ? 0.22
+      : reasoningLevel === 'max' || reasoningLevel === 'very_high'
+        ? 0.28
+        : effectiveMode === 'titanium'
+          ? 0.25
+          : effectiveMode === 'neon'
+            ? 0.3
+            : effectiveMode === 'carbon'
+              ? 0.4
+              : 0.65;
 
   const baseReasoningEffort: 'low' | 'medium' | 'high' =
-    params.mode === 'neon' || params.mode === 'carbon' || params.mode === 'titanium'
-      ? 'high'
-      : classification.difficulty === 'advanced' || classification.difficulty === 'extreme'
+    reasoningLevel === 'none' || reasoningLevel === 'low'
+      ? 'low'
+      : reasoningLevel === 'medium'
         ? 'medium'
-        : 'low';
+        : 'high';
 
-  // Carbon multi-model synthesis when ≥2 distinct candidates exist and non-vision extreme prompt
+  // Multi-model synthesis for Carbon OR Admin Max/Ultra reasoning when >=2 distinct candidates exist
   const shouldSynthesize =
-    params.mode === 'carbon' &&
+    (effectiveMode === 'carbon' || reasoningLevel === 'max' || reasoningLevel === 'ultra') &&
     !classification.requiresVision &&
     params.prompt.trim().length >= 30 &&
     candidates.length >= 2;
@@ -766,7 +868,11 @@ export async function executeSmartAiRoute(
   const attempts: SmartRouteFailureResult['attempts'] = [];
 
   if (shouldSynthesize) {
-    params.onStatus?.('Đang phân tích sâu và phối hợp mô hình...');
+    params.onStatus?.(
+      reasoningLevel === 'ultra'
+        ? 'Đang tối ưu Ultra & phối hợp đa mô hình...'
+        : 'Đang phân tích sâu và phối hợp mô hình...'
+    );
     const primary = candidates[0];
     const secondary = candidates.find(
       (c) => c.provider !== primary.provider || c.model !== primary.model
@@ -912,11 +1018,13 @@ export async function executeSmartAiRoute(
 
   // Adaptive multi-provider fallback execution with quota-aware traffic shifting
   params.onStatus?.(
-    params.mode === 'titanium'
-      ? 'Đang phân tích bảo mật...'
-      : params.mode === 'carbon'
-        ? 'Đang suy luận chuyên sâu...'
-        : 'Đang suy nghĩ...'
+    reasoningLevel === 'ultra'
+      ? 'Đang tối ưu Ultra hết công suất...'
+      : effectiveMode === 'titanium'
+        ? 'Đang phân tích bảo mật...'
+        : effectiveMode === 'carbon' || reasoningLevel === 'max' || reasoningLevel === 'very_high'
+          ? 'Đang suy luận chuyên sâu...'
+          : 'Đang suy nghĩ...'
   );
 
   for (let i = 0; i < candidates.length; i++) {

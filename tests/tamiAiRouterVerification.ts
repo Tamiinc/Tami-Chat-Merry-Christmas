@@ -191,7 +191,10 @@ async function run() {
   });
 
   await test('Titanium RBAC strictly blocks regular users and allows admins', () => {
-    assert.equal(TITANIUM_ADMIN_ONLY_MESSAGE, 'Tami AI Titanium chỉ dành cho quản trị viên.');
+    assert.equal(
+      TITANIUM_ADMIN_ONLY_MESSAGE,
+      'Tami AI Titanium chỉ dành cho quản trị viên hoặc gói Tami Business.'
+    );
     assert.equal(isTitaniumAllowedForCaller('titanium', false), false);
     assert.equal(isTitaniumAllowedForCaller('titanium', true), true);
     for (const mode of ['hydrogen', 'helium', 'neon', 'carbon'] as const) {
@@ -207,7 +210,14 @@ async function run() {
     assert.ok(clientSrc.includes("'Hôm qua'"));
     assert.ok(clientSrc.includes("'7 ngày gần đây'"));
     assert.ok(clientSrc.includes("'Cũ hơn'"));
-    assert.ok(clientSrc.includes("TITANIUM_ADMIN_ONLY_MESSAGE = 'Tami AI Titanium chỉ dành cho quản trị viên.'"));
+    assert.ok(
+      clientSrc.includes(
+        "TITANIUM_ADMIN_ONLY_MESSAGE =\n  'Tami AI Titanium chỉ dành cho quản trị viên hoặc gói Tami Business.'"
+      ) ||
+        clientSrc.includes(
+          "TITANIUM_ADMIN_ONLY_MESSAGE = 'Tami AI Titanium chỉ dành cho quản trị viên hoặc gói Tami Business.'"
+        )
+    );
   });
 
   await test('Neon routes Viettel AI VAI-1.3 as primary with max reasoning & Tami AI identity shield', async () => {
@@ -306,6 +316,197 @@ async function run() {
 
     const validMsg = sanitizeUserFacingAiError('Vui lòng đăng nhập tài khoản Tami Chat để sử dụng Tami AI.', 'AUTH_REQUIRED');
     assert.equal(validMsg, 'Vui lòng đăng nhập tài khoản Tami Chat để sử dụng Tami AI.');
+  });
+
+  await test('Subscription plans lock Free models, multiply limits correctly, and grant Admin Business unlimited access', async () => {
+    const {
+      TAMI_AI_PLANS,
+      resolvePlanEntitlements,
+    } = await import('../lib/shared/tamiAiConfig.js');
+
+    assert.equal(TAMI_AI_PLANS.plus.priceVnd, 50_000);
+    assert.equal(TAMI_AI_PLANS.pro.priceVnd, 200_000);
+    assert.equal(TAMI_AI_PLANS.max.priceVnd, 500_000);
+    assert.equal(TAMI_AI_PLANS.business.priceVnd, 2_000_000);
+    assert.equal(TAMI_AI_PLANS.business.name, 'Tami Business');
+
+    const freeEnt = resolvePlanEntitlements('free', false);
+    assert.deepEqual(freeEnt.unlockedModes, []);
+
+    const plusEnt = resolvePlanEntitlements('plus', false);
+    assert.deepEqual(plusEnt.unlockedModes, ['hydrogen', 'helium']);
+    assert.equal(plusEnt.limits.hydrogen, 2000);
+    assert.equal(plusEnt.limits.helium, 1000);
+    assert.equal(plusEnt.unlimitedImageUploads, true);
+
+    const proEnt = resolvePlanEntitlements('pro', false);
+    assert.deepEqual(proEnt.unlockedModes, ['hydrogen', 'helium', 'neon']);
+    assert.equal(proEnt.limits.hydrogen, 4000);
+    assert.equal(proEnt.freeCloudGb, 5);
+
+    const maxEnt = resolvePlanEntitlements('max', false);
+    assert.deepEqual(maxEnt.unlockedModes, ['hydrogen', 'helium', 'neon', 'carbon']);
+    assert.equal(maxEnt.limits.hydrogen, 32000);
+    assert.equal(maxEnt.limits.carbon, 640);
+
+    const bizEnt = resolvePlanEntitlements('business', false);
+    assert.deepEqual(bizEnt.unlockedModes, ['hydrogen', 'helium', 'neon', 'carbon', 'titanium']);
+    assert.equal(bizEnt.unlimited, true);
+
+    const adminEnt = resolvePlanEntitlements('free', true);
+    assert.equal(adminEnt.planId, 'business');
+    assert.equal(adminEnt.unlimited, true);
+    assert.deepEqual(adminEnt.unlockedModes, ['hydrogen', 'helium', 'neon', 'carbon', 'titanium']);
+    assert.equal(adminEnt.allowedReasoningLevels.length, 7);
+  });
+
+  await test('Reasoning level clamp restricts regular users to low/medium/high and unlocks 7 levels for admins', async () => {
+    const { clampReasoningLevel, TAMI_AI_ADMIN_REASONING_IDS } = await import(
+      '../lib/shared/tamiAiConfig.js'
+    );
+
+    assert.equal(clampReasoningLevel('ultra', false), 'high');
+    assert.equal(clampReasoningLevel('max', false), 'high');
+    assert.equal(clampReasoningLevel('very_high', false), 'high');
+    assert.equal(clampReasoningLevel('none', false), 'low');
+    assert.equal(clampReasoningLevel('medium', false), 'medium');
+
+    for (const lvl of TAMI_AI_ADMIN_REASONING_IDS) {
+      assert.equal(clampReasoningLevel(lvl, true), lvl);
+    }
+  });
+
+  await test('Auto mode orchestration selects optimal model tier by prompt difficulty and reasoning', async () => {
+    const { resolveAutoOrchestratedMode } = await import('../lib/server/ai/smartRouter.js');
+
+    const simple = classifyAiTask({
+      mode: 'hydrogen',
+      prompt: 'Chào bạn, hôm nay thế nào?',
+      hasImages: false,
+      hasDocuments: false,
+    });
+    assert.equal(resolveAutoOrchestratedMode(simple, 'Chào bạn', 'low'), 'hydrogen');
+
+    const codeCls = classifyAiTask({
+      mode: 'neon',
+      prompt: 'Viết hàm TypeScript binary search và test',
+      hasImages: false,
+      hasDocuments: false,
+    });
+    assert.equal(resolveAutoOrchestratedMode(codeCls, 'Viết hàm TypeScript binary search', 'high'), 'neon');
+
+    const archCls = classifyAiTask({
+      mode: 'carbon',
+      prompt: 'Thiết kế kiến trúc microservices chịu tải 100k concurrent users',
+      hasImages: false,
+      hasDocuments: false,
+    });
+    assert.equal(
+      resolveAutoOrchestratedMode(archCls, 'Thiết kế kiến trúc microservices', 'ultra'),
+      'carbon'
+    );
+  });
+
+  await test('Admin & Tami Business accounts get unlimited Titanium without 5-hour lockout', async () => {
+    const { resolvePlanEntitlements } = await import('../lib/shared/tamiAiConfig.js');
+    const uid = 'test_admin_unlimited_titanium';
+    clearMemoryQuotaForTesting(uid);
+    const adminEnt = resolvePlanEntitlements('free', true);
+
+    for (let i = 0; i < 3; i++) {
+      const resv = await reserveAiQuotaTurn(uid, 'titanium', `adm-${i}`, adminEnt);
+      assert.equal(resv.ok, true);
+      const committed = await commitAiQuotaTurn(uid, 'titanium', adminEnt);
+      assert.equal(committed.locked, false);
+      assert.equal(committed.unlimited, true);
+    }
+  });
+
+  await test('Admin QR generation, HMAC tamper rejection, single-use redemption, and revocation work cleanly', async () => {
+    const {
+      clearMemoryAiPlansForTesting,
+      createAiPlanQrActivation,
+      getUserAiEntitlements,
+      redeemAiPlanQrActivation,
+      revokeAiPlanQrActivation,
+    } = await import('../lib/server/ai/aiPlans.js');
+
+    clearMemoryAiPlansForTesting();
+    const targetUid = 'test_user_qr_upgrade';
+    const initialEnt = await getUserAiEntitlements(targetUid, false);
+    assert.equal(initialEnt.planId, 'free');
+
+    // Issue Pro QR code as admin
+    const qrPro = await createAiPlanQrActivation({
+      planId: 'pro',
+      adminUid: 'admin_1',
+      adminEmail: 'admin@tami.chat',
+      note: 'Upgrade test user',
+    });
+    assert.equal(qrPro.planId, 'pro');
+    assert.ok(qrPro.code.startsWith('TAMI-PRO-'));
+    assert.ok(qrPro.qrDataUrl.startsWith('data:image/png;base64,'));
+
+    // Tampered signature must fail with 403
+    const tampered = await redeemAiPlanQrActivation({
+      uid: targetUid,
+      email: 'user@tami.chat',
+      codeId: qrPro.codeId,
+      code: qrPro.code,
+      sig: '000000000000000000000000deadbeef',
+    });
+    assert.equal(tampered.ok, false);
+    if (!tampered.ok) {
+      assert.equal(tampered.error, 'INVALID_QR_SIGNATURE');
+    }
+
+    // Valid QR payload redemption upgrades plan immediately
+    const redeemed = await redeemAiPlanQrActivation({
+      uid: targetUid,
+      email: 'user@tami.chat',
+      rawPayload: qrPro.activateUrl,
+    });
+    assert.equal(redeemed.ok, true);
+    if (redeemed.ok) {
+      assert.equal(redeemed.planId, 'pro');
+      assert.deepEqual(redeemed.entitlements.unlockedModes, ['hydrogen', 'helium', 'neon']);
+      assert.equal(redeemed.entitlements.freeCloudGb, 5);
+    }
+
+    const upgradedEnt = await getUserAiEntitlements(targetUid, false);
+    assert.equal(upgradedEnt.planId, 'pro');
+
+    // Double redemption of same QR code must be rejected (409)
+    const doubleRedeem = await redeemAiPlanQrActivation({
+      uid: 'other_user',
+      email: 'other@tami.chat',
+      rawPayload: qrPro.activateUrl,
+    });
+    assert.equal(doubleRedeem.ok, false);
+    if (!doubleRedeem.ok) {
+      assert.equal(doubleRedeem.error, 'PLAN_CODE_USED');
+    }
+
+    // Revoking a pending QR code blocks later activation
+    const qrBiz = await createAiPlanQrActivation({
+      planId: 'business',
+      adminUid: 'admin_1',
+      adminEmail: 'admin@tami.chat',
+    });
+    const rev = await revokeAiPlanQrActivation(qrBiz.codeId, 'admin_1');
+    assert.equal(rev.ok, true);
+
+    const afterRevoke = await redeemAiPlanQrActivation({
+      uid: targetUid,
+      email: 'user@tami.chat',
+      rawPayload: qrBiz.activateUrl,
+    });
+    assert.equal(afterRevoke.ok, false);
+    if (!afterRevoke.ok) {
+      assert.equal(afterRevoke.error, 'PLAN_CODE_REVOKED');
+    }
+
+    clearMemoryAiPlansForTesting();
   });
 
   clearMemoryQuotaForTesting();

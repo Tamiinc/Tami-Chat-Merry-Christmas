@@ -246,6 +246,7 @@ service cloud.firestore {
                         'deletion_completed_at', 'recovery_deadline', 'recovery_deadlineMs',
                         'email_verified', 'sessionRevokedAtMs', 'updated_at', 'updatedAtMs',
                         'twoFactorEnabled', 'twoFactorUpdatedAtMs', 'verifiedAuthTimes',
+                        'aiPlanTier', 'aiPlanUpdatedAtMs', 'aiPlanActivatedAtMs', 'aiPlanSourceCodeId',
                         'publicKeyJwk', 'createdAt', 'updatedAt'
                       ])
                       && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
@@ -253,7 +254,8 @@ service cloud.firestore {
                         'deletion_requested_at', 'deletion_scheduled_at', 'deletion_scheduled_atMs',
                         'deletion_completed_at', 'recovery_deadline', 'recovery_deadlineMs',
                         'email_verified', 'sessionRevokedAtMs', 'updated_at', 'updatedAtMs',
-                        'twoFactorEnabled', 'twoFactorUpdatedAtMs', 'verifiedAuthTimes'
+                        'twoFactorEnabled', 'twoFactorUpdatedAtMs', 'verifiedAuthTimes',
+                        'aiPlanTier', 'aiPlanUpdatedAtMs', 'aiPlanActivatedAtMs', 'aiPlanSourceCodeId'
                       ])
                       && (
                         !request.resource.data.diff(resource.data).affectedKeys().hasAny([
@@ -330,7 +332,7 @@ service cloud.firestore {
                               && request.resource.data.uid == userId
                               && request.resource.data.title is string
                               && request.resource.data.title.size() <= 160
-                              && request.resource.data.mode in ['hydrogen', 'helium', 'neon', 'carbon', 'titanium']
+                              && request.resource.data.mode in ['auto', 'hydrogen', 'helium', 'neon', 'carbon', 'titanium']
                               && request.resource.data.status in ['active', 'completed']
                               && request.resource.data.updatedAtMs is number;
       }
@@ -1955,6 +1957,11 @@ service cloud.firestore {
     }
 
     match /user_2fa_logs/{logId} {
+      allow read, write: if false;
+    }
+
+    // Tami AI Subscription QR Activation Codes — strictly backend service-account only
+    match /ai_plan_codes/{codeId} {
       allow read, write: if false;
     }
 

@@ -1,9 +1,11 @@
 import {
   formatCountdownHhMmSs,
+  resolvePlanEntitlements,
   TAMI_AI_MODE_IDS,
   TAMI_AI_MODE_MAP,
   TAMI_AI_QUOTA_LIMITS,
   TITANIUM_LOCK_DURATION_MS,
+  type TamiAiEntitlements,
   type TamiAiModeId,
   type TamiAiQuotaSnapshot,
 } from '../../shared/tamiAiConfig.js';
@@ -110,9 +112,19 @@ function serializeRecord(rec: StoredUsageRecord): Record<string, unknown> {
   };
 }
 
-export function buildQuotaSnapshot(rec: StoredUsageRecord, nowMs = Date.now()): TamiAiQuotaSnapshot {
+export function buildQuotaSnapshot(
+  rec: StoredUsageRecord,
+  nowMs = Date.now(),
+  entitlements?: TamiAiEntitlements
+): TamiAiQuotaSnapshot {
+  const effectiveEntitlements = entitlements || null;
+  const limits: Record<TamiAiModeId, number> = effectiveEntitlements
+    ? { ...effectiveEntitlements.limits }
+    : { ...TAMI_AI_QUOTA_LIMITS };
+
+  const isUnlimited = Boolean(effectiveEntitlements?.unlimited);
   const lockExpired = Boolean(rec.unlockAtMs && nowMs >= rec.unlockAtMs);
-  const locked = Boolean(rec.unlockAtMs && nowMs < rec.unlockAtMs);
+  const locked = isUnlimited ? false : Boolean(rec.unlockAtMs && nowMs < rec.unlockAtMs);
   const remainingLockMs = locked && rec.unlockAtMs ? Math.max(0, rec.unlockAtMs - nowMs) : 0;
 
   const safeUsed = (mode: TamiAiModeId) => (lockExpired ? 0 : Number(rec.used?.[mode]) || 0);
@@ -126,11 +138,31 @@ export function buildQuotaSnapshot(rec: StoredUsageRecord, nowMs = Date.now()): 
     titanium: safeUsed('titanium'),
   };
   const remaining: Record<TamiAiModeId, number> = {
-    hydrogen: locked ? 0 : Math.max(0, TAMI_AI_QUOTA_LIMITS.hydrogen - (safeUsed('hydrogen') + safeReserved('hydrogen'))),
-    helium: locked ? 0 : Math.max(0, TAMI_AI_QUOTA_LIMITS.helium - (safeUsed('helium') + safeReserved('helium'))),
-    neon: locked ? 0 : Math.max(0, TAMI_AI_QUOTA_LIMITS.neon - (safeUsed('neon') + safeReserved('neon'))),
-    carbon: locked ? 0 : Math.max(0, TAMI_AI_QUOTA_LIMITS.carbon - (safeUsed('carbon') + safeReserved('carbon'))),
-    titanium: locked ? 0 : Math.max(0, TAMI_AI_QUOTA_LIMITS.titanium - (safeUsed('titanium') + safeReserved('titanium'))),
+    hydrogen: isUnlimited
+      ? limits.hydrogen
+      : locked
+        ? 0
+        : Math.max(0, limits.hydrogen - (safeUsed('hydrogen') + safeReserved('hydrogen'))),
+    helium: isUnlimited
+      ? limits.helium
+      : locked
+        ? 0
+        : Math.max(0, limits.helium - (safeUsed('helium') + safeReserved('helium'))),
+    neon: isUnlimited
+      ? limits.neon
+      : locked
+        ? 0
+        : Math.max(0, limits.neon - (safeUsed('neon') + safeReserved('neon'))),
+    carbon: isUnlimited
+      ? limits.carbon
+      : locked
+        ? 0
+        : Math.max(0, limits.carbon - (safeUsed('carbon') + safeReserved('carbon'))),
+    titanium: isUnlimited
+      ? limits.titanium
+      : locked
+        ? 0
+        : Math.max(0, limits.titanium - (safeUsed('titanium') + safeReserved('titanium'))),
   };
 
   return {
@@ -141,9 +173,21 @@ export function buildQuotaSnapshot(rec: StoredUsageRecord, nowMs = Date.now()): 
     lockedAtMs: locked ? rec.titaniumUsedAtMs : null,
     unlockAtMs: locked ? rec.unlockAtMs : null,
     remainingLockMs,
-    limits: { ...TAMI_AI_QUOTA_LIMITS },
+    limits,
     used,
     remaining,
+    ...(effectiveEntitlements
+      ? {
+          planId: effectiveEntitlements.planId,
+          planName: effectiveEntitlements.planName,
+          isAdmin: effectiveEntitlements.isAdmin,
+          unlimited: effectiveEntitlements.unlimited,
+          unlockedModes: [...effectiveEntitlements.unlockedModes],
+          allowedReasoningLevels: [...effectiveEntitlements.allowedReasoningLevels],
+          unlimitedImageUploads: effectiveEntitlements.unlimitedImageUploads,
+          freeCloudGb: effectiveEntitlements.freeCloudGb,
+        }
+      : {}),
   };
 }
 
@@ -232,7 +276,10 @@ async function atomicUpdateUsage<T>(
   });
 }
 
-export async function getUserAiQuotaSnapshot(uid: string): Promise<TamiAiQuotaSnapshot> {
+export async function getUserAiQuotaSnapshot(
+  uid: string,
+  entitlements?: TamiAiEntitlements
+): Promise<TamiAiQuotaSnapshot> {
   return atomicUpdateUsage(uid, (current, nowMs) => {
     const expiredReset =
       current.unlockAtMs === null &&
@@ -240,7 +287,7 @@ export async function getUserAiQuotaSnapshot(uid: string): Promise<TamiAiQuotaSn
       nowMs >= (memoryQuotaStore.get(uid)?.unlockAtMs || 0);
     return {
       next: expiredReset ? current : null,
-      result: buildQuotaSnapshot(current, nowMs),
+      result: buildQuotaSnapshot(current, nowMs, entitlements),
     };
   });
 }
@@ -261,14 +308,27 @@ export type ReserveQuotaResult =
 
 /**
  * Atomically reserves 1 turn BEFORE calling external AI providers.
- * Prevents concurrent race conditions (e.g. firing 2 Titanium calls simultaneously).
+ * Admin and Enterprise (Tami Business) bypass cooldown lockouts & turn exhaustion cleanly.
  */
 export async function reserveAiQuotaTurn(
   uid: string,
   mode: TamiAiModeId,
-  reservationId: string
+  reservationId: string,
+  entitlements?: TamiAiEntitlements
 ): Promise<ReserveQuotaResult> {
   return atomicUpdateUsage<ReserveQuotaResult>(uid, (current, nowMs) => {
+    if (entitlements?.unlimited) {
+      return {
+        next: null,
+        result: {
+          ok: true,
+          mode,
+          reservationId,
+          snapshot: buildQuotaSnapshot(current, nowMs, entitlements),
+        },
+      };
+    }
+
     if (current.unlockAtMs && nowMs < current.unlockAtMs) {
       const remainingMs = Math.max(0, current.unlockAtMs - nowMs);
       const formatted = formatCountdownHhMmSs(remainingMs);
@@ -278,12 +338,13 @@ export async function reserveAiQuotaTurn(
           ok: false,
           code: 'SYSTEM_LOCKED_TITANIUM',
           message: `Tami AI đã đạt giới hạn sử dụng. Hệ thống sẽ mở khóa sau ${formatted}.`,
-          snapshot: buildQuotaSnapshot(current, nowMs),
+          snapshot: buildQuotaSnapshot(current, nowMs, entitlements),
         },
       };
     }
 
-    const limit = TAMI_AI_QUOTA_LIMITS[mode];
+    const effectiveLimits = entitlements ? entitlements.limits : TAMI_AI_QUOTA_LIMITS;
+    const limit = effectiveLimits[mode];
     const effectiveUsed = current.used[mode] + current.reserved[mode];
     if (effectiveUsed >= limit) {
       return {
@@ -292,7 +353,7 @@ export async function reserveAiQuotaTurn(
           ok: false,
           code: 'MODE_QUOTA_EXHAUSTED',
           message: `${TAMI_AI_MODE_MAP[mode].displayName} đã sử dụng hết hạn mức ${limit.toLocaleString('vi-VN')}/${limit.toLocaleString('vi-VN')} lượt trong chu kỳ này.`,
-          snapshot: buildQuotaSnapshot(current, nowMs),
+          snapshot: buildQuotaSnapshot(current, nowMs, entitlements),
         },
       };
     }
@@ -313,7 +374,7 @@ export async function reserveAiQuotaTurn(
         ok: true,
         mode,
         reservationId,
-        snapshot: buildQuotaSnapshot(next, nowMs),
+        snapshot: buildQuotaSnapshot(next, nowMs, entitlements),
       },
     };
   });
@@ -321,15 +382,37 @@ export async function reserveAiQuotaTurn(
 
 /**
  * Commits a previously reserved turn upon actual AI success.
- * If mode === 'titanium', immediately activates the global 5-hour lock across all 5 modes.
+ * For non-unlimited callers, Titanium activates the global 5-hour lock across all 5 modes.
+ * For Admin / Tami Business (unlimited), Titanium never locks out and usage remains unlimited.
  */
 export async function commitAiQuotaTurn(
   uid: string,
-  mode: TamiAiModeId
+  mode: TamiAiModeId,
+  entitlements?: TamiAiEntitlements
 ): Promise<TamiAiQuotaSnapshot> {
   return atomicUpdateUsage(uid, (current, nowMs) => {
+    if (entitlements?.unlimited) {
+      const next: StoredUsageRecord = {
+        ...current,
+        used: {
+          ...current.used,
+          [mode]: (current.used[mode] || 0) + 1,
+        },
+        reserved: { ...current.reserved },
+        titaniumUsedAtMs: current.titaniumUsedAtMs,
+        unlockAtMs: null,
+        lockedReason: null,
+        updatedAtMs: nowMs,
+      };
+      return {
+        next,
+        result: buildQuotaSnapshot(next, nowMs, entitlements),
+      };
+    }
+
+    const effectiveLimits = entitlements ? entitlements.limits : TAMI_AI_QUOTA_LIMITS;
     const nextReserved = Math.max(0, current.reserved[mode] - 1);
-    const nextUsed = Math.min(TAMI_AI_QUOTA_LIMITS[mode], current.used[mode] + 1);
+    const nextUsed = Math.min(effectiveLimits[mode], current.used[mode] + 1);
 
     const isTitaniumTrigger = mode === 'titanium';
     const next: StoredUsageRecord = {
@@ -350,7 +433,7 @@ export async function commitAiQuotaTurn(
 
     return {
       next,
-      result: buildQuotaSnapshot(next, nowMs),
+      result: buildQuotaSnapshot(next, nowMs, entitlements),
     };
   });
 }
@@ -361,9 +444,17 @@ export async function commitAiQuotaTurn(
  */
 export async function releaseAiQuotaTurn(
   uid: string,
-  mode: TamiAiModeId
+  mode: TamiAiModeId,
+  entitlements?: TamiAiEntitlements
 ): Promise<TamiAiQuotaSnapshot> {
   return atomicUpdateUsage(uid, (current, nowMs) => {
+    if (entitlements?.unlimited) {
+      return {
+        next: null,
+        result: buildQuotaSnapshot(current, nowMs, entitlements),
+      };
+    }
+
     const next: StoredUsageRecord = {
       ...current,
       used: { ...current.used },
@@ -376,7 +467,7 @@ export async function releaseAiQuotaTurn(
 
     return {
       next,
-      result: buildQuotaSnapshot(next, nowMs),
+      result: buildQuotaSnapshot(next, nowMs, entitlements),
     };
   });
 }
@@ -388,4 +479,8 @@ export function clearMemoryQuotaForTesting(uid?: string): void {
 
 export function getAllModeIds(): readonly TamiAiModeId[] {
   return TAMI_AI_MODE_IDS;
+}
+
+export function getDefaultFreeEntitlements(): TamiAiEntitlements {
+  return resolvePlanEntitlements('free', false);
 }

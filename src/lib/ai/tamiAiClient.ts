@@ -4,17 +4,59 @@ import { getTwoFactorAuthHeaders } from '@/src/lib/firebase/twoFactorService';
 import {
   FRIENDLY_AI_BUSY_MESSAGE,
   sanitizeUserFacingAiError,
+  TAMI_AI_PLANS,
   type ProviderGuideSpec,
+  type TamiAiEntitlements,
   type TamiAiModeDefinition,
   type TamiAiModeId,
   type TamiAiModelEntry,
+  type TamiAiPlanDefinition,
+  type TamiAiPlanId,
   type TamiAiProviderId,
   type TamiAiQuotaSnapshot,
+  type TamiAiReasoningLevel,
+  type TamiAiReasoningOption,
+  type TamiAiSelectableModeId,
 } from '@/lib/shared/tamiAiConfig';
 export { FRIENDLY_AI_BUSY_MESSAGE, sanitizeUserFacingAiError };
 import type { AiAttachmentItem } from '@/src/lib/ai/aiClient';
 
-export const TITANIUM_ADMIN_ONLY_MESSAGE = 'Tami AI Titanium chỉ dành cho quản trị viên.';
+export const TITANIUM_ADMIN_ONLY_MESSAGE =
+  'Tami AI Titanium chỉ dành cho quản trị viên hoặc gói Tami Business.';
+
+export type TamiAiPaidPlanId = Exclude<TamiAiPlanId, 'free'>;
+
+export interface AiPlanQrCodeItem {
+  codeId: string;
+  planId: TamiAiPaidPlanId;
+  planName: string;
+  priceLabel: string;
+  status: 'PENDING' | 'ACTIVATED' | 'REVOKED' | 'EXPIRED';
+  note?: string;
+  issuedAtMs: number;
+  issuedByEmail?: string;
+  redeemedAtMs?: number | null;
+  redeemedByUid?: string | null;
+  redeemedByEmail?: string | null;
+  revokedAtMs?: number | null;
+  activationCode?: string;
+  codeMasked?: string;
+  signature?: string;
+  qrPayload?: string;
+  qrDataUrl?: string;
+  activationUrl?: string;
+  expiresAtMs?: number;
+}
+
+export interface AiPlansStatusResponse {
+  ok: boolean;
+  isAdmin: boolean;
+  entitlements: TamiAiEntitlements;
+  quota: TamiAiQuotaSnapshot;
+  plans: TamiAiPlanDefinition[];
+  reasoningLevels: TamiAiReasoningOption[];
+  requestId?: string;
+}
 
 export interface TamiAiAttachmentMeta {
   id?: string;
@@ -41,6 +83,9 @@ export interface TamiAiStatusResponse {
   ready: boolean;
   modes: TamiAiModeDefinition[];
   quota: TamiAiQuotaSnapshot;
+  entitlements?: TamiAiEntitlements;
+  plans?: TamiAiPlanDefinition[];
+  reasoningLevels?: TamiAiReasoningOption[];
   requestId?: string;
 }
 
@@ -96,7 +141,7 @@ export interface TamiAiConversationMessage {
   role: 'user' | 'assistant';
   text: string;
   imageUrl?: string;
-  mode: TamiAiModeId;
+  mode: TamiAiSelectableModeId;
   createdAtMs: number;
   status?: 'streaming' | 'done' | 'error';
   attachmentsSummary?: TamiAiAttachmentMeta[];
@@ -113,7 +158,7 @@ export interface TamiAiConversation {
   id: string;
   uid?: string;
   title: string;
-  mode: TamiAiModeId;
+  mode: TamiAiSelectableModeId;
   status: 'active' | 'completed';
   messageCount: number;
   previewText: string;
@@ -123,14 +168,21 @@ export interface TamiAiConversation {
 }
 
 export interface TamiAiStreamCallbacks {
-  onMeta?: (data: { requestId?: string; mode?: TamiAiModeId }) => void;
+  onMeta?: (data: {
+    requestId?: string;
+    mode?: TamiAiSelectableModeId;
+    resolvedMode?: TamiAiModeId;
+    reasoningLevel?: TamiAiReasoningLevel;
+  }) => void;
   onStatus?: (label: string) => void;
   onDelta?: (chunk: string) => void;
   onImage?: (imageUrl: string) => void;
   onQuota?: (quota: TamiAiQuotaSnapshot) => void;
   onDone?: (data: {
     requestId?: string;
-    mode: TamiAiModeId;
+    mode: TamiAiSelectableModeId;
+    resolvedMode?: TamiAiModeId;
+    reasoningLevel?: TamiAiReasoningLevel;
     text: string;
     imageUrl?: string;
     attachmentReport?: AttachmentReportItem[];
@@ -189,7 +241,8 @@ export async function fetchTamiAiStatus(): Promise<
 
 export async function streamTamiAiMessage(
   payload: {
-    mode: TamiAiModeId;
+    mode: TamiAiSelectableModeId;
+    reasoningLevel?: TamiAiReasoningLevel;
     prompt: string;
     history?: Array<{ role: 'user' | 'assistant'; text: string }>;
     attachments?: AiAttachmentItem[];
@@ -236,6 +289,7 @@ export async function streamTamiAiMessage(
       headers,
       body: JSON.stringify({
         mode: payload.mode,
+        ...(payload.reasoningLevel ? { reasoningLevel: payload.reasoningLevel } : {}),
         prompt: payload.prompt,
         history: (payload.history || []).slice(-16),
         attachments: serializedAttachments,
@@ -321,7 +375,12 @@ export async function streamTamiAiMessage(
 
     switch (eventName) {
       case 'meta':
-        callbacks.onMeta?.({ requestId: parsed.requestId, mode: parsed.mode });
+        callbacks.onMeta?.({
+          requestId: parsed.requestId,
+          mode: parsed.mode,
+          resolvedMode: parsed.resolvedMode,
+          reasoningLevel: parsed.reasoningLevel,
+        });
         break;
       case 'status':
         if (typeof parsed.label === 'string') callbacks.onStatus?.(parsed.label);
@@ -344,6 +403,8 @@ export async function streamTamiAiMessage(
         callbacks.onDone?.({
           requestId: parsed.requestId,
           mode: parsed.mode || payload.mode,
+          resolvedMode: parsed.resolvedMode,
+          reasoningLevel: parsed.reasoningLevel,
           text: String(parsed.text || ''),
           imageUrl: parsed.imageUrl,
           attachmentReport: Array.isArray(parsed.attachmentReport)
@@ -407,6 +468,7 @@ export async function streamTamiAiMessage(
           signal,
           body: JSON.stringify({
             mode: payload.mode,
+            ...(payload.reasoningLevel ? { reasoningLevel: payload.reasoningLevel } : {}),
             prompt: payload.prompt,
             history: payload.history || [],
             attachments: serializedAttachments,
@@ -589,7 +651,7 @@ export async function fetchAiConversations(): Promise<TamiAiConversation[]> {
 export async function saveAiConversation(payload: {
   id?: string;
   title: string;
-  mode: TamiAiModeId;
+  mode: TamiAiSelectableModeId;
   status: 'active' | 'completed';
   messages: TamiAiConversationMessage[];
   createdAtMs?: number;
@@ -894,4 +956,252 @@ export function speakWithBrowserFallback(
     return false;
   }
 }
+
+// =========================================================================
+// AI SUBSCRIPTION PLANS & ADMIN QR ACTIVATION
+// =========================================================================
+
+export function extractAiPlanPayloadFromText(raw: string): {
+  codeId?: string;
+  code?: string;
+  signature?: string;
+  qrPayload: string;
+} {
+  const cleaned = (raw || '').trim();
+  let codeId = '';
+  let code = '';
+  let signature = '';
+
+  if (cleaned.startsWith('{') && cleaned.endsWith('}')) {
+    try {
+      const parsed = JSON.parse(cleaned) as Record<string, unknown>;
+      if (typeof parsed.cid === 'string') codeId = parsed.cid.trim();
+      else if (typeof parsed.codeId === 'string') codeId = parsed.codeId.trim();
+      if (typeof parsed.code === 'string') code = parsed.code.trim();
+      else if (typeof parsed.activationCode === 'string') code = parsed.activationCode.trim();
+      if (typeof parsed.sig === 'string') signature = parsed.sig.trim();
+      else if (typeof parsed.signature === 'string') signature = parsed.signature.trim();
+    } catch {
+      // Ignore malformed JSON
+    }
+  }
+
+  if (cleaned.startsWith('TAMI-AI-PLAN:')) {
+    const parts = cleaned.split(':');
+    if (parts.length >= 3) {
+      codeId = parts[1].trim();
+      code = parts[2].trim();
+      if (parts[3]) signature = parts[3].trim();
+    }
+  }
+
+  const readParams = (qs: string) => {
+    const p = new URLSearchParams(qs);
+    const qCid = p.get('cid') || p.get('codeId');
+    const qCode = p.get('code') || p.get('activationCode');
+    const qSig = p.get('sig') || p.get('signature');
+    if (!codeId && qCid) codeId = qCid.trim();
+    if (!code && qCode) code = qCode.trim();
+    if (!signature && qSig) signature = qSig.trim();
+  };
+
+  const hashIdx = cleaned.indexOf('#');
+  if (hashIdx >= 0) {
+    const hashStr = cleaned.slice(hashIdx + 1);
+    const qIdx = hashStr.indexOf('?');
+    if (qIdx >= 0) readParams(hashStr.slice(qIdx + 1));
+  }
+  const qIdx = cleaned.indexOf('?');
+  if (qIdx >= 0) {
+    const beforeHash = hashIdx > qIdx ? cleaned.slice(qIdx + 1, hashIdx) : cleaned.slice(qIdx + 1);
+    readParams(beforeHash);
+  }
+
+  if (!code && /^TAMI-(?:PLUS|PRO|MAX|BIZ|BUSINESS|AI)-[A-Z0-9-]+$/i.test(cleaned)) {
+    code = cleaned.toUpperCase();
+  }
+
+  return {
+    ...(codeId ? { codeId } : {}),
+    ...(code ? { code: code.toUpperCase() } : {}),
+    ...(signature ? { signature } : {}),
+    qrPayload: cleaned,
+  };
+}
+
+function normalizeAiPlanQrItem(raw: Record<string, any>): AiPlanQrCodeItem {
+  const planId = (raw.planId || 'plus') as TamiAiPaidPlanId;
+  const planMeta = TAMI_AI_PLANS[planId];
+  return {
+    codeId: String(raw.codeId || ''),
+    planId,
+    planName: String(raw.planName || planMeta?.name || planId),
+    priceLabel: String(raw.priceLabel || planMeta?.priceLabel || ''),
+    status: (raw.status || 'PENDING') as AiPlanQrCodeItem['status'],
+    note: typeof raw.note === 'string' ? raw.note : undefined,
+    issuedAtMs: Number(raw.issuedAtMs || raw.createdAtMs || 0),
+    issuedByEmail: raw.issuedByEmail || raw.createdByEmail || undefined,
+    redeemedAtMs: raw.redeemedAtMs ?? raw.activatedAtMs ?? null,
+    redeemedByUid: raw.redeemedByUid ?? raw.activatedByUid ?? null,
+    redeemedByEmail: raw.redeemedByEmail ?? raw.activatedByEmail ?? null,
+    revokedAtMs: raw.revokedAtMs ?? null,
+    activationCode: raw.activationCode || raw.code || undefined,
+    codeMasked: raw.codeMasked || undefined,
+    signature: raw.signature || raw.sig || undefined,
+    qrPayload: raw.qrPayload || undefined,
+    qrDataUrl: raw.qrDataUrl || undefined,
+    activationUrl: raw.activationUrl || raw.activateUrl || undefined,
+    expiresAtMs: typeof raw.expiresAtMs === 'number' ? raw.expiresAtMs : undefined,
+  };
+}
+
+export async function fetchAiPlansStatus(): Promise<
+  { ok: true; data: AiPlansStatusResponse } | { ok: false; error: string }
+> {
+  try {
+    const headers = await buildAuthHeaders();
+    if (!headers.Authorization) {
+      return { ok: false, error: 'Vui lòng đăng nhập để xem gói Tami AI.' };
+    }
+    const resp = await fetch('/api/ai/plans', { method: 'GET', headers });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data?.ok) {
+      return {
+        ok: false,
+        error: data?.message || data?.error || 'Không thể tải thông tin gói Tami AI.',
+      };
+    }
+    return { ok: true, data: data as AiPlansStatusResponse };
+  } catch {
+    return { ok: false, error: 'Lỗi kết nối máy chủ khi tải thông tin gói AI.' };
+  }
+}
+
+export async function createAiPlanQrAdmin(payload: {
+  planId: TamiAiPaidPlanId;
+  note?: string;
+}): Promise<
+  { ok: true; code: AiPlanQrCodeItem; qrDataUrl: string } | { ok: false; error: string }
+> {
+  try {
+    const headers = await buildAuthHeaders();
+    const resp = await fetch('/api/ai/plans/qr-create', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+    });
+    const data = await resp.json().catch(() => ({}));
+    const rawQr = data?.qr || data?.code;
+    if (!resp.ok || !data?.ok || !rawQr) {
+      return {
+        ok: false,
+        error: data?.message || data?.error || 'Không thể tạo mã QR kích hoạt gói AI.',
+      };
+    }
+    const normalized = normalizeAiPlanQrItem(rawQr as Record<string, any>);
+    return {
+      ok: true,
+      code: normalized,
+      qrDataUrl: String(data.qrDataUrl || normalized.qrDataUrl || ''),
+    };
+  } catch {
+    return { ok: false, error: 'Không thể kết nối máy chủ tạo mã QR.' };
+  }
+}
+
+export async function listAiPlanQrAdmin(): Promise<
+  { ok: true; codes: AiPlanQrCodeItem[] } | { ok: false; error: string }
+> {
+  try {
+    const headers = await buildAuthHeaders();
+    const resp = await fetch('/api/ai/plans/qr-list', { method: 'GET', headers });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data?.ok) {
+      return {
+        ok: false,
+        error: data?.message || data?.error || 'Không thể tải danh sách mã QR.',
+      };
+    }
+    return {
+      ok: true,
+      codes: Array.isArray(data.codes)
+        ? data.codes.map((item: Record<string, any>) => normalizeAiPlanQrItem(item))
+        : [],
+    };
+  } catch {
+    return { ok: false, error: 'Không thể kết nối máy chủ tải danh sách mã QR.' };
+  }
+}
+
+export async function revokeAiPlanQrAdmin(
+  codeId: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    const headers = await buildAuthHeaders();
+    const resp = await fetch('/api/ai/plans/qr-revoke', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ codeId }),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data?.ok) {
+      return {
+        ok: false,
+        error: data?.message || data?.error || 'Không thể thu hồi mã kích hoạt.',
+      };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, error: 'Lỗi kết nối máy chủ khi thu hồi mã.' };
+  }
+}
+
+export async function redeemAiPlanQr(payload: {
+  codeId?: string;
+  code?: string;
+  signature?: string;
+  sig?: string;
+  qrPayload?: string;
+}): Promise<
+  | {
+      ok: true;
+      planId: TamiAiPlanId;
+      planName: string;
+      entitlements: TamiAiEntitlements;
+      quota: TamiAiQuotaSnapshot;
+      message: string;
+    }
+  | { ok: false; error: string }
+> {
+  try {
+    const headers = await buildAuthHeaders();
+    const sigValue = payload.sig || payload.signature;
+    const resp = await fetch('/api/ai/plans/redeem', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        ...payload,
+        ...(sigValue ? { sig: sigValue, signature: sigValue } : {}),
+      }),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data?.ok) {
+      return {
+        ok: false,
+        error: data?.message || data?.error || 'Mã kích hoạt không hợp lệ hoặc đã sử dụng.',
+      };
+    }
+    return {
+      ok: true,
+      planId: data.planId as TamiAiPlanId,
+      planName: String(data.planName || ''),
+      entitlements: data.entitlements as TamiAiEntitlements,
+      quota: data.quota as TamiAiQuotaSnapshot,
+      message: String(data.message || 'Kích hoạt gói Tami AI thành công!'),
+    };
+  } catch {
+    return { ok: false, error: 'Không thể kết nối máy chủ để kích hoạt gói AI.' };
+  }
+}
+
 

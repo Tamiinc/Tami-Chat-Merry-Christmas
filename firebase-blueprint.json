@@ -124,6 +124,10 @@
         "recovery_deadline": { "type": ["string", "null"], "format": "date-time" },
         "email_verified": { "type": "boolean" },
         "sessionRevokedAtMs": { "type": ["number", "null"] },
+        "aiPlanTier": { "type": "string", "enum": ["free", "plus", "pro", "max", "business"] },
+        "aiPlanUpdatedAtMs": { "type": "number" },
+        "aiPlanActivatedAtMs": { "type": "number" },
+        "aiPlanSourceCodeId": { "type": ["string", "null"] },
         "updated_at": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "name", "username"]
@@ -513,6 +517,26 @@
         "success": { "type": "boolean" },
         "createdAtMs": { "type": "number" }
       }
+    },
+    "AiPlanQrCode": {
+      "title": "AiPlanQrCode",
+      "description": "Backend-only single-use Admin-issued AI subscription QR activation record",
+      "type": "object",
+      "properties": {
+        "codeId": { "type": "string" },
+        "planId": { "type": "string", "enum": ["plus", "pro", "max", "business"] },
+        "status": { "type": "string", "enum": ["PENDING", "ACTIVATED", "REVOKED"] },
+        "codeHash": { "type": "string" },
+        "signature": { "type": "string" },
+        "note": { "type": "string" },
+        "issuedByUid": { "type": "string" },
+        "issuedAtMs": { "type": "number" },
+        "redeemedByUid": { "type": ["string", "null"] },
+        "redeemedByEmail": { "type": ["string", "null"] },
+        "redeemedAtMs": { "type": ["number", "null"] },
+        "revokedAtMs": { "type": ["number", "null"] }
+      },
+      "required": ["codeId", "planId", "status", "codeHash", "issuedByUid", "issuedAtMs"]
     }
   },
   "firestore": {
@@ -587,6 +611,10 @@
     "/user_2fa_logs/{logId}": {
       "schema": { "$ref": "#/entities/TwoFactorAuditLog" },
       "description": "Backend-only 2FA audit logs"
+    },
+    "/ai_plan_codes/{codeId}": {
+      "schema": { "$ref": "#/entities/AiPlanQrCode" },
+      "description": "Backend-only single-use Admin-issued QR activation codes for AI subscription packages"
     }
   }
 }

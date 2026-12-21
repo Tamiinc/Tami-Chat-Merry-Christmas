@@ -2,13 +2,27 @@ import crypto from 'crypto';
 import { GoogleGenAI } from '@google/genai';
 import type { Response as ExpressResponse } from 'express';
 import {
+  clampReasoningLevel,
   isValidTamiAiMode,
+  isValidTamiAiSelectableMode,
   TAMI_AI_MODELS,
   TAMI_AI_MODES,
+  TAMI_AI_PLANS,
   TAMI_AI_PROVIDER_GUIDES,
+  TAMI_AI_REASONING_LEVELS,
   type TamiAiModeId,
   type TamiAiProviderId,
+  type TamiAiReasoningLevel,
+  type TamiAiSelectableModeId,
 } from '../../shared/tamiAiConfig.js';
+import {
+  createAiPlanQrActivation,
+  getUserAiEntitlements,
+  isPaidAiPlanId,
+  listAiPlanQrActivations,
+  redeemAiPlanQrActivation,
+  revokeAiPlanQrActivation,
+} from './aiPlans.js';
 import { extractSpreadsheetText } from '../../shared/xlsxReader.js';
 import {
   assertActiveAccountServer,
@@ -112,7 +126,8 @@ interface AttachmentPayload {
   textContent?: string;
 }
 
-export const TITANIUM_ADMIN_ONLY_MESSAGE = 'Tami AI Titanium chỉ dành cho quản trị viên.';
+export const TITANIUM_ADMIN_ONLY_MESSAGE =
+  'Tami AI Titanium chỉ dành cho quản trị viên hoặc gói Tami Business.';
 
 export interface AttachmentExtractionReportItem {
   name: string;
@@ -268,7 +283,10 @@ async function extractPptxText(buffer: Buffer): Promise<string> {
   return sections.join('\n\n').trim();
 }
 
-async function parseAttachmentsForRouter(attachments: AttachmentPayload[]): Promise<{
+async function parseAttachmentsForRouter(
+  attachments: AttachmentPayload[],
+  unlimitedImages = false
+): Promise<{
   images: ProviderInlineImage[];
   documentContext: string;
   report: AttachmentExtractionReportItem[];
@@ -277,13 +295,21 @@ async function parseAttachmentsForRouter(attachments: AttachmentPayload[]): Prom
   const blocks: string[] = [];
   const report: AttachmentExtractionReportItem[] = [];
 
-  for (let i = 0; i < Math.min(8, attachments.length); i++) {
+  const maxItems = unlimitedImages ? Math.min(40, attachments.length) : Math.min(8, attachments.length);
+  let docCount = 0;
+
+  for (let i = 0; i < maxItems; i++) {
     const att = attachments[i];
     if (!att || typeof att.name !== 'string') continue;
     const safeName = att.name.replace(/[\r\n\0]/g, '').trim().slice(0, 140) || `file-${i + 1}`;
     const ext = getFileExt(safeName);
     const formatLabel = ext.toUpperCase() || 'FILE';
     const rawMime = String(att.mimeType || '').toLowerCase();
+    const looksLikeImage = ALLOWED_IMAGE_MIME.has(rawMime) || ALLOWED_IMAGE_EXTS.has(ext);
+    if (!looksLikeImage) {
+      docCount += 1;
+      if (docCount > 8) continue;
+    }
 
     if (typeof att.textContent === 'string' && att.textContent.trim() && !ALLOWED_IMAGE_MIME.has(rawMime)) {
       blocks.push(
@@ -470,12 +496,13 @@ export async function handleTamiAiRequest(
   const callerIsAdmin = isAdminCaller(user);
 
   // =========================================================================
-  // 1. GET /api/ai/status — Real-time Quota, Lockout & Readiness
+  // 1. GET /api/ai/status — Real-time Quota, Plan Entitlements & Readiness
   // =========================================================================
   if (method === 'GET' && (action === 'status' || action === 'quota')) {
     try {
+      const entitlements = await getUserAiEntitlements(user.uid, callerIsAdmin);
       const [quota, masked] = await Promise.all([
-        getUserAiQuotaSnapshot(user.uid),
+        getUserAiQuotaSnapshot(user.uid, entitlements),
         getMaskedProvidersStatus(),
       ]);
       return createJsonResponse(200, {
@@ -483,6 +510,9 @@ export async function handleTamiAiRequest(
         isAdmin: callerIsAdmin,
         ready: masked.hasAnyConfigured || Boolean(process.env.GEMINI_API_KEY?.trim()),
         modes: TAMI_AI_MODES,
+        entitlements,
+        plans: Object.values(TAMI_AI_PLANS),
+        reasoningLevels: TAMI_AI_REASONING_LEVELS,
         quota,
         requestId,
       });
@@ -492,6 +522,132 @@ export async function handleTamiAiRequest(
         ok: false,
         error: 'STATUS_FETCH_FAILED',
         message: 'Không thể tải trạng thái hạn mức Tami AI.',
+        requestId,
+      });
+    }
+  }
+
+  // =========================================================================
+  // 1B. AI SUBSCRIPTION PLANS & ADMIN QR ACTIVATION ENDPOINTS
+  // =========================================================================
+  if (
+    action === 'plans' ||
+    action === 'plan_qr_create' ||
+    action === 'plan_qr_list' ||
+    action === 'plan_qr_revoke' ||
+    action === 'plan_redeem'
+  ) {
+    if (method === 'GET' && action === 'plans') {
+      const entitlements = await getUserAiEntitlements(user.uid, callerIsAdmin);
+      const quota = await getUserAiQuotaSnapshot(user.uid, entitlements);
+      return createJsonResponse(200, {
+        ok: true,
+        isAdmin: callerIsAdmin,
+        entitlements,
+        plans: Object.values(TAMI_AI_PLANS),
+        quota,
+        requestId,
+      });
+    }
+
+    if (action === 'plan_redeem' && method === 'POST') {
+      const redemption = await redeemAiPlanQrActivation({
+        uid: user.uid,
+        email: user.email || '',
+        rawPayload: typeof body.qrPayload === 'string' ? body.qrPayload : typeof body.rawPayload === 'string' ? body.rawPayload : undefined,
+        codeId: typeof body.codeId === 'string' ? body.codeId : undefined,
+        code: typeof body.code === 'string' ? body.code : undefined,
+        sig:
+          typeof body.sig === 'string'
+            ? body.sig
+            : typeof body.signature === 'string'
+              ? body.signature
+              : undefined,
+      });
+      if (!redemption.ok) {
+        return createJsonResponse(redemption.statusCode, {
+          ok: false,
+          error: redemption.error,
+          message: redemption.message,
+          requestId,
+        });
+      }
+      const effectiveEntitlements = await getUserAiEntitlements(user.uid, callerIsAdmin);
+      const updatedQuota = await getUserAiQuotaSnapshot(user.uid, effectiveEntitlements);
+      return createJsonResponse(200, {
+        ok: true,
+        planId: redemption.planId,
+        planName: redemption.planName,
+        message: redemption.message,
+        entitlements: effectiveEntitlements,
+        quota: updatedQuota,
+        requestId,
+      });
+    }
+
+    if (!callerIsAdmin) {
+      return createJsonResponse(403, {
+        ok: false,
+        error: 'ADMIN_ONLY',
+        message: 'Chỉ quản trị viên mới có quyền tạo hoặc quản lý mã QR kích hoạt gói AI.',
+        requestId,
+      });
+    }
+
+    if (action === 'plan_qr_list' && method === 'GET') {
+      const codes = await listAiPlanQrActivations();
+      return createJsonResponse(200, {
+        ok: true,
+        codes,
+        requestId,
+      });
+    }
+
+    if (action === 'plan_qr_create' && method === 'POST') {
+      if (!isPaidAiPlanId(body.planId)) {
+        return createJsonResponse(400, {
+          ok: false,
+          error: 'INVALID_PLAN',
+          message: 'Vui lòng chọn gói hợp lệ: Plus, Pro, Max hoặc Tami Business.',
+          requestId,
+        });
+      }
+      const originHeader =
+        typeof req.headers.origin === 'string'
+          ? req.headers.origin
+          : typeof body.originUrl === 'string'
+            ? body.originUrl
+            : undefined;
+      const qr = await createAiPlanQrActivation({
+        planId: body.planId,
+        adminUid: user.uid,
+        adminEmail: user.email || '',
+        ttlMinutes: typeof body.ttlMinutes === 'number' ? body.ttlMinutes : undefined,
+        note: typeof body.note === 'string' ? body.note : undefined,
+        originUrl: originHeader,
+      });
+      return createJsonResponse(200, {
+        ok: true,
+        qr,
+        requestId,
+      });
+    }
+
+    if (action === 'plan_qr_revoke' && method === 'POST') {
+      const codeId = typeof body.codeId === 'string' ? body.codeId : '';
+      const revoked = await revokeAiPlanQrActivation(codeId, user.uid);
+      if (!revoked.ok) {
+        return createJsonResponse(400, {
+          ok: false,
+          error: 'REVOKE_FAILED',
+          message: revoked.error,
+          requestId,
+        });
+      }
+      return createJsonResponse(200, {
+        ok: true,
+        codeId,
+        message: 'Đã thu hồi mã QR kích hoạt gói.',
         requestId,
       });
     }
@@ -710,14 +866,14 @@ export async function handleTamiAiRequest(
           ? body.id
           : `tami_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
       const title = String(body.title || 'Cuộc trò chuyện mới').trim().slice(0, 140);
-      const mode: TamiAiModeId = isValidTamiAiMode(body.mode) ? body.mode : 'hydrogen';
+      const mode: TamiAiSelectableModeId = isValidTamiAiSelectableMode(body.mode) ? body.mode : 'auto';
       const status = body.status === 'completed' ? 'completed' : 'active';
       const rawMessages = Array.isArray(body.messages) ? body.messages.slice(-60) : [];
       const sanitizedMessages = rawMessages
         .filter((m: any) => m && (m.role === 'user' || m.role === 'assistant'))
         .map((m: any) => {
           const safeAttachments = Array.isArray(m.attachmentsSummary)
-            ? m.attachmentsSummary.slice(0, 8).map((a: any) => ({
+            ? m.attachmentsSummary.slice(0, 24).map((a: any) => ({
                 id: String(a.id || '').slice(0, 64),
                 name: String(a.name || 'file').slice(0, 140),
                 formatLabel: String(a.formatLabel || '').slice(0, 16),
@@ -743,7 +899,7 @@ export async function handleTamiAiRequest(
             text: String(m.text || '').slice(0, 12_000),
             ...(safeImageUrl ? { imageUrl: safeImageUrl } : {}),
             ...(safeAttachments.length > 0 ? { attachmentsSummary: safeAttachments } : {}),
-            mode: isValidTamiAiMode(m.mode) ? m.mode : mode,
+            mode: isValidTamiAiSelectableMode(m.mode) ? m.mode : mode,
             createdAtMs: Number(m.createdAtMs) || Date.now(),
           };
         });
@@ -901,25 +1057,42 @@ export async function handleTamiAiRequest(
     });
   }
 
-  const mode: TamiAiModeId = isValidTamiAiMode(body.mode) ? body.mode : 'hydrogen';
+  const entitlements = await getUserAiEntitlements(user.uid, callerIsAdmin);
+  const requestedMode: TamiAiSelectableModeId = isValidTamiAiSelectableMode(body.mode)
+    ? body.mode
+    : 'auto';
+  const reasoningLevel: TamiAiReasoningLevel = clampReasoningLevel(
+    body.reasoningLevel,
+    callerIsAdmin
+  );
 
-  // STRICT BACKEND RBAC FOR TAMI AI TITANIUM (never trust frontend!)
-  if (!isTitaniumAllowedForCaller(mode, callerIsAdmin)) {
-    await writeTitaniumAuditLog({
-      uid: user.uid,
-      email: user.email,
-      isAdmin: false,
-      requestId,
-      status: 'blocked_unauthorized',
-      reason: 'Non-admin attempted direct Titanium invocation',
-    });
+  // STRICT BACKEND RBAC FOR MANUAL MODEL UNLOCKS & TITANIUM (never trust frontend!)
+  if (requestedMode !== 'auto' && !entitlements.unlockedModes.includes(requestedMode)) {
+    if (requestedMode === 'titanium') {
+      await writeTitaniumAuditLog({
+        uid: user.uid,
+        email: user.email,
+        isAdmin: callerIsAdmin,
+        requestId,
+        status: 'blocked_unauthorized',
+        reason: 'Caller lacks Business/Admin entitlement for Titanium',
+      });
+      return createJsonResponse(403, {
+        ok: false,
+        error: 'TITANIUM_ADMIN_ONLY',
+        message: 'Tami AI Titanium chỉ khả dụng với gói Tami Business hoặc tài khoản quản trị viên.',
+        requestId,
+      });
+    }
     return createJsonResponse(403, {
       ok: false,
-      error: 'TITANIUM_ADMIN_ONLY',
-      message: TITANIUM_ADMIN_ONLY_MESSAGE,
+      error: 'MODEL_LOCKED',
+      message: `Mô hình ${TAMI_AI_MODES.find((m) => m.id === requestedMode)?.displayName || requestedMode} đang bị khóa ở gói hiện tại. Vui lòng dùng chế độ Tự động hoặc nâng cấp gói.`,
       requestId,
     });
   }
+
+  const quotaModeBucket: TamiAiModeId = requestedMode === 'auto' ? 'hydrogen' : requestedMode;
 
   const prompt = typeof body.prompt === 'string' ? body.prompt.trim().slice(0, MAX_PROMPT_CHARS) : '';
   const rawAttachments = Array.isArray(body.attachments) ? (body.attachments as AttachmentPayload[]) : [];
@@ -941,7 +1114,10 @@ export async function handleTamiAiRequest(
   let documentContext = '';
   let attachmentReport: AttachmentExtractionReportItem[] = [];
   try {
-    const parsed = await parseAttachmentsForRouter(rawAttachments);
+    const parsed = await parseAttachmentsForRouter(
+      rawAttachments,
+      entitlements.unlimitedImageUploads
+    );
     images = parsed.images;
     documentContext = parsed.documentContext;
     attachmentReport = parsed.report;
@@ -972,10 +1148,15 @@ export async function handleTamiAiRequest(
       .join('\n\n');
   }
 
-  // Atomically reserve 1 quota turn (enforces limits & Titanium 5-hour global lock!)
-  const reservation = await reserveAiQuotaTurn(user.uid, mode, requestId);
+  // Atomically reserve 1 quota turn (enforces tier limits & Admin/Business unlimited bypass!)
+  const reservation = await reserveAiQuotaTurn(
+    user.uid,
+    quotaModeBucket,
+    requestId,
+    entitlements
+  );
   if (!reservation.ok) {
-    if (mode === 'titanium') {
+    if (requestedMode === 'titanium') {
       await writeTitaniumAuditLog({
         uid: user.uid,
         email: user.email,
@@ -1026,7 +1207,7 @@ export async function handleTamiAiRequest(
         abortController.abort(new Error('CLIENT_DISCONNECTED'));
       }
     });
-    writeSse('meta', { requestId, mode });
+    writeSse('meta', { requestId, mode: requestedMode, reasoningLevel });
   }
 
   const sseBuffer: string[] = [];
@@ -1057,7 +1238,8 @@ export async function handleTamiAiRequest(
     const combinedSuffix = [messengerSuffix, attachmentHonestySuffix].filter(Boolean).join('\n\n');
 
     const routeResult = await executeSmartAiRoute({
-      mode,
+      mode: requestedMode,
+      reasoningLevel,
       prompt: prompt || 'Hãy phân tích nội dung đính kèm.',
       history: rawHistory
         .filter((h: any) => h && (h.role === 'user' || h.role === 'assistant') && typeof h.text === 'string')
@@ -1074,8 +1256,8 @@ export async function handleTamiAiRequest(
 
     if (!routeResult.ok) {
       // Release reserved turn — users are NEVER charged for failed/unconfigured requests!
-      const restoredQuota = await releaseAiQuotaTurn(user.uid, mode);
-      if (mode === 'titanium') {
+      const restoredQuota = await releaseAiQuotaTurn(user.uid, quotaModeBucket, entitlements);
+      if (requestedMode === 'titanium') {
         await writeTitaniumAuditLog({
           uid: user.uid,
           email: user.email,
@@ -1088,7 +1270,8 @@ export async function handleTamiAiRequest(
       logServerEvent('tami_ai_route_failed', {
         requestId,
         uid: user.uid,
-        mode,
+        mode: requestedMode,
+        reasoningLevel,
         code: routeResult.code,
         attemptsCount: routeResult.attempts.length,
       });
@@ -1125,9 +1308,9 @@ export async function handleTamiAiRequest(
       );
     }
 
-    // Commit EXACTLY 1 turn (if Titanium, locks all 5 modes for 5 hours exact!)
-    const updatedQuota = await commitAiQuotaTurn(user.uid, mode);
-    if (mode === 'titanium') {
+    // Commit EXACTLY 1 turn (if Admin/Business unlimited, no lock is ever triggered)
+    const updatedQuota = await commitAiQuotaTurn(user.uid, quotaModeBucket, entitlements);
+    if (requestedMode === 'titanium') {
       await writeTitaniumAuditLog({
         uid: user.uid,
         email: user.email,
@@ -1141,7 +1324,8 @@ export async function handleTamiAiRequest(
     logServerEvent('tami_ai_route_success', {
       requestId,
       uid: user.uid,
-      mode,
+      mode: requestedMode,
+      reasoningLevel,
       category: routeResult.category,
       difficulty: routeResult.difficulty,
       provider: routeResult.providerUsed,
@@ -1149,7 +1333,7 @@ export async function handleTamiAiRequest(
       failoverCount: routeResult.failoverCount,
       synthesized: routeResult.synthesized,
       latencyMs: routeResult.latencyMs,
-      titaniumLocked: mode === 'titanium',
+      titaniumLocked: requestedMode === 'titanium' && !entitlements.unlimited,
     });
 
     if (routeResult.imageUrl) {
@@ -1159,7 +1343,8 @@ export async function handleTamiAiRequest(
     const donePayload: Record<string, unknown> = {
       ok: true,
       requestId,
-      mode,
+      mode: requestedMode,
+      reasoningLevel,
       text: routeResult.text,
       ...(routeResult.imageUrl ? { imageUrl: routeResult.imageUrl } : {}),
       ...(attachmentReport.length > 0 ? { attachmentReport } : {}),
@@ -1200,8 +1385,8 @@ export async function handleTamiAiRequest(
 
     return createJsonResponse(200, donePayload);
   } catch (err: any) {
-    const restoredQuota = await releaseAiQuotaTurn(user.uid, mode).catch(() => null);
-    logServerError('tami_ai_unhandled_error', err, { requestId, uid: user.uid, mode });
+    const restoredQuota = await releaseAiQuotaTurn(user.uid, quotaModeBucket, entitlements).catch(() => null);
+    logServerError('tami_ai_unhandled_error', err, { requestId, uid: user.uid, mode: requestedMode });
     const errPayload = {
       ok: false,
       error: 'AI_TEMPORARILY_UNAVAILABLE',

@@ -18,6 +18,26 @@
       "destination": "/api/chat?action=quota"
     },
     {
+      "source": "/api/ai/plans/qr-create",
+      "destination": "/api/chat?action=plan_qr_create"
+    },
+    {
+      "source": "/api/ai/plans/qr-list",
+      "destination": "/api/chat?action=plan_qr_list"
+    },
+    {
+      "source": "/api/ai/plans/qr-revoke",
+      "destination": "/api/chat?action=plan_qr_revoke"
+    },
+    {
+      "source": "/api/ai/plans/redeem",
+      "destination": "/api/chat?action=plan_redeem"
+    },
+    {
+      "source": "/api/ai/plans",
+      "destination": "/api/chat?action=plans"
+    },
+    {
       "source": "/api/ai/stream",
       "destination": "/api/chat?action=stream"
     },

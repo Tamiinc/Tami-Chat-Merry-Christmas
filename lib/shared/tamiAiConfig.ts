@@ -415,6 +415,347 @@ export const TAMI_AI_PROVIDER_GUIDES: readonly ProviderGuideSpec[] = [
   },
 ];
 
+export type TamiAiSelectableModeId = 'auto' | TamiAiModeId;
+
+export type TamiAiPlanId = 'free' | 'plus' | 'pro' | 'max' | 'business';
+
+export type TamiAiReasoningLevel =
+  | 'none'
+  | 'low'
+  | 'medium'
+  | 'high'
+  | 'very_high'
+  | 'max'
+  | 'ultra';
+
+export interface TamiAiReasoningOption {
+  id: TamiAiReasoningLevel;
+  label: string;
+  shortLabel: string;
+  description: string;
+  adminOnly: boolean;
+}
+
+export const TAMI_AI_REASONING_LEVELS: readonly TamiAiReasoningOption[] = [
+  {
+    id: 'none',
+    label: 'Không suy luận',
+    shortLabel: 'Không',
+    description: 'Phản hồi trực tiếp ngay lập tức không qua bước suy luận.',
+    adminOnly: true,
+  },
+  {
+    id: 'low',
+    label: 'Thấp',
+    shortLabel: 'Thấp',
+    description: 'Nhanh gọn, ưu tiên độ trễ thấp cho câu hỏi đơn giản.',
+    adminOnly: false,
+  },
+  {
+    id: 'medium',
+    label: 'Trung bình',
+    shortLabel: 'Trung bình',
+    description: 'Cân bằng giữa tốc độ và độ sâu phân tích.',
+    adminOnly: false,
+  },
+  {
+    id: 'high',
+    label: 'Cao',
+    shortLabel: 'Cao',
+    description: 'Suy luận chặt chẽ, kiểm chứng logic và mã nguồn kỹ hơn.',
+    adminOnly: false,
+  },
+  {
+    id: 'very_high',
+    label: 'Cực cao',
+    shortLabel: 'Cực cao',
+    description: 'Phân tích nhiều lớp, tự phản biện các giả thuyết kỹ thuật.',
+    adminOnly: true,
+  },
+  {
+    id: 'max',
+    label: 'Max',
+    shortLabel: 'Max',
+    description: 'Huy động chuỗi suy luận tối đa và đối chiếu đa góc nhìn.',
+    adminOnly: true,
+  },
+  {
+    id: 'ultra',
+    label: 'Ultra',
+    shortLabel: 'Ultra',
+    description: 'Hết công suất toàn hệ thống, tối ưu riêng cho từng mô hình AI.',
+    adminOnly: true,
+  },
+] as const;
+
+export const TAMI_AI_REGULAR_REASONING_IDS: readonly TamiAiReasoningLevel[] = [
+  'low',
+  'medium',
+  'high',
+];
+
+export const TAMI_AI_ADMIN_REASONING_IDS: readonly TamiAiReasoningLevel[] = [
+  'none',
+  'low',
+  'medium',
+  'high',
+  'very_high',
+  'max',
+  'ultra',
+];
+
+export const TAMI_AI_AUTO_MODE = {
+  id: 'auto' as const,
+  displayName: 'Tự động',
+  shortName: 'Tự động',
+  subtitle: 'Điều phối thông minh từng tác vụ',
+  description:
+    'Hệ thống tự động chọn luồng AI tối ưu nhất cho từng câu hỏi của bạn.',
+  accentHex: '#FB923C',
+};
+
+export interface TamiAiPlanDefinition {
+  id: TamiAiPlanId;
+  name: string;
+  priceVnd: number;
+  priceLabel: string;
+  tagline: string;
+  unlockedModes: readonly TamiAiModeId[];
+  limits: Record<TamiAiModeId, number>;
+  unlimitedTurns: boolean;
+  unlimitedImageUploads: boolean;
+  freeCloudGb: number;
+  enterpriseContactOnly: boolean;
+  benefits: readonly string[];
+}
+
+export const TAMI_AI_PLANS: Record<TamiAiPlanId, TamiAiPlanDefinition> = {
+  free: {
+    id: 'free',
+    name: 'Tiêu chuẩn',
+    priceVnd: 0,
+    priceLabel: 'Miễn phí',
+    tagline: 'Tự động điều phối tác vụ thông minh',
+    unlockedModes: [],
+    limits: {
+      hydrogen: 1000,
+      helium: 500,
+      neon: 100,
+      carbon: 20,
+      titanium: 0,
+    },
+    unlimitedTurns: false,
+    unlimitedImageUploads: false,
+    freeCloudGb: 0,
+    enterpriseContactOnly: false,
+    benefits: [
+      'Điều phối tự động phù hợp với từng tác vụ',
+      'Tùy chọn mức suy luận: Thấp, Trung bình, Cao',
+      'Các mô hình riêng lẻ được khóa ở chế độ Tự động',
+    ],
+  },
+  plus: {
+    id: 'plus',
+    name: 'Tami Plus',
+    priceVnd: 50_000,
+    priceLabel: '50.000đ',
+    tagline: 'Mở khóa Hydrogen & Helium · Gấp đôi hạn mức',
+    unlockedModes: ['hydrogen', 'helium'],
+    limits: {
+      hydrogen: 2000,
+      helium: 1000,
+      neon: 200,
+      carbon: 40,
+      titanium: 0,
+    },
+    unlimitedTurns: false,
+    unlimitedImageUploads: true,
+    freeCloudGb: 0,
+    enterpriseContactOnly: false,
+    benefits: [
+      'Tăng gấp đôi lượt hỏi (Hydrogen 2.000 · Helium 1.000 câu trả lời)',
+      'Mở khóa lựa chọn trực tiếp mô hình Hydrogen và Helium',
+      'Tự động tải ảnh lên không giới hạn',
+      'Chưa mở khóa Neon, Carbon và Titanium',
+    ],
+  },
+  pro: {
+    id: 'pro',
+    name: 'Tami Pro',
+    priceVnd: 200_000,
+    priceLabel: '200.000đ',
+    tagline: 'Hạn mức gấp 4 lần · Mở khóa Neon · Cloud 5 GB',
+    unlockedModes: ['hydrogen', 'helium', 'neon'],
+    limits: {
+      hydrogen: 4000,
+      helium: 2000,
+      neon: 400,
+      carbon: 80,
+      titanium: 0,
+    },
+    unlimitedTurns: false,
+    unlimitedImageUploads: true,
+    freeCloudGb: 5,
+    enterpriseContactOnly: false,
+    benefits: [
+      'Bao gồm toàn bộ quyền lợi của gói Plus',
+      'Hạn mức tăng gấp 4 lần (Hydrogen 4.000 · Helium 2.000 · Neon 400)',
+      'Mở khóa mô hình Neon (Lập trình & Suy luận chuyên sâu)',
+      'Cloud miễn phí 5 GB lưu trữ trên Tami Cloud',
+    ],
+  },
+  max: {
+    id: 'max',
+    name: 'Tami Max',
+    priceVnd: 500_000,
+    priceLabel: '500.000đ',
+    tagline: 'Hạn mức gấp 8 lần Pro · Mở khóa Carbon',
+    unlockedModes: ['hydrogen', 'helium', 'neon', 'carbon'],
+    limits: {
+      hydrogen: 32000,
+      helium: 16000,
+      neon: 3200,
+      carbon: 640,
+      titanium: 0,
+    },
+    unlimitedTurns: false,
+    unlimitedImageUploads: true,
+    freeCloudGb: 5,
+    enterpriseContactOnly: false,
+    benefits: [
+      'Bao gồm toàn bộ quyền lợi của gói Pro',
+      'Hạn mức gấp 8 lần gói Pro (Hydrogen 32.000 · Helium 16.000 · Neon 3.200 · Carbon 640)',
+      'Mở khóa mô hình Carbon (Kiến trúc hệ thống & Đa mô hình)',
+      'Tự động tải ảnh không giới hạn & Cloud miễn phí 5 GB',
+    ],
+  },
+  business: {
+    id: 'business',
+    name: 'Tami Business',
+    priceVnd: 2_000_000,
+    priceLabel: '2.000.000đ',
+    tagline: 'Toàn quyền doanh nghiệp · Mở khóa Titanium',
+    unlockedModes: ['hydrogen', 'helium', 'neon', 'carbon', 'titanium'],
+    limits: {
+      hydrogen: 999999,
+      helium: 999999,
+      neon: 999999,
+      carbon: 999999,
+      titanium: 999999,
+    },
+    unlimitedTurns: true,
+    unlimitedImageUploads: true,
+    freeCloudGb: 5,
+    enterpriseContactOnly: true,
+    benefits: [
+      'Dành riêng cho công ty & tổ chức (Liên hệ bộ phận bán hàng hoặc kích hoạt QR)',
+      'Mở khóa toàn bộ 5 mô hình bao gồm Tami AI Titanium',
+      'Hạn mức doanh nghiệp không giới hạn lượt trả lời',
+      'Bao gồm mọi quyền lợi của Max, tải ảnh không giới hạn & Cloud miễn phí 5 GB',
+    ],
+  },
+};
+
+export const TAMI_AI_PLAN_IDS: readonly TamiAiPlanId[] = [
+  'free',
+  'plus',
+  'pro',
+  'max',
+  'business',
+];
+
+export const TAMI_AI_PAID_PLAN_IDS: readonly Exclude<TamiAiPlanId, 'free'>[] = [
+  'plus',
+  'pro',
+  'max',
+  'business',
+];
+
+export interface TamiAiEntitlements {
+  planId: TamiAiPlanId;
+  planName: string;
+  isAdmin: boolean;
+  unlimited: boolean;
+  autoModeAllowed: boolean;
+  unlockedModes: TamiAiModeId[];
+  limits: Record<TamiAiModeId, number>;
+  allowedReasoningLevels: TamiAiReasoningLevel[];
+  unlimitedImageUploads: boolean;
+  freeCloudGb: number;
+}
+
+export function isValidTamiAiPlanId(val: unknown): val is TamiAiPlanId {
+  return val === 'free' || val === 'plus' || val === 'pro' || val === 'max' || val === 'business';
+}
+
+export function isValidTamiAiSelectableMode(val: unknown): val is TamiAiSelectableModeId {
+  return val === 'auto' || isValidTamiAiMode(val);
+}
+
+export function isValidTamiAiReasoningLevel(val: unknown): val is TamiAiReasoningLevel {
+  return (
+    val === 'none' ||
+    val === 'low' ||
+    val === 'medium' ||
+    val === 'high' ||
+    val === 'very_high' ||
+    val === 'max' ||
+    val === 'ultra'
+  );
+}
+
+export function resolvePlanEntitlements(
+  planId: TamiAiPlanId = 'free',
+  isAdmin = false
+): TamiAiEntitlements {
+  if (isAdmin) {
+    return {
+      planId: 'business',
+      planName: 'Tami Business · Quản trị viên',
+      isAdmin: true,
+      unlimited: true,
+      autoModeAllowed: true,
+      unlockedModes: ['hydrogen', 'helium', 'neon', 'carbon', 'titanium'],
+      limits: {
+        hydrogen: 999999,
+        helium: 999999,
+        neon: 999999,
+        carbon: 999999,
+        titanium: 999999,
+      },
+      allowedReasoningLevels: [...TAMI_AI_ADMIN_REASONING_IDS],
+      unlimitedImageUploads: true,
+      freeCloudGb: 5,
+    };
+  }
+
+  const safePlan: TamiAiPlanId = isValidTamiAiPlanId(planId) ? planId : 'free';
+  const def = TAMI_AI_PLANS[safePlan];
+  return {
+    planId: safePlan,
+    planName: def.name,
+    isAdmin: false,
+    unlimited: def.unlimitedTurns,
+    autoModeAllowed: true,
+    unlockedModes: [...def.unlockedModes],
+    limits: { ...def.limits },
+    allowedReasoningLevels: [...TAMI_AI_REGULAR_REASONING_IDS],
+    unlimitedImageUploads: def.unlimitedImageUploads,
+    freeCloudGb: def.freeCloudGb,
+  };
+}
+
+export function clampReasoningLevel(
+  requested: unknown,
+  isAdmin: boolean
+): TamiAiReasoningLevel {
+  const safe = isValidTamiAiReasoningLevel(requested) ? requested : 'medium';
+  if (isAdmin) return safe;
+  if (safe === 'low' || safe === 'medium' || safe === 'high') return safe;
+  if (safe === 'none') return 'low';
+  return 'high';
+}
+
 export interface TamiAiQuotaSnapshot {
   serverTimeMs: number;
   cycleStartedAtMs: number;
@@ -426,6 +767,14 @@ export interface TamiAiQuotaSnapshot {
   limits: Record<TamiAiModeId, number>;
   used: Record<TamiAiModeId, number>;
   remaining: Record<TamiAiModeId, number>;
+  planId?: TamiAiPlanId;
+  planName?: string;
+  isAdmin?: boolean;
+  unlimited?: boolean;
+  unlockedModes?: TamiAiModeId[];
+  allowedReasoningLevels?: TamiAiReasoningLevel[];
+  unlimitedImageUploads?: boolean;
+  freeCloudGb?: number;
 }
 
 export function formatCountdownHhMmSs(remainingMs: number): string {
