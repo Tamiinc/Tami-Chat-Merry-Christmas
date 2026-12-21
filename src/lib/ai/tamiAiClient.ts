@@ -1,14 +1,17 @@
 import { getDownloadURL, ref, uploadBytesResumable } from 'firebase/storage';
 import { auth, storage } from '@/src/lib/firebase/config';
 import { getTwoFactorAuthHeaders } from '@/src/lib/firebase/twoFactorService';
-import type {
-  ProviderGuideSpec,
-  TamiAiModeDefinition,
-  TamiAiModeId,
-  TamiAiModelEntry,
-  TamiAiProviderId,
-  TamiAiQuotaSnapshot,
+import {
+  FRIENDLY_AI_BUSY_MESSAGE,
+  sanitizeUserFacingAiError,
+  type ProviderGuideSpec,
+  type TamiAiModeDefinition,
+  type TamiAiModeId,
+  type TamiAiModelEntry,
+  type TamiAiProviderId,
+  type TamiAiQuotaSnapshot,
 } from '@/lib/shared/tamiAiConfig';
+export { FRIENDLY_AI_BUSY_MESSAGE, sanitizeUserFacingAiError };
 import type { AiAttachmentItem } from '@/src/lib/ai/aiClient';
 
 export const TITANIUM_ADMIN_ONLY_MESSAGE = 'Tami AI Titanium chỉ dành cho quản trị viên.';
@@ -247,7 +250,7 @@ export async function streamTamiAiMessage(
     }
     callbacks.onError?.({
       code: 'NETWORK_ERROR',
-      message: 'Không thể kết nối tới dịch vụ Tami AI. Vui lòng kiểm tra mạng.',
+      message: 'Không thể kết nối tới Tami AI lúc này. Bạn vui lòng kiểm tra mạng và thử lại nhé.',
     });
     return;
   }
@@ -261,7 +264,7 @@ export async function streamTamiAiMessage(
       if (data?.quota) callbacks.onQuota?.(data.quota as TamiAiQuotaSnapshot);
       callbacks.onError?.({
         code: String(data?.error || 'REQUEST_FAILED'),
-        message: String(data?.message || data?.error || 'Không thể xử lý yêu cầu lúc này.'),
+        message: sanitizeUserFacingAiError(data?.message, data?.error),
         quota: data?.quota as TamiAiQuotaSnapshot | undefined,
         requestId: data?.requestId,
       });
@@ -350,7 +353,7 @@ export async function streamTamiAiMessage(
         if (parsed.quota) callbacks.onQuota?.(parsed.quota as TamiAiQuotaSnapshot);
         callbacks.onError?.({
           code: String(parsed.error || 'STREAM_ERROR'),
-          message: String(parsed.message || 'Hệ thống Tami AI tạm thời gián đoạn.'),
+          message: sanitizeUserFacingAiError(parsed.message, parsed.error),
           quota: parsed.quota as TamiAiQuotaSnapshot | undefined,
           attachmentReport: Array.isArray(parsed.attachmentReport)
             ? (parsed.attachmentReport as AttachmentReportItem[])
@@ -379,12 +382,19 @@ export async function streamTamiAiMessage(
     }
     const tail = buffer.trim();
     if (tail) dispatchEvent(tail);
+
+    if (!receivedTerminal && !signal?.aborted) {
+      callbacks.onError?.({
+        code: 'STREAM_INCOMPLETE',
+        message: FRIENDLY_AI_BUSY_MESSAGE,
+      });
+    }
   } catch (err: any) {
     if (err?.name === 'AbortError') return;
     if (!receivedTerminal) {
       callbacks.onError?.({
         code: 'STREAM_INTERRUPTED',
-        message: 'Kết nối phản hồi bị gián đoạn. Vui lòng thử lại.',
+        message: 'Kết nối phản hồi bị gián đoạn. Bạn vui lòng thử lại sau giây lát nhé.',
       });
     }
   }

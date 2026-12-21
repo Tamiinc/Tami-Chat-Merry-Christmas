@@ -3,6 +3,8 @@ import {
   AiProviderError,
   consumeOpenAiCompatibleSse,
   createCombinedAbortSignal,
+  extractOpenAiTextContent,
+  sanitizeTamiIdentity,
   type ProviderCallParams,
   type ProviderCallResult,
   type ProviderHealthTestResult,
@@ -12,7 +14,7 @@ export interface OpenRouterCredentials {
   apiKey: string;
 }
 
-const DEFAULT_TIMEOUT_MS = 50_000;
+const DEFAULT_TIMEOUT_MS = 45_000;
 const BASE_URL = 'https://openrouter.ai/api/v1';
 
 function extractErrorMsg(data: any, fallbackStatus: number): string {
@@ -22,7 +24,7 @@ function extractErrorMsg(data: any, fallbackStatus: number): string {
   if (typeof data?.error === 'string' && data.error) {
     return data.error;
   }
-  return `OpenRouter trả về mã lỗi HTTP ${fallbackStatus}.`;
+  return `OpenRouter HTTP ${fallbackStatus}`;
 }
 
 export async function callOpenRouterChat(
@@ -72,24 +74,42 @@ export async function callOpenRouterChat(
     });
 
     const useStream = Boolean(params.stream && params.onDelta);
+    const maxTokens = Math.max(params.maxTokens ?? 2400, 1800);
 
-    const res = await fetch(`${BASE_URL}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-        'HTTP-Referer': appUrl,
-        'X-Title': 'Tami Chat',
-      },
-      body: JSON.stringify({
+    const doFetch = async (includeReasoningConfig: boolean) => {
+      const body: Record<string, unknown> = {
         model: params.model,
         messages: formattedMessages,
-        max_tokens: params.maxTokens ?? 2400,
+        max_tokens: maxTokens,
         temperature: typeof params.temperature === 'number' ? params.temperature : 0.6,
         stream: useStream,
-      }),
-      signal,
-    });
+      };
+      if (includeReasoningConfig) {
+        body.reasoning = {
+          effort: params.reasoningEffort || 'low',
+          exclude: true,
+        };
+      }
+      return fetch(`${BASE_URL}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+          'HTTP-Referer': appUrl,
+          'X-Title': 'Tami Chat',
+        },
+        body: JSON.stringify(body),
+        signal,
+      });
+    };
+
+    let res = await doFetch(true);
+    if (res.status === 400) {
+      const preview = await res.clone().text().catch(() => '');
+      if (/reasoning|effort|exclude|unsupported/i.test(preview)) {
+        res = await doFetch(false);
+      }
+    }
 
     if (!res.ok) {
       const errJson = await res.json().catch(() => null);
@@ -110,7 +130,7 @@ export async function callOpenRouterChat(
           model: params.model,
           status: 502,
           code: 'EMPTY_STREAM_RESPONSE',
-          message: 'OpenRouter trả về phản hồi rỗng.',
+          message: 'Không nhận được nội dung văn bản từ mô hình.',
         });
       }
       return {
@@ -123,8 +143,8 @@ export async function callOpenRouterChat(
     }
 
     const data = (await res.json().catch(() => null)) as Record<string, any> | null;
-    const content = data?.choices?.[0]?.message?.content;
-    const text = typeof content === 'string' ? content : '';
+    const rawText = extractOpenAiTextContent(data?.choices?.[0]?.message?.content);
+    const text = sanitizeTamiIdentity(rawText);
 
     if (!text.trim()) {
       throw new AiProviderError({
@@ -132,7 +152,7 @@ export async function callOpenRouterChat(
         model: params.model,
         status: 502,
         code: 'EMPTY_RESPONSE',
-        message: 'OpenRouter không trả về nội dung văn bản.',
+        message: 'Không nhận được nội dung văn bản từ mô hình.',
       });
     }
 

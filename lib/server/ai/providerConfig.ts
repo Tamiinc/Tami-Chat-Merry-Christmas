@@ -376,6 +376,28 @@ const providerMetrics = new Map<TamiAiProviderId, ProviderRuntimeMetrics>([
 ]);
 
 const modelCooldowns = new Map<string, number>();
+const providerInFlight = new Map<TamiAiProviderId, number>([
+  ['cloudflare', 0],
+  ['openrouter', 0],
+  ['groq', 0],
+  ['viettelai', 0],
+]);
+const providerDispatches = new Map<TamiAiProviderId, number>([
+  ['cloudflare', 0],
+  ['openrouter', 0],
+  ['groq', 0],
+  ['viettelai', 0],
+]);
+
+export function recordProviderDispatchStart(provider: TamiAiProviderId): void {
+  providerInFlight.set(provider, (providerInFlight.get(provider) || 0) + 1);
+  providerDispatches.set(provider, (providerDispatches.get(provider) || 0) + 1);
+}
+
+export function recordProviderDispatchEnd(provider: TamiAiProviderId): void {
+  const cur = providerInFlight.get(provider) || 0;
+  providerInFlight.set(provider, Math.max(0, cur - 1));
+}
 
 export function recordProviderCallSuccess(
   provider: TamiAiProviderId,
@@ -389,7 +411,7 @@ export function recordProviderCallSuccess(
   m.avgLatencyMs =
     m.avgLatencyMs === null
       ? latencyMs
-      : Math.round(m.avgLatencyMs * 0.7 + latencyMs * 0.3);
+      : Math.round(m.avgLatencyMs * 0.65 + latencyMs * 0.35);
   m.lastModel = model;
   m.lastSuccessAtMs = Date.now();
   m.consecutiveErrors = 0;
@@ -413,17 +435,32 @@ export function recordProviderCallError(
   m.lastError = errorMessage.slice(0, 260);
   m.consecutiveErrors += 1;
 
-  // Model-level short cooldown on rate limits or transient overload
-  if (status === 429) {
-    modelCooldowns.set(`${provider}:${model}`, now + 45_000);
-  } else if (status === 502 || status === 503 || status === 504) {
-    modelCooldowns.set(`${provider}:${model}`, now + 20_000);
+  const isQuotaExhaustedMsg =
+    /(quota|credit|balance|exceeded|rate.?limit|too many requests|limit reached|hạn mức|hết lượt|degraded)/i.test(
+      errorMessage
+    );
+
+  // Model-level smart cooldowns
+  if (status === 429 || isQuotaExhaustedMsg) {
+    modelCooldowns.set(`${provider}:${model}`, now + 120_000);
+  } else if (status === 400 || status === 404) {
+    // Broken, deprecated, or degraded model slug — cool down longer so traffic avoids it
+    modelCooldowns.set(`${provider}:${model}`, now + 600_000);
+  } else if (status === 401 || status === 403) {
+    // Invalid auth affects the whole provider immediately
+    modelCooldowns.set(`${provider}:${model}`, now + 300_000);
+    m.cooldownUntilMs = now + 300_000;
+  } else if (status === 502 || status === 503 || status === 504 || status === 408) {
+    modelCooldowns.set(`${provider}:${model}`, now + 30_000);
   }
 
-  // Provider-level cooldown only after 3 consecutive failures
-  if (m.consecutiveErrors >= 3) {
-    m.cooldownUntilMs = now + 30_000;
+  // Provider-level circuit breaker when rate-limited/quota-exhausted repeatedly
+  if ((status === 429 && m.consecutiveErrors >= 2) || (status === 429 && isQuotaExhaustedMsg)) {
+    m.cooldownUntilMs = Math.max(m.cooldownUntilMs || 0, now + 120_000);
+  } else if (m.consecutiveErrors >= 3) {
+    m.cooldownUntilMs = Math.max(m.cooldownUntilMs || 0, now + 45_000);
   }
+
   providerMetrics.set(provider, m);
 }
 
@@ -455,6 +492,15 @@ export function clearProviderCooldown(provider: TamiAiProviderId): void {
   }
 }
 
+export function resetProviderMetricsForTesting(): void {
+  for (const p of ['cloudflare', 'openrouter', 'groq', 'viettelai'] as const) {
+    providerMetrics.set(p, emptyMetrics());
+    providerInFlight.set(p, 0);
+    providerDispatches.set(p, 0);
+  }
+  modelCooldowns.clear();
+}
+
 export function isModelOnCooldown(provider: TamiAiProviderId, model: string): boolean {
   const now = Date.now();
   const providerCd = providerMetrics.get(provider)?.cooldownUntilMs;
@@ -462,6 +508,28 @@ export function isModelOnCooldown(provider: TamiAiProviderId, model: string): bo
   const modelCd = modelCooldowns.get(`${provider}:${model}`);
   if (modelCd && now < modelCd) return true;
   return false;
+}
+
+/**
+ * Returns a dynamic traffic routing penalty score (lower is healthier/faster/less loaded)
+ * so Smart Router spreads requests away from degraded, slow, or rate-limited providers.
+ */
+export function getProviderTrafficPenalty(provider: TamiAiProviderId, model: string): number {
+  if (isModelOnCooldown(provider, model)) {
+    return 100_000;
+  }
+  const m = providerMetrics.get(provider);
+  const inFlight = providerInFlight.get(provider) || 0;
+  const dispatches = providerDispatches.get(provider) || 0;
+  let penalty = inFlight * 180 + (dispatches % 4) * 15;
+
+  if (m) {
+    penalty += m.consecutiveErrors * 320;
+    if (m.avgLatencyMs && m.avgLatencyMs > 4000) {
+      penalty += Math.min(400, Math.round((m.avgLatencyMs - 4000) / 35));
+    }
+  }
+  return penalty;
 }
 
 export interface MaskedProviderStatus {

@@ -3,6 +3,8 @@ import {
   AiProviderError,
   consumeOpenAiCompatibleSse,
   createCombinedAbortSignal,
+  extractOpenAiTextContent,
+  sanitizeTamiIdentity,
   type ProviderCallParams,
   type ProviderCallResult,
   type ProviderHealthTestResult,
@@ -12,7 +14,7 @@ export interface GroqCredentials {
   apiKey: string;
 }
 
-const DEFAULT_TIMEOUT_MS = 35_000;
+const DEFAULT_TIMEOUT_MS = 30_000;
 const BASE_URL = 'https://api.groq.com/openai/v1';
 
 function extractErrorMsg(data: any, fallbackStatus: number): string {
@@ -22,7 +24,7 @@ function extractErrorMsg(data: any, fallbackStatus: number): string {
   if (typeof data?.error === 'string' && data.error) {
     return data.error;
   }
-  return `GroqCloud trả về mã lỗi HTTP ${fallbackStatus}.`;
+  return `GroqCloud HTTP ${fallbackStatus}`;
 }
 
 export async function callGroqChat(
@@ -50,25 +52,42 @@ export async function callGroqChat(
 
   try {
     const useStream = Boolean(params.stream && params.onDelta);
+    const isGptOss = params.model.toLowerCase().includes('gpt-oss');
+    const requestedMax = params.maxTokens ?? 2048;
+    const maxTokens = isGptOss ? Math.max(requestedMax, 1800) : requestedMax;
 
-    const res = await fetch(`${BASE_URL}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
+    const doFetch = async (withReasoningEffort: boolean) => {
+      const body: Record<string, unknown> = {
         model: params.model,
         messages: params.messages.map((m) => ({
           role: m.role,
           content: m.content,
         })),
-        max_tokens: params.maxTokens ?? 2048,
+        max_tokens: maxTokens,
         temperature: typeof params.temperature === 'number' ? params.temperature : 0.6,
         stream: useStream,
-      }),
-      signal,
-    });
+      };
+      if (withReasoningEffort && isGptOss) {
+        body.reasoning_effort = params.reasoningEffort || 'low';
+      }
+      return fetch(`${BASE_URL}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(body),
+        signal,
+      });
+    };
+
+    let res = await doFetch(true);
+    if (res.status === 400 && isGptOss) {
+      const preview = await res.clone().text().catch(() => '');
+      if (/reasoning_effort|unsupported|unknown/i.test(preview)) {
+        res = await doFetch(false);
+      }
+    }
 
     if (!res.ok) {
       const errJson = await res.json().catch(() => null);
@@ -89,7 +108,7 @@ export async function callGroqChat(
           model: params.model,
           status: 502,
           code: 'EMPTY_STREAM_RESPONSE',
-          message: 'GroqCloud trả về phản hồi rỗng.',
+          message: 'Phản hồi rỗng từ mô hình tốc độ cao.',
         });
       }
       return {
@@ -102,9 +121,8 @@ export async function callGroqChat(
     }
 
     const data = (await res.json().catch(() => null)) as Record<string, any> | null;
-    const text = typeof data?.choices?.[0]?.message?.content === 'string'
-      ? data.choices[0].message.content
-      : '';
+    const rawText = extractOpenAiTextContent(data?.choices?.[0]?.message?.content);
+    const text = sanitizeTamiIdentity(rawText);
 
     if (!text.trim()) {
       throw new AiProviderError({
@@ -112,7 +130,7 @@ export async function callGroqChat(
         model: params.model,
         status: 502,
         code: 'EMPTY_RESPONSE',
-        message: 'GroqCloud không trả về nội dung văn bản.',
+        message: 'Không nhận được nội dung văn bản từ mô hình.',
       });
     }
 

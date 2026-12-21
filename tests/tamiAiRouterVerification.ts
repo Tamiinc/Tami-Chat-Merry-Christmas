@@ -115,7 +115,8 @@ async function run() {
       ALL_SECRETS
     );
     assert.equal(visionChain[0].model, 'nvidia/nemotron-3.5-super-vl:free');
-    assert.equal(visionChain[1].model, '@cf/meta/llama-3.2-11b-vision-instruct');
+    assert.equal(visionChain[1].model, '@cf/meta/llama-4-scout-17b-16e-instruct');
+    assert.equal(visionChain[2].model, '@cf/meta/llama-3.2-11b-vision-instruct');
   });
 
   await test('Atomic quota reserve -> release never charges failed calls', async () => {
@@ -252,6 +253,59 @@ async function run() {
     assert.ok(!shielded.includes('<think>'));
     assert.ok(!/viettel\s*ai|vai[-_\s]?1\.3|nemotron/i.test(shielded));
     assert.ok(shielded.includes('Tami AI'));
+  });
+
+  await test('Adaptive traffic router reroutes away from quota-exhausted (429) or degraded (400) models/providers', async () => {
+    const {
+      recordProviderCallError,
+      resetProviderMetricsForTesting,
+      isModelOnCooldown,
+    } = await import('../lib/server/ai/providerConfig.js');
+    const { TAMI_AI_MODELS } = await import('../lib/shared/tamiAiConfig.js');
+
+    // Ensure broken Nemotron Ultra 550B is removed and OpenRouter Free Auto-Router is included
+    const orModels = TAMI_AI_MODELS.openrouter.map((m) => m.model);
+    assert.ok(!orModels.includes('nvidia/nemotron-3-ultra-550b-a55b:free'));
+    assert.ok(orModels.includes('openrouter/free'));
+
+    resetProviderMetricsForTesting();
+
+    const lightTask = classifyAiTask({
+      mode: 'hydrogen',
+      prompt: 'Gợi ý 5 tiêu đề ngắn gọn cho bài đăng mới',
+      hasImages: false,
+      hasDocuments: false,
+    });
+    const beforeChain = buildCandidateChain('hydrogen', lightTask, ALL_SECRETS);
+    const firstCandidate = beforeChain[0];
+    assert.ok(firstCandidate, 'Should have primary candidate');
+
+    // Simulate quota exhausted / rate limit (429) twice on primary provider -> reroute to healthy provider
+    recordProviderCallError(firstCandidate.provider, firstCandidate.model, 'Rate limit exceeded quota', 429);
+    recordProviderCallError(firstCandidate.provider, firstCandidate.model, 'Too many requests 429', 429);
+    assert.equal(isModelOnCooldown(firstCandidate.provider, firstCandidate.model), true);
+
+    const afterChain = buildCandidateChain('hydrogen', lightTask, ALL_SECRETS);
+    assert.notEqual(
+      afterChain[0].provider,
+      firstCandidate.provider,
+      'Smart router must adaptively reroute traffic to a different healthy provider when quota/rate limit hits'
+    );
+
+    resetProviderMetricsForTesting();
+  });
+
+  await test('User-facing AI error sanitizer hides raw HTTP/gateway/provider codes', async () => {
+    const { sanitizeUserFacingAiError } = await import('../lib/shared/tamiAiConfig.js');
+
+    const rawTechnical1 = sanitizeUserFacingAiError('FUNCTION_INVOCATION_FAILED HTTP 502', 'FUNCTION_INVOCATION_FAILED');
+    assert.ok(!/502|FUNCTION_INVOCATION_FAILED/i.test(rawTechnical1));
+
+    const rawTechnical2 = sanitizeUserFacingAiError('GroqCloud HTTP 429 quota exceeded', 'PROVIDER_HTTP_429');
+    assert.ok(!/GroqCloud|429/i.test(rawTechnical2));
+
+    const validMsg = sanitizeUserFacingAiError('Vui lòng đăng nhập tài khoản Tami Chat để sử dụng Tami AI.', 'AUTH_REQUIRED');
+    assert.equal(validMsg, 'Vui lòng đăng nhập tài khoản Tami Chat để sử dụng Tami AI.');
   });
 
   clearMemoryQuotaForTesting();

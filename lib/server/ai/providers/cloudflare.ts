@@ -3,6 +3,8 @@ import {
   AiProviderError,
   consumeOpenAiCompatibleSse,
   createCombinedAbortSignal,
+  extractOpenAiTextContent,
+  sanitizeTamiIdentity,
   type ProviderCallParams,
   type ProviderCallResult,
   type ProviderHealthTestResult,
@@ -14,7 +16,7 @@ export interface CloudflareCredentials {
   apiToken: string;
 }
 
-const DEFAULT_TIMEOUT_MS = 45_000;
+const DEFAULT_TIMEOUT_MS = 40_000;
 
 function extractCloudflareErrorMessage(data: any, fallbackStatus: number): string {
   if (Array.isArray(data?.errors) && data.errors.length > 0) {
@@ -23,7 +25,7 @@ function extractCloudflareErrorMessage(data: any, fallbackStatus: number): strin
   }
   if (typeof data?.error === 'string' && data.error) return data.error;
   if (typeof data?.message === 'string' && data.message) return data.message;
-  return `Cloudflare Workers AI trả về mã lỗi HTTP ${fallbackStatus}.`;
+  return `Workers AI HTTP ${fallbackStatus}`;
 }
 
 function cleanCfAccountId(raw: string): string {
@@ -63,7 +65,9 @@ export async function callCloudflareChat(
     accountId
   )}/ai/run/${params.model}`;
 
-  const isVisionModel = params.model.toLowerCase().includes('vision');
+  const lowerModel = params.model.toLowerCase();
+  const isLegacyVisionModel = lowerModel.includes('llama-3.2') && lowerModel.includes('vision');
+  const isMultimodalChatModel = lowerModel.includes('llama-4-scout');
   const hasImages = Boolean(params.images && params.images.length > 0);
   const { signal, cleanup } = createCombinedAbortSignal(
     params.timeoutMs ?? DEFAULT_TIMEOUT_MS,
@@ -73,7 +77,7 @@ export async function callCloudflareChat(
   try {
     let requestBody: Record<string, unknown>;
 
-    if (isVisionModel && hasImages && params.images?.[0]) {
+    if (isLegacyVisionModel && hasImages && params.images?.[0]) {
       const systemMsg = params.messages.find((m) => m.role === 'system')?.content || '';
       const latestUser = [...params.messages].reverse().find((m) => m.role === 'user')?.content || '';
       const imgBytes = Array.from(Buffer.from(params.images[0].base64, 'base64'));
@@ -81,6 +85,31 @@ export async function callCloudflareChat(
         prompt: `${systemMsg ? `${systemMsg}\n\n` : ''}${latestUser || 'Hãy phân tích hình ảnh này chi tiết.'}`,
         image: imgBytes,
         max_tokens: params.maxTokens ?? 1600,
+      };
+    } else if (isMultimodalChatModel && hasImages && params.images && params.images.length > 0) {
+      const formattedMessages = params.messages.map((msg, idx) => {
+        const isLastUser = msg.role === 'user' && idx === params.messages.length - 1;
+        if (isLastUser) {
+          return {
+            role: msg.role,
+            content: [
+              { type: 'text', text: msg.content || 'Hãy phân tích hình ảnh này chi tiết.' },
+              ...params.images!.map((img) => ({
+                type: 'image_url',
+                image_url: {
+                  url: `data:${img.mimeType};base64,${img.base64}`,
+                },
+              })),
+            ],
+          };
+        }
+        return { role: msg.role, content: msg.content };
+      });
+      requestBody = {
+        messages: formattedMessages,
+        max_tokens: params.maxTokens ?? 2048,
+        temperature: typeof params.temperature === 'number' ? params.temperature : 0.5,
+        stream: Boolean(params.stream && params.onDelta),
       };
     } else {
       requestBody = {
@@ -125,7 +154,7 @@ export async function callCloudflareChat(
           model: params.model,
           status: 502,
           code: 'EMPTY_STREAM_RESPONSE',
-          message: 'Cloudflare Workers AI trả về phản hồi rỗng.',
+          message: 'Không nhận được nội dung văn bản từ mô hình.',
         });
       }
       return {
@@ -147,12 +176,12 @@ export async function callCloudflareChat(
       });
     }
 
-    const text =
+    const rawText =
       (typeof data?.result?.response === 'string' && data.result.response) ||
-      (typeof data?.result?.choices?.[0]?.message?.content === 'string' &&
-        data.result.choices[0].message.content) ||
+      extractOpenAiTextContent(data?.result?.choices?.[0]?.message?.content) ||
       (typeof data?.response === 'string' && data.response) ||
       '';
+    const text = sanitizeTamiIdentity(rawText);
 
     if (!text.trim()) {
       throw new AiProviderError({
@@ -160,7 +189,7 @@ export async function callCloudflareChat(
         model: params.model,
         status: 502,
         code: 'EMPTY_RESPONSE',
-        message: 'Cloudflare Workers AI không trả về nội dung văn bản.',
+        message: 'Không nhận được nội dung văn bản từ mô hình.',
       });
     }
 

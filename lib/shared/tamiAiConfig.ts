@@ -169,15 +169,21 @@ export const TAMI_AI_MODELS: Record<TamiAiProviderId, readonly TamiAiModelEntry[
   cloudflare: [
     {
       provider: 'cloudflare',
+      model: '@cf/zai-org/glm-4.7-flash',
+      capability: 'text',
+      label: 'GLM 4.7 Flash',
+    },
+    {
+      provider: 'cloudflare',
       model: '@cf/google/gemma-4-26b-a4b-it',
       capability: 'text',
       label: 'Gemma 4 26B A4B IT',
     },
     {
       provider: 'cloudflare',
-      model: '@cf/zai-org/glm-4.7-flash',
-      capability: 'text',
-      label: 'GLM 4.7 Flash',
+      model: '@cf/meta/llama-4-scout-17b-16e-instruct',
+      capability: 'vision',
+      label: 'Llama 4 Scout 17B Vision',
     },
     {
       provider: 'cloudflare',
@@ -193,23 +199,23 @@ export const TAMI_AI_MODELS: Record<TamiAiProviderId, readonly TamiAiModelEntry[
     },
     {
       provider: 'cloudflare',
-      model: '@cf/black-forest-labs/flux-1-schnell',
-      capability: 'image_gen',
-      label: 'FLUX.1 Schnell',
-    },
-    {
-      provider: 'cloudflare',
       model: '@cf/meta/llama-3.2-11b-vision-instruct',
       capability: 'vision',
       label: 'Llama 3.2 11B Vision',
+    },
+    {
+      provider: 'cloudflare',
+      model: '@cf/black-forest-labs/flux-1-schnell',
+      capability: 'image_gen',
+      label: 'FLUX.1 Schnell',
     },
   ],
   openrouter: [
     {
       provider: 'openrouter',
-      model: 'z-ai/glm-5.3:free',
+      model: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',
       capability: 'reasoning',
-      label: 'GLM 5.3 Free',
+      label: 'Nemotron 3 Nano Omni 30B Free',
     },
     {
       provider: 'openrouter',
@@ -219,9 +225,21 @@ export const TAMI_AI_MODELS: Record<TamiAiProviderId, readonly TamiAiModelEntry[
     },
     {
       provider: 'openrouter',
-      model: 'nvidia/nemotron-3-ultra-550b-a55b:free',
+      model: 'liquid/lfm-3-1.7b:free',
+      capability: 'text',
+      label: 'LFM 3 1.7B Free',
+    },
+    {
+      provider: 'openrouter',
+      model: 'z-ai/glm-5.3:free',
       capability: 'reasoning',
-      label: 'Nemotron 3 Ultra 550B Free',
+      label: 'GLM 5.3 Free',
+    },
+    {
+      provider: 'openrouter',
+      model: 'google/gemma-4-31b-it:free',
+      capability: 'text',
+      label: 'Gemma 4 31B IT Free',
     },
     {
       provider: 'openrouter',
@@ -229,19 +247,31 @@ export const TAMI_AI_MODELS: Record<TamiAiProviderId, readonly TamiAiModelEntry[
       capability: 'vision',
       label: 'Nemotron 3.5 Super VL Free',
     },
+    {
+      provider: 'openrouter',
+      model: 'openrouter/free',
+      capability: 'text',
+      label: 'OpenRouter Free Auto-Router',
+    },
   ],
   groq: [
-    {
-      provider: 'groq',
-      model: 'openai/gpt-oss-120b',
-      capability: 'coding',
-      label: 'GPT-OSS 120B (Groq)',
-    },
     {
       provider: 'groq',
       model: 'qwen/qwen3.8-27b',
       capability: 'text',
       label: 'Qwen 3.8 27B (Groq)',
+    },
+    {
+      provider: 'groq',
+      model: 'openai/gpt-oss-20b',
+      capability: 'text',
+      label: 'GPT-OSS 20B (Groq)',
+    },
+    {
+      provider: 'groq',
+      model: 'openai/gpt-oss-120b',
+      capability: 'coding',
+      label: 'GPT-OSS 120B (Groq)',
     },
   ],
   viettelai: [
@@ -414,4 +444,30 @@ export function isValidTamiAiMode(val: unknown): val is TamiAiModeId {
     val === 'carbon' ||
     val === 'titanium'
   );
+}
+
+export const FRIENDLY_AI_BUSY_MESSAGE =
+  'Tami AI hiện đang có lượng truy cập cao hoặc tạm gián đoạn. Bạn vui lòng thử gửi lại sau giây lát nhé.';
+
+export function sanitizeUserFacingAiError(rawMessage?: unknown, rawCode?: unknown): string {
+  const msg = typeof rawMessage === 'string' ? rawMessage.trim() : '';
+  const code = typeof rawCode === 'string' ? rawCode.trim() : '';
+
+  if (!msg) {
+    return FRIENDLY_AI_BUSY_MESSAGE;
+  }
+
+  const looksTechnical =
+    /(?:^|\b)(?:HTTP\s*\d{3}|FUNCTION_INVOCATION_FAILED|EDGE_FUNCTION|GATEWAY_TIMEOUT|ECONNRESET|ETIMEDOUT|ENOTFOUND|SyntaxError|TypeError|Unexpected token|INTERNAL_AI_ERROR|REQUEST_FAILED|STREAM_ERROR|ALL_PROVIDERS_FAILED|PROVIDER_HTTP_\d+|GroqCloud|OpenRouter|Workers AI|Cloudflare|Viettel\s*AI|VAI-1\.3|Nemotron)\b/i.test(
+      msg
+    ) ||
+    /^<!doctype|^<html|\{\s*"/i.test(msg) ||
+    (code && msg === code) ||
+    /^[A-Z0-9_:-]{4,}$/.test(msg);
+
+  if (looksTechnical) {
+    return FRIENDLY_AI_BUSY_MESSAGE;
+  }
+
+  return msg;
 }

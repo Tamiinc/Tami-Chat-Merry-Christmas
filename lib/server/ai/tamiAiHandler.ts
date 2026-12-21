@@ -1,7 +1,5 @@
 import crypto from 'crypto';
 import { GoogleGenAI } from '@google/genai';
-import * as mammoth from 'mammoth';
-import JSZip from 'jszip';
 import type { Response as ExpressResponse } from 'express';
 import {
   isValidTamiAiMode,
@@ -246,14 +244,17 @@ async function extractPdfText(buffer: Buffer): Promise<string> {
 }
 
 async function extractPptxText(buffer: Buffer): Promise<string> {
-  const zip = await JSZip.loadAsync(buffer);
+  const zipMod = await import('jszip');
+  const JSZipCtor = (zipMod as any).default || zipMod;
+  const zip = await JSZipCtor.loadAsync(buffer);
   const slides = Object.keys(zip.files)
     .filter((p) => /^ppt\/slides\/slide\d+\.xml$/i.test(p))
     .sort((a, b) => Number(a.match(/slide(\d+)/i)?.[1] || 0) - Number(b.match(/slide(\d+)/i)?.[1] || 0));
 
   const sections: string[] = [];
   for (const slidePath of slides.slice(0, 80)) {
-    const xml = await zip.file(slidePath)?.async('string');
+    const rawXml = await zip.file(slidePath)?.async('string');
+    const xml = typeof rawXml === 'string' ? rawXml : '';
     if (!xml) continue;
     const text = Array.from(xml.matchAll(/<a:t\b[^>]*>([\s\S]*?)<\/a:t>/g))
       .map((m) => m[1] || '')
@@ -350,7 +351,9 @@ async function parseAttachmentsForRouter(attachments: AttachmentPayload[]): Prom
           });
         }
       } else if (ext === 'docx') {
-        const res = await mammoth.extractRawText({ buffer });
+        const mammothMod: any = await import('mammoth');
+        const extractor = mammothMod.extractRawText || mammothMod.default?.extractRawText;
+        const res = extractor ? await extractor({ buffer }) : { value: '' };
         const text = (res?.value || '').trim();
         if (text) {
           blocks.push(
@@ -1195,8 +1198,8 @@ export async function handleTamiAiRequest(
     logServerError('tami_ai_unhandled_error', err, { requestId, uid: user.uid, mode });
     const errPayload = {
       ok: false,
-      error: 'INTERNAL_AI_ERROR',
-      message: 'Hệ thống Tami AI gặp lỗi đột xuất. Lượt hỏi của bạn không bị trừ.',
+      error: 'AI_TEMPORARILY_UNAVAILABLE',
+      message: 'Tami AI hiện đang tạm bận. Bạn vui lòng thử lại sau giây lát (lượt hỏi của bạn không bị trừ).',
       quota: restoredQuota,
       requestId,
     };

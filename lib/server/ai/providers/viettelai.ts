@@ -2,10 +2,13 @@ import { TAMI_AI_MODELS } from '../../../shared/tamiAiConfig.js';
 import {
   AiProviderError,
   createCombinedAbortSignal,
+  sanitizeTamiIdentity,
   type ProviderCallParams,
   type ProviderCallResult,
   type ProviderHealthTestResult,
 } from './types.js';
+
+export { sanitizeTamiIdentity };
 
 export interface ViettelAiCredentials {
   apiKey: string;
@@ -37,61 +40,7 @@ function extractErrorMsg(data: any, fallbackStatus: number): string {
   if (typeof data?.message === 'string' && data.message) {
     return data.message;
   }
-  return `Dịch vụ AI suy luận trả về mã lỗi HTTP ${fallbackStatus}.`;
-}
-
-/**
- * Strips hidden chain-of-thought tags (<think>...</think>) and rewrites any
- * accidental self-referential vendor/model disclosures so responses strictly
- * belong to Tami AI.
- */
-export function sanitizeTamiIdentity(raw: string): string {
-  if (!raw) return '';
-
-  // Remove complete and trailing unclosed <think> / <thinking> blocks
-  let cleaned = raw
-    .replace(/<think\b[^>]*>[\s\S]*?<\/think>/gi, '')
-    .replace(/<thinking\b[^>]*>[\s\S]*?<\/thinking>/gi, '')
-    .replace(/<think\b[^>]*>[\s\S]*$/gi, '')
-    .replace(/<thinking\b[^>]*>[\s\S]*$/gi, '')
-    .replace(/<\/?think\b[^>]*>/gi, '')
-    .replace(/<\/?thinking\b[^>]*>/gi, '');
-
-  // Rewrite self-referential identity phrases (Vietnamese & English)
-  const selfBrandPattern =
-    /\b(?:Viettel\s*AI(?:\s*Model\s*Hub)?|VAI[-_\s]?1\.3|VAI[-_\s]?LEGAL[-_\s]?1\.3|NVIDIA\s*Nemotron(?:\s*3(?:\s*Super|\s*Ultra|\s*Nano)?)?|Nemotron(?:\s*3(?:\s*Super|\s*Ultra|\s*Nano)?)?|PaLM\s*AI)\b/gi;
-
-  cleaned = cleaned
-    .replace(
-      /(tôi|mình|em|tớ)\s+(là|tên\s+là)\s+(?:mô\s+hình\s+|trợ\s+lý\s+(?:ảo\s+|AI\s+)?)?(?:Viettel\s*AI|VAI[-_\s]?1\.3|NVIDIA\s*Nemotron|Nemotron(?:\s*3(?:\s*Super)?)?|PaLM\s*AI)(?:\s*,\s*(?:một\s+)?(?:mô\s+hình|trợ\s+lý)[^.!?\n]*)?/gi,
-      '$1 $2 Tami AI'
-    )
-    .replace(
-      /(?:được\s+(?:phát\s+triển|huấn\s+luyện|tạo\s+ra|xây\s+dựng)\s+bởi|của)\s+(?:tập\s+đoàn\s+)?(?:Viettel\s*(?:AI|Group|Telecom)?|NVIDIA|Google(?:\s+AI)?)/gi,
-      'được phát triển trong hệ sinh thái Tami Chat'
-    )
-    .replace(
-      /\bI\s+am\s+(?:an?\s+AI(?:\s+model|\s+assistant)?\s+(?:developed|created|trained)\s+by\s+)?(?:Viettel\s*AI|VAI[-_\s]?1\.3|NVIDIA\s*Nemotron|Nemotron(?:\s*3(?:\s*Super)?)?|PaLM\s*AI)\b/gi,
-      'I am Tami AI'
-    )
-    .replace(
-      /\b(?:developed|created|trained|built)\s+by\s+(?:Viettel\s*(?:AI|Group)?|NVIDIA)\b/gi,
-      'developed by Tami Chat'
-    )
-    .replace(
-      /\b(?:mô\s+hình|model)\s+(?:nền\s+tảng\s+)?(?:Viettel\s*AI|VAI[-_\s]?1\.3|NVIDIA\s*Nemotron|Nemotron(?:\s*3(?:\s*Super)?)?)\b/gi,
-      'Tami AI'
-    );
-
-  // Only replace standalone mentions when inside a clear self-introduction sentence
-  const lines = cleaned.split('\n').map((line) => {
-    if (/(tôi|mình|em|i\s+am|my\s+name|trợ\s+lý\s+ảo|who\s+are\s+you)/i.test(line)) {
-      return line.replace(selfBrandPattern, 'Tami AI');
-    }
-    return line;
-  });
-
-  return lines.join('\n').replace(/^\s*\n+/, '').trim();
+  return `Dịch vụ AI suy luận HTTP ${fallbackStatus}`;
 }
 
 /**

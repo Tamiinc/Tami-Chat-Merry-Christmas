@@ -5,10 +5,13 @@ import type {
   TamiAiTaskCategory,
 } from '../../shared/tamiAiConfig.js';
 import {
+  getProviderTrafficPenalty,
   getResolvedProviderSecrets,
   isModelOnCooldown,
   recordProviderCallError,
   recordProviderCallSuccess,
+  recordProviderDispatchEnd,
+  recordProviderDispatchStart,
 } from './providerConfig.js';
 import {
   callCloudflareChat,
@@ -19,10 +22,10 @@ import { callOpenRouterChat } from './providers/openrouter.js';
 import {
   callViettelAiChat,
   DEFAULT_VIETTEL_AI_MODEL,
-  sanitizeTamiIdentity,
 } from './providers/viettelai.js';
 import {
   AiProviderError,
+  sanitizeTamiIdentity,
   type ProviderCallResult,
   type ProviderInlineImage,
   type ProviderMessage,
@@ -34,6 +37,7 @@ export interface RouteCandidate {
   model: string;
   role: 'primary' | 'fallback' | 'synthesis';
   timeoutMs: number;
+  pinned?: boolean;
 }
 
 export interface TaskClassification {
@@ -298,84 +302,150 @@ function isProviderConfigured(secrets: ProviderSecretConfig, provider: TamiAiPro
   return false;
 }
 
+function deduplicateCandidates(list: RouteCandidate[]): RouteCandidate[] {
+  const seen = new Set<string>();
+  const unique: RouteCandidate[] = [];
+  for (const item of list) {
+    const key = `${item.provider}:${item.model}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      unique.push(item);
+    }
+  }
+  return unique;
+}
+
 export function buildCandidateChain(
   mode: TamiAiModeId,
   classification: TaskClassification,
   secrets: ProviderSecretConfig
 ): RouteCandidate[] {
   let raw: RouteCandidate[] = [];
+  const isComplexTask =
+    classification.difficulty === 'advanced' ||
+    classification.difficulty === 'extreme' ||
+    classification.category === 'coding' ||
+    classification.category === 'reasoning' ||
+    classification.category === 'architecture' ||
+    classification.category === 'cybersecurity';
 
   if (classification.requiresVision) {
     raw = [
-      { provider: 'openrouter', model: 'nvidia/nemotron-3.5-super-vl:free', role: 'primary', timeoutMs: 48_000 },
-      { provider: 'cloudflare', model: '@cf/meta/llama-3.2-11b-vision-instruct', role: 'fallback', timeoutMs: 45_000 },
+      { provider: 'openrouter', model: 'nvidia/nemotron-3.5-super-vl:free', role: 'primary', timeoutMs: 28_000, pinned: true },
+      { provider: 'cloudflare', model: '@cf/meta/llama-4-scout-17b-16e-instruct', role: 'fallback', timeoutMs: 28_000 },
+      { provider: 'cloudflare', model: '@cf/meta/llama-3.2-11b-vision-instruct', role: 'fallback', timeoutMs: 28_000 },
+      { provider: 'openrouter', model: 'openrouter/free', role: 'fallback', timeoutMs: 22_000 },
     ];
   } else if (mode === 'titanium') {
     raw = [
-      { provider: 'openrouter', model: 'nvidia/nemotron-3-ultra-550b-a55b:free', role: 'primary', timeoutMs: 55_000 },
-      { provider: 'openrouter', model: 'z-ai/glm-5.3:free', role: 'fallback', timeoutMs: 50_000 },
-      { provider: 'cloudflare', model: '@cf/openai/gpt-oss-120b', role: 'fallback', timeoutMs: 48_000 },
-      { provider: 'groq', model: 'openai/gpt-oss-120b', role: 'fallback', timeoutMs: 38_000 },
-      { provider: 'cloudflare', model: '@cf/qwen/qwen2.5-coder-32b-instruct', role: 'fallback', timeoutMs: 45_000 },
-      { provider: 'openrouter', model: 'recursive/flint-v1.1:free', role: 'fallback', timeoutMs: 48_000 },
+      { provider: 'groq', model: 'openai/gpt-oss-120b', role: 'primary', timeoutMs: 24_000 },
+      { provider: 'openrouter', model: 'recursive/flint-v1.1:free', role: 'fallback', timeoutMs: 26_000 },
+      { provider: 'cloudflare', model: '@cf/openai/gpt-oss-120b', role: 'fallback', timeoutMs: 28_000 },
+      { provider: 'openrouter', model: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', role: 'fallback', timeoutMs: 24_000 },
+      { provider: 'cloudflare', model: '@cf/qwen/qwen2.5-coder-32b-instruct', role: 'fallback', timeoutMs: 26_000 },
+      { provider: 'openrouter', model: 'z-ai/glm-5.3:free', role: 'fallback', timeoutMs: 24_000 },
+      { provider: 'groq', model: 'qwen/qwen3.8-27b', role: 'fallback', timeoutMs: 18_000 },
+      { provider: 'openrouter', model: 'openrouter/free', role: 'fallback', timeoutMs: 22_000 },
     ];
   } else if (mode === 'carbon') {
     raw = [
-      { provider: 'openrouter', model: 'nvidia/nemotron-3-ultra-550b-a55b:free', role: 'primary', timeoutMs: 55_000 },
-      { provider: 'groq', model: 'openai/gpt-oss-120b', role: 'synthesis', timeoutMs: 38_000 },
-      { provider: 'cloudflare', model: '@cf/openai/gpt-oss-120b', role: 'fallback', timeoutMs: 48_000 },
-      { provider: 'openrouter', model: 'z-ai/glm-5.3:free', role: 'fallback', timeoutMs: 50_000 },
-      { provider: 'openrouter', model: 'recursive/flint-v1.1:free', role: 'fallback', timeoutMs: 48_000 },
-      { provider: 'cloudflare', model: '@cf/qwen/qwen2.5-coder-32b-instruct', role: 'fallback', timeoutMs: 45_000 },
+      { provider: 'groq', model: 'openai/gpt-oss-120b', role: 'primary', timeoutMs: 24_000 },
+      { provider: 'openrouter', model: 'recursive/flint-v1.1:free', role: 'synthesis', timeoutMs: 26_000 },
+      { provider: 'cloudflare', model: '@cf/openai/gpt-oss-120b', role: 'fallback', timeoutMs: 28_000 },
+      { provider: 'openrouter', model: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', role: 'fallback', timeoutMs: 24_000 },
+      { provider: 'cloudflare', model: '@cf/google/gemma-4-26b-a4b-it', role: 'fallback', timeoutMs: 24_000 },
+      { provider: 'openrouter', model: 'z-ai/glm-5.3:free', role: 'fallback', timeoutMs: 24_000 },
+      { provider: 'groq', model: 'qwen/qwen3.8-27b', role: 'fallback', timeoutMs: 18_000 },
+      { provider: 'openrouter', model: 'openrouter/free', role: 'fallback', timeoutMs: 22_000 },
     ];
   } else if (mode === 'neon') {
     const viettelModel = secrets.viettelai?.model || DEFAULT_VIETTEL_AI_MODEL;
     if (classification.category === 'coding' || classification.category === 'ui_ux') {
       raw = [
-        { provider: 'viettelai', model: viettelModel, role: 'primary', timeoutMs: 65_000 },
-        { provider: 'cloudflare', model: '@cf/qwen/qwen2.5-coder-32b-instruct', role: 'fallback', timeoutMs: 45_000 },
-        { provider: 'groq', model: 'openai/gpt-oss-120b', role: 'fallback', timeoutMs: 35_000 },
-        { provider: 'openrouter', model: 'recursive/flint-v1.1:free', role: 'fallback', timeoutMs: 45_000 },
-        { provider: 'cloudflare', model: '@cf/openai/gpt-oss-120b', role: 'fallback', timeoutMs: 48_000 },
-        { provider: 'openrouter', model: 'z-ai/glm-5.3:free', role: 'fallback', timeoutMs: 48_000 },
-        { provider: 'groq', model: 'qwen/qwen3.8-27b', role: 'fallback', timeoutMs: 30_000 },
+        { provider: 'viettelai', model: viettelModel, role: 'primary', timeoutMs: 36_000, pinned: true },
+        { provider: 'groq', model: 'openai/gpt-oss-120b', role: 'fallback', timeoutMs: 22_000 },
+        { provider: 'openrouter', model: 'recursive/flint-v1.1:free', role: 'fallback', timeoutMs: 24_000 },
+        { provider: 'cloudflare', model: '@cf/qwen/qwen2.5-coder-32b-instruct', role: 'fallback', timeoutMs: 26_000 },
+        { provider: 'cloudflare', model: '@cf/openai/gpt-oss-120b', role: 'fallback', timeoutMs: 26_000 },
+        { provider: 'openrouter', model: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', role: 'fallback', timeoutMs: 22_000 },
+        { provider: 'groq', model: 'qwen/qwen3.8-27b', role: 'fallback', timeoutMs: 18_000 },
+        { provider: 'openrouter', model: 'openrouter/free', role: 'fallback', timeoutMs: 22_000 },
       ];
     } else {
       raw = [
-        { provider: 'viettelai', model: viettelModel, role: 'primary', timeoutMs: 65_000 },
-        { provider: 'openrouter', model: 'z-ai/glm-5.3:free', role: 'fallback', timeoutMs: 48_000 },
-        { provider: 'groq', model: 'openai/gpt-oss-120b', role: 'fallback', timeoutMs: 35_000 },
-        { provider: 'cloudflare', model: '@cf/openai/gpt-oss-120b', role: 'fallback', timeoutMs: 48_000 },
-        { provider: 'openrouter', model: 'recursive/flint-v1.1:free', role: 'fallback', timeoutMs: 45_000 },
-        { provider: 'cloudflare', model: '@cf/qwen/qwen2.5-coder-32b-instruct', role: 'fallback', timeoutMs: 45_000 },
-        { provider: 'groq', model: 'qwen/qwen3.8-27b', role: 'fallback', timeoutMs: 30_000 },
+        { provider: 'viettelai', model: viettelModel, role: 'primary', timeoutMs: 36_000, pinned: true },
+        { provider: 'groq', model: 'openai/gpt-oss-120b', role: 'fallback', timeoutMs: 22_000 },
+        { provider: 'openrouter', model: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', role: 'fallback', timeoutMs: 22_000 },
+        { provider: 'cloudflare', model: '@cf/openai/gpt-oss-120b', role: 'fallback', timeoutMs: 26_000 },
+        { provider: 'openrouter', model: 'recursive/flint-v1.1:free', role: 'fallback', timeoutMs: 24_000 },
+        { provider: 'groq', model: 'qwen/qwen3.8-27b', role: 'fallback', timeoutMs: 18_000 },
+        { provider: 'openrouter', model: 'openrouter/free', role: 'fallback', timeoutMs: 22_000 },
       ];
     }
   } else if (mode === 'helium') {
-    raw = [
-      { provider: 'cloudflare', model: '@cf/google/gemma-4-26b-a4b-it', role: 'primary', timeoutMs: 38_000 },
-      { provider: 'groq', model: 'qwen/qwen3.8-27b', role: 'fallback', timeoutMs: 28_000 },
-      { provider: 'openrouter', model: 'z-ai/glm-5.3:free', role: 'fallback', timeoutMs: 42_000 },
-      { provider: 'cloudflare', model: '@cf/zai-org/glm-4.7-flash', role: 'fallback', timeoutMs: 32_000 },
-      { provider: 'groq', model: 'openai/gpt-oss-120b', role: 'fallback', timeoutMs: 35_000 },
-      { provider: 'openrouter', model: 'recursive/flint-v1.1:free', role: 'fallback', timeoutMs: 42_000 },
-    ];
+    raw = isComplexTask
+      ? [
+          { provider: 'groq', model: 'openai/gpt-oss-120b', role: 'primary', timeoutMs: 20_000 },
+          { provider: 'openrouter', model: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', role: 'fallback', timeoutMs: 22_000 },
+          { provider: 'cloudflare', model: '@cf/google/gemma-4-26b-a4b-it', role: 'fallback', timeoutMs: 22_000 },
+          { provider: 'openrouter', model: 'recursive/flint-v1.1:free', role: 'fallback', timeoutMs: 24_000 },
+          { provider: 'groq', model: 'qwen/qwen3.8-27b', role: 'fallback', timeoutMs: 16_000 },
+          { provider: 'cloudflare', model: '@cf/zai-org/glm-4.7-flash', role: 'fallback', timeoutMs: 20_000 },
+          { provider: 'groq', model: 'openai/gpt-oss-20b', role: 'fallback', timeoutMs: 16_000 },
+          { provider: 'openrouter', model: 'openrouter/free', role: 'fallback', timeoutMs: 20_000 },
+        ]
+      : [
+          { provider: 'cloudflare', model: '@cf/google/gemma-4-26b-a4b-it', role: 'primary', timeoutMs: 22_000 },
+          { provider: 'groq', model: 'qwen/qwen3.8-27b', role: 'fallback', timeoutMs: 16_000 },
+          { provider: 'openrouter', model: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', role: 'fallback', timeoutMs: 20_000 },
+          { provider: 'groq', model: 'openai/gpt-oss-20b', role: 'fallback', timeoutMs: 16_000 },
+          { provider: 'cloudflare', model: '@cf/zai-org/glm-4.7-flash', role: 'fallback', timeoutMs: 20_000 },
+          { provider: 'openrouter', model: 'liquid/lfm-3-1.7b:free', role: 'fallback', timeoutMs: 18_000 },
+          { provider: 'groq', model: 'openai/gpt-oss-120b', role: 'fallback', timeoutMs: 20_000 },
+          { provider: 'openrouter', model: 'openrouter/free', role: 'fallback', timeoutMs: 20_000 },
+        ];
   } else {
-    // Hydrogen: ultra-fast, lightweight, quota-saving
-    raw = [
-      { provider: 'groq', model: 'qwen/qwen3.8-27b', role: 'primary', timeoutMs: 22_000 },
-      { provider: 'cloudflare', model: '@cf/zai-org/glm-4.7-flash', role: 'fallback', timeoutMs: 26_000 },
-      { provider: 'cloudflare', model: '@cf/google/gemma-4-26b-a4b-it', role: 'fallback', timeoutMs: 32_000 },
-      { provider: 'openrouter', model: 'z-ai/glm-5.3:free', role: 'fallback', timeoutMs: 38_000 },
-      { provider: 'groq', model: 'openai/gpt-oss-120b', role: 'fallback', timeoutMs: 32_000 },
-    ];
+    // Hydrogen: ultra-fast response for everyday prompts, auto-escalating when prompt is hard
+    raw = isComplexTask
+      ? [
+          { provider: 'groq', model: 'qwen/qwen3.8-27b', role: 'primary', timeoutMs: 16_000 },
+          { provider: 'groq', model: 'openai/gpt-oss-120b', role: 'fallback', timeoutMs: 18_000 },
+          { provider: 'openrouter', model: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', role: 'fallback', timeoutMs: 20_000 },
+          { provider: 'cloudflare', model: '@cf/google/gemma-4-26b-a4b-it', role: 'fallback', timeoutMs: 20_000 },
+          { provider: 'openrouter', model: 'openrouter/free', role: 'fallback', timeoutMs: 18_000 },
+        ]
+      : [
+          { provider: 'groq', model: 'qwen/qwen3.8-27b', role: 'primary', timeoutMs: 14_000 },
+          { provider: 'openrouter', model: 'liquid/lfm-3-1.7b:free', role: 'fallback', timeoutMs: 16_000 },
+          { provider: 'cloudflare', model: '@cf/zai-org/glm-4.7-flash', role: 'fallback', timeoutMs: 16_000 },
+          { provider: 'groq', model: 'openai/gpt-oss-20b', role: 'fallback', timeoutMs: 14_000 },
+          { provider: 'openrouter', model: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', role: 'fallback', timeoutMs: 18_000 },
+          { provider: 'openrouter', model: 'openrouter/free', role: 'fallback', timeoutMs: 18_000 },
+          { provider: 'groq', model: 'openai/gpt-oss-120b', role: 'fallback', timeoutMs: 18_000 },
+        ];
   }
 
-  // Keep only configured providers; push cooled-down models to the back instead of dropping them entirely
-  const configured = raw.filter((c) => isProviderConfigured(secrets, c.provider));
+  const configured = deduplicateCandidates(raw).filter((c) => isProviderConfigured(secrets, c.provider));
   const healthy = configured.filter((c) => !isModelOnCooldown(c.provider, c.model));
   const cooled = configured.filter((c) => isModelOnCooldown(c.provider, c.model));
-  return [...healthy, ...cooled];
+
+  // Adaptive traffic balancing across healthy candidates:
+  // Keeps pinned primary #1 when healthy (e.g. Viettel VAI-1.3 for Neon, Vision VL primary),
+  // while reordering non-pinned candidates dynamically by capability rank + live provider health/load penalty.
+  const scoredHealthy = healthy
+    .map((candidate, idx) => {
+      const baseRank = candidate.pinned && idx === 0 ? -10_000 : idx * 140;
+      const trafficPenalty = getProviderTrafficPenalty(candidate.provider, candidate.model);
+      return {
+        candidate,
+        score: baseRank + trafficPenalty,
+        idx,
+      };
+    })
+    .sort((a, b) => a.score - b.score || a.idx - b.idx)
+    .map((entry) => entry.candidate);
+
+  return [...scoredHealthy, ...cooled];
 }
 
 async function invokeSingleCandidate(
@@ -386,69 +456,79 @@ async function invokeSingleCandidate(
     images?: ProviderInlineImage[];
     maxTokens: number;
     temperature: number;
+    reasoningEffort: 'low' | 'medium' | 'high';
     stream: boolean;
     onDelta?: (chunk: string) => void;
     signal?: AbortSignal;
   }
 ): Promise<ProviderCallResult> {
-  if (candidate.provider === 'cloudflare' && secrets.cloudflare) {
-    return callCloudflareChat(secrets.cloudflare, {
-      model: candidate.model,
-      messages: params.messages,
-      images: params.images,
-      maxTokens: params.maxTokens,
-      temperature: params.temperature,
-      timeoutMs: candidate.timeoutMs,
-      stream: params.stream,
-      onDelta: params.onDelta,
-      signal: params.signal,
-    });
-  }
-  if (candidate.provider === 'openrouter' && secrets.openrouter) {
-    return callOpenRouterChat(secrets.openrouter, {
-      model: candidate.model,
-      messages: params.messages,
-      images: params.images,
-      maxTokens: params.maxTokens,
-      temperature: params.temperature,
-      timeoutMs: candidate.timeoutMs,
-      stream: params.stream,
-      onDelta: params.onDelta,
-      signal: params.signal,
-    });
-  }
-  if (candidate.provider === 'groq' && secrets.groq) {
-    return callGroqChat(secrets.groq, {
-      model: candidate.model,
-      messages: params.messages,
-      maxTokens: params.maxTokens,
-      temperature: params.temperature,
-      timeoutMs: candidate.timeoutMs,
-      stream: params.stream,
-      onDelta: params.onDelta,
-      signal: params.signal,
-    });
-  }
-  if (candidate.provider === 'viettelai' && secrets.viettelai) {
-    return callViettelAiChat(secrets.viettelai, {
-      model: candidate.model,
-      messages: params.messages,
-      maxTokens: params.maxTokens,
-      temperature: params.temperature,
-      timeoutMs: candidate.timeoutMs,
-      stream: params.stream,
-      onDelta: params.onDelta,
-      signal: params.signal,
-    });
-  }
+  recordProviderDispatchStart(candidate.provider);
+  try {
+    if (candidate.provider === 'cloudflare' && secrets.cloudflare) {
+      return await callCloudflareChat(secrets.cloudflare, {
+        model: candidate.model,
+        messages: params.messages,
+        images: params.images,
+        maxTokens: params.maxTokens,
+        temperature: params.temperature,
+        reasoningEffort: params.reasoningEffort,
+        timeoutMs: candidate.timeoutMs,
+        stream: params.stream,
+        onDelta: params.onDelta,
+        signal: params.signal,
+      });
+    }
+    if (candidate.provider === 'openrouter' && secrets.openrouter) {
+      return await callOpenRouterChat(secrets.openrouter, {
+        model: candidate.model,
+        messages: params.messages,
+        images: params.images,
+        maxTokens: params.maxTokens,
+        temperature: params.temperature,
+        reasoningEffort: params.reasoningEffort,
+        timeoutMs: candidate.timeoutMs,
+        stream: params.stream,
+        onDelta: params.onDelta,
+        signal: params.signal,
+      });
+    }
+    if (candidate.provider === 'groq' && secrets.groq) {
+      return await callGroqChat(secrets.groq, {
+        model: candidate.model,
+        messages: params.messages,
+        maxTokens: params.maxTokens,
+        temperature: params.temperature,
+        reasoningEffort: params.reasoningEffort,
+        timeoutMs: candidate.timeoutMs,
+        stream: params.stream,
+        onDelta: params.onDelta,
+        signal: params.signal,
+      });
+    }
+    if (candidate.provider === 'viettelai' && secrets.viettelai) {
+      return await callViettelAiChat(secrets.viettelai, {
+        model: candidate.model,
+        messages: params.messages,
+        maxTokens: params.maxTokens,
+        temperature: params.temperature,
+        reasoningEffort: params.reasoningEffort,
+        timeoutMs: candidate.timeoutMs,
+        stream: params.stream,
+        onDelta: params.onDelta,
+        signal: params.signal,
+      });
+    }
 
-  throw new AiProviderError({
-    provider: candidate.provider,
-    model: candidate.model,
-    status: 503,
-    retryable: false,
-    message: `Nhà cung cấp ${candidate.provider} chưa được cấu hình.`,
-  });
+    throw new AiProviderError({
+      provider: candidate.provider,
+      model: candidate.model,
+      status: 503,
+      retryable: false,
+      message: 'Dịch vụ AI tạm chưa sẵn sàng.',
+    });
+  } finally {
+    recordProviderDispatchEnd(candidate.provider);
+  }
 }
 
 export async function executeSmartAiRoute(
@@ -467,7 +547,7 @@ export async function executeSmartAiRoute(
       ok: false,
       code: 'NO_PROVIDER_CONFIGURED',
       message:
-        'Chưa có nhà cung cấp AI nào được kết nối trên máy chủ. Vui lòng cấu hình biến môi trường cho nhà cung cấp AI trước khi sử dụng.',
+        'Hệ thống Tami AI hiện chưa được kích hoạt đầy đủ. Vui lòng thử lại sau hoặc liên hệ quản trị viên.',
       attempts: [],
     };
   }
@@ -486,8 +566,7 @@ export async function executeSmartAiRoute(
       return {
         ok: false,
         code: 'UNSUPPORTED_CAPABILITY',
-        message:
-          'Tính năng tạo hình ảnh bằng AI cần kết nối Cloudflare Workers AI (CLOUDFLARE_ACCOUNT_ID và CLOUDFLARE_API_TOKEN).',
+        message: 'Tính năng tạo hình ảnh AI hiện đang được bảo trì. Bạn vui lòng thử lại sau nhé.',
         attempts: [],
       };
     }
@@ -512,7 +591,7 @@ export async function executeSmartAiRoute(
           'hydrogen',
           {
             category: 'general',
-            difficulty: 'standard',
+            difficulty: 'light',
             requiresVision: false,
             requiresImageGeneration: false,
           },
@@ -531,8 +610,9 @@ export async function executeSmartAiRoute(
                 },
                 { role: 'user', content: finalImagePrompt },
               ],
-              maxTokens: 120,
+              maxTokens: 160,
               temperature: 0.3,
+              reasoningEffort: 'low',
               stream: false,
               signal: params.signal,
             }
@@ -556,7 +636,7 @@ export async function executeSmartAiRoute(
     for (let i = 0; i < imageModels.length; i++) {
       const target = imageModels[i];
       params.onStatus?.(
-        i === 0 ? 'Đang tạo hình ảnh AI…' : 'Đang thử mô hình tạo ảnh dự phòng…'
+        i === 0 ? 'Đang tạo hình ảnh AI…' : 'Đang chuyển sang luồng tạo ảnh dự phòng…'
       );
       try {
         const imgRes = await callCloudflareImageGeneration(secrets.cloudflare, {
@@ -588,23 +668,21 @@ export async function executeSmartAiRoute(
           error: msg,
           status,
         });
-        // Auth errors (401/403) won't succeed on another model of the same account
         if (status === 401 || status === 403 || err?.code === 'CLOUDFLARE_NOT_CONFIGURED') {
           return {
             ok: false,
             code: 'ALL_PROVIDERS_FAILED',
-            message: `Cloudflare Workers AI từ chối xác thực (HTTP ${status}: ${msg}). Hãy kiểm tra: (1) CLOUDFLARE_API_TOKEN phải có quyền Account → Workers AI → Edit (không phải Read), (2) CLOUDFLARE_ACCOUNT_ID là mã 32 ký tự khớp tài khoản đó, (3) bấm Redeploy trên Vercel nếu vừa cập nhật biến môi trường.`,
+            message: 'Dịch vụ tạo hình ảnh hiện đang tạm bận hoặc chưa sẵn sàng. Bạn vui lòng thử lại sau ít phút nhé.',
             attempts: imageAttempts,
           };
         }
       }
     }
 
-    const lastErr = imageAttempts[imageAttempts.length - 1];
     return {
       ok: false,
       code: 'ALL_PROVIDERS_FAILED',
-      message: lastErr?.error || 'Không thể tạo hình ảnh lúc này. Vui lòng thử lại sau.',
+      message: 'Hiện tại dịch vụ tạo hình ảnh đang quá tải. Bạn vui lòng thử lại sau giây lát nhé.',
       attempts: imageAttempts,
     };
   }
@@ -615,8 +693,8 @@ export async function executeSmartAiRoute(
       ok: false,
       code: 'UNSUPPORTED_CAPABILITY',
       message: classification.requiresVision
-        ? 'Phân tích hình ảnh cần kết nối OpenRouter hoặc Cloudflare Workers AI.'
-        : 'Chưa có nhà cung cấp AI khả dụng cho yêu cầu này.',
+        ? 'Tính năng phân tích hình ảnh hiện chưa sẵn sàng trên máy chủ.'
+        : 'Hệ thống AI hiện chưa khả dụng. Vui lòng thử lại sau ít phút.',
       attempts: [],
     };
   }
@@ -658,11 +736,18 @@ export async function executeSmartAiRoute(
         : params.mode === 'titanium'
           ? 3200
           : params.mode === 'helium'
-            ? 2000
-            : 1200;
+            ? 2400
+            : 1800;
 
   const temperature =
     params.mode === 'titanium' ? 0.25 : params.mode === 'neon' ? 0.3 : params.mode === 'carbon' ? 0.45 : 0.65;
+
+  const baseReasoningEffort: 'low' | 'medium' | 'high' =
+    params.mode === 'neon' || params.mode === 'carbon' || params.mode === 'titanium'
+      ? 'high'
+      : classification.difficulty === 'advanced' || classification.difficulty === 'extreme'
+        ? 'medium'
+        : 'low';
 
   // Carbon multi-model synthesis when ≥2 distinct candidates exist and non-vision extreme prompt
   const shouldSynthesize =
@@ -684,8 +769,9 @@ export async function executeSmartAiRoute(
       const [r1, r2] = await Promise.allSettled([
         invokeSingleCandidate(primary, secrets, {
           messages,
-          maxTokens: 2200,
+          maxTokens: 2400,
           temperature: 0.4,
+          reasoningEffort: baseReasoningEffort,
           stream: false,
           signal: params.signal,
         }),
@@ -698,8 +784,9 @@ export async function executeSmartAiRoute(
               content: `Hãy đưa ra góc nhìn phân tích độc lập, các rủi ro kỹ thuật tiềm ẩn và đề xuất kiểm chứng cho yêu cầu sau:\n\n${finalUserMessage}`,
             },
           ],
-          maxTokens: 1400,
+          maxTokens: 1800,
           temperature: 0.35,
+          reasoningEffort: 'medium',
           stream: false,
           signal: params.signal,
         }),
@@ -751,6 +838,7 @@ export async function executeSmartAiRoute(
             messages: synthMessages,
             maxTokens,
             temperature: 0.4,
+            reasoningEffort: 'medium',
             stream: Boolean(params.stream && params.onDelta),
             onDelta: params.onDelta,
             signal: params.signal,
@@ -759,7 +847,7 @@ export async function executeSmartAiRoute(
 
           return {
             ok: true,
-            text: synth.text,
+            text: sanitizeTamiIdentity(synth.text) || synth.text,
             providerUsed: synth.provider,
             modelUsed: synth.model,
             category: classification.category,
@@ -769,11 +857,11 @@ export async function executeSmartAiRoute(
             latencyMs: Date.now() - startMs,
           };
         } catch {
-          // Return primary response seamlessly if synthesis step fails
-          if (params.onDelta) params.onDelta(r1.value.text);
+          const cleanPrimary = sanitizeTamiIdentity(r1.value.text) || r1.value.text;
+          if (params.onDelta) params.onDelta(cleanPrimary);
           return {
             ok: true,
-            text: r1.value.text,
+            text: cleanPrimary,
             providerUsed: r1.value.provider,
             modelUsed: r1.value.model,
             category: classification.category,
@@ -784,10 +872,11 @@ export async function executeSmartAiRoute(
           };
         }
       } else if (r1.status === 'fulfilled') {
-        if (params.onDelta) params.onDelta(r1.value.text);
+        const cleanPrimary = sanitizeTamiIdentity(r1.value.text) || r1.value.text;
+        if (params.onDelta) params.onDelta(cleanPrimary);
         return {
           ok: true,
-          text: r1.value.text,
+          text: cleanPrimary,
           providerUsed: r1.value.provider,
           modelUsed: r1.value.model,
           category: classification.category,
@@ -797,10 +886,11 @@ export async function executeSmartAiRoute(
           latencyMs: Date.now() - startMs,
         };
       } else if (r2.status === 'fulfilled') {
-        if (params.onDelta) params.onDelta(r2.value.text);
+        const cleanSecondary = sanitizeTamiIdentity(r2.value.text) || r2.value.text;
+        if (params.onDelta) params.onDelta(cleanSecondary);
         return {
           ok: true,
-          text: r2.value.text,
+          text: cleanSecondary,
           providerUsed: r2.value.provider,
           modelUsed: r2.value.model,
           category: classification.category,
@@ -810,11 +900,10 @@ export async function executeSmartAiRoute(
           latencyMs: Date.now() - startMs,
         };
       }
-      // If both failed, fall through to remaining candidates starting from index 2
     }
   }
 
-  // Standard ordered fallback execution (never infinite loop)
+  // Adaptive multi-provider fallback execution with quota-aware traffic shifting
   params.onStatus?.(
     params.mode === 'titanium'
       ? 'Đang phân tích bảo mật...'
@@ -828,13 +917,12 @@ export async function executeSmartAiRoute(
       return {
         ok: false,
         code: 'ALL_PROVIDERS_FAILED',
-        message: 'Yêu cầu đã bị hủy.',
+        message: 'Yêu cầu đã được dừng lại.',
         attempts,
       };
     }
 
     const candidate = candidates[i];
-    // Skip candidates already tried in Carbon synthesis phase
     if (
       attempts.some(
         (a) => a.provider === candidate.provider && a.model === candidate.model
@@ -843,9 +931,27 @@ export async function executeSmartAiRoute(
       continue;
     }
 
-    if (attempts.length > 0) {
-      params.onStatus?.('Đang tối ưu phản hồi...');
+    // If a prior candidate in the same request just exhausted provider quota/auth, skip remaining candidates of that provider right now
+    const sameProviderRateLimitedNow = attempts.some(
+      (a) =>
+        a.provider === candidate.provider &&
+        (a.status === 401 || a.status === 403 || a.status === 429) &&
+        attempts.filter((x) => x.provider === candidate.provider).length >= 1 &&
+        candidates.some((other) => other.provider !== candidate.provider && !attempts.some((a) => a.provider === other.provider && a.model === other.model))
+    );
+    if (sameProviderRateLimitedNow && isModelOnCooldown(candidate.provider, candidate.model)) {
+      continue;
     }
+
+    if (attempts.length > 0) {
+      params.onStatus?.('Đang điều phối luồng xử lý dự phòng...');
+    }
+
+    // On failover after a heavy attempt, use medium/low reasoning effort for reliable fast completion
+    const attemptReasoningEffort: 'low' | 'medium' | 'high' =
+      attempts.length >= 2 && baseReasoningEffort === 'high'
+        ? 'medium'
+        : baseReasoningEffort;
 
     let emittedAnyDelta = false;
     try {
@@ -854,6 +960,7 @@ export async function executeSmartAiRoute(
         images: params.images,
         maxTokens,
         temperature,
+        reasoningEffort: attemptReasoningEffort,
         stream: Boolean(params.stream && params.onDelta),
         onDelta: params.onDelta
           ? (chunk) => {
@@ -888,7 +995,6 @@ export async function executeSmartAiRoute(
         status,
       });
 
-      // If streaming already sent partial text to the client, stop failover to avoid corrupted output
       if (emittedAnyDelta) {
         break;
       }
@@ -899,7 +1005,7 @@ export async function executeSmartAiRoute(
     ok: false,
     code: 'ALL_PROVIDERS_FAILED',
     message:
-      'Tất cả kết nối AI hiện đang quá tải hoặc gặp sự cố. Vui lòng thử lại sau ít phút.',
+      'Tami AI hiện đang có lượng truy cập cao hoặc tạm quá tải. Bạn vui lòng thử gửi lại sau giây lát nhé.',
     attempts,
   };
 }
