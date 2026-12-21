@@ -245,7 +245,7 @@ service cloud.firestore {
                         'deletion_requested_at', 'deletion_scheduled_at', 'deletion_scheduled_atMs',
                         'deletion_completed_at', 'recovery_deadline', 'recovery_deadlineMs',
                         'email_verified', 'sessionRevokedAtMs', 'updated_at', 'updatedAtMs',
-                        'twoFactorEnabled', 'twoFactorUpdatedAtMs', 'verifiedAuthTimes',
+                        'verifiedAuthTimes',
                         'aiPlanTier', 'aiPlanUpdatedAtMs', 'aiPlanActivatedAtMs', 'aiPlanSourceCodeId',
                         'publicKeyJwk', 'createdAt', 'updatedAt'
                       ])
@@ -254,7 +254,7 @@ service cloud.firestore {
                         'deletion_requested_at', 'deletion_scheduled_at', 'deletion_scheduled_atMs',
                         'deletion_completed_at', 'recovery_deadline', 'recovery_deadlineMs',
                         'email_verified', 'sessionRevokedAtMs', 'updated_at', 'updatedAtMs',
-                        'twoFactorEnabled', 'twoFactorUpdatedAtMs', 'verifiedAuthTimes',
+                        'verifiedAuthTimes',
                         'aiPlanTier', 'aiPlanUpdatedAtMs', 'aiPlanActivatedAtMs', 'aiPlanSourceCodeId'
                       ])
                       && (
@@ -1944,19 +1944,6 @@ service cloud.firestore {
 
     // Encrypted AI provider credentials (`system_secrets/ai_providers`) — strictly backend-only
     match /system_secrets/{docId} {
-      allow read, write: if false;
-    }
-
-    // Two-Factor Authentication (2FA) TOTP secrets, hashed recovery codes, sessions & audit logs — strictly backend-only
-    match /user_2fa_secrets/{userId} {
-      allow read, write: if false;
-    }
-
-    match /user_2fa_sessions/{sessionId} {
-      allow read, write: if false;
-    }
-
-    match /user_2fa_logs/{logId} {
       allow read, write: if false;
     }
 

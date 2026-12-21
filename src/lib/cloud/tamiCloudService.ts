@@ -7,7 +7,6 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import { auth, db } from '@/src/lib/firebase/config';
-import { getTwoFactorAuthHeaders } from '@/src/lib/firebase/twoFactorService';
 import type {
   TamiCloudItem,
   TamiCloudLimitsInfo,
@@ -28,7 +27,6 @@ async function getAuthHeaders(): Promise<Record<string, string>> {
   return {
     'Content-Type': 'application/json',
     Authorization: `Bearer ${token}`,
-    ...getTwoFactorAuthHeaders(user.uid),
   };
 }
 

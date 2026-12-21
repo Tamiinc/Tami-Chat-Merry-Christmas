@@ -1,5 +1,4 @@
 import { auth, db, firebaseConfig, testConnection } from '@/src/lib/firebase/config';
-import { getTwoFactorAuthHeaders } from '@/src/lib/firebase/twoFactorService';
 
 export type DiagnosticServiceId =
   | 'tamios'
@@ -320,7 +319,6 @@ export async function checkWebRtc(): Promise<ServiceDiagnosticResult> {
       const iceRes = await fetch('/api/calls?action=ice-config', {
         headers: {
           Authorization: `Bearer ${token}`,
-          ...getTwoFactorAuthHeaders(auth.currentUser.uid),
         },
         cache: 'no-store',
       });

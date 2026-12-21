@@ -481,43 +481,6 @@
       },
       "required": ["deviceId", "uid", "deviceName", "status", "updatedAtMs"]
     },
-    "TwoFactorSecret": {
-      "title": "TwoFactorSecret",
-      "description": "Backend-only encrypted TOTP secret (AES-256-GCM) and salted HMAC recovery codes",
-      "type": "object",
-      "properties": {
-        "uid": { "type": "string" },
-        "enabled": { "type": "boolean" },
-        "digits": { "type": "number", "enum": [6, 8] },
-        "generation": { "type": "number" },
-        "secretEncrypted": { "type": ["string", "null"] },
-        "updatedAtMs": { "type": "number" }
-      }
-    },
-    "TwoFactorSession": {
-      "title": "TwoFactorSession",
-      "description": "Backend-only verified 2FA device session record",
-      "type": "object",
-      "properties": {
-        "sessionId": { "type": "string" },
-        "uid": { "type": "string" },
-        "deviceId": { "type": "string" },
-        "status": { "type": "string", "enum": ["active", "revoked", "expired"] },
-        "lastSeenAtMs": { "type": "number" }
-      }
-    },
-    "TwoFactorAuditLog": {
-      "title": "TwoFactorAuditLog",
-      "description": "Backend-only 2FA security audit log",
-      "type": "object",
-      "properties": {
-        "logId": { "type": "string" },
-        "uid": { "type": "string" },
-        "eventType": { "type": "string" },
-        "success": { "type": "boolean" },
-        "createdAtMs": { "type": "number" }
-      }
-    },
     "AiPlanQrCode": {
       "title": "AiPlanQrCode",
       "description": "Backend-only single-use Admin-issued AI subscription QR activation record",
@@ -599,18 +562,6 @@
     "/account_audit_logs/{logId}": {
       "schema": { "$ref": "#/entities/AccountAuditLog" },
       "description": "Backend-only immutable account lifecycle audit logs"
-    },
-    "/user_2fa_secrets/{userId}": {
-      "schema": { "$ref": "#/entities/TwoFactorSecret" },
-      "description": "Backend-only AES-256-GCM encrypted TOTP secrets and hashed recovery codes"
-    },
-    "/user_2fa_sessions/{sessionId}": {
-      "schema": { "$ref": "#/entities/TwoFactorSession" },
-      "description": "Backend-only verified 2FA device sessions"
-    },
-    "/user_2fa_logs/{logId}": {
-      "schema": { "$ref": "#/entities/TwoFactorAuditLog" },
-      "description": "Backend-only 2FA audit logs"
     },
     "/ai_plan_codes/{codeId}": {
       "schema": { "$ref": "#/entities/AiPlanQrCode" },

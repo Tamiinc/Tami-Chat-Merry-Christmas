@@ -11,7 +11,6 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import { auth, db, OperationType, handleFirestoreError } from './config';
-import { getTwoFactorAuthHeaders } from './twoFactorService';
 import type { CallHistoryItem, CallSession, CallStatus } from '@/src/types/tami';
 
 const CALLS_COLLECTION = 'active_calls';
@@ -55,7 +54,6 @@ export async function checkServerCallAvailability(
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${idToken}`,
-          ...getTwoFactorAuthHeaders(user.uid),
         },
         body: JSON.stringify({ calleeId }),
         signal: controller.signal,
@@ -151,7 +149,6 @@ export async function fetchLiveKitToken(
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${idToken}`,
-      ...getTwoFactorAuthHeaders(user.uid),
     },
     body: JSON.stringify({ callId, roomName, participantName }),
   });
@@ -364,7 +361,6 @@ export async function initiateCall(params: {
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${idToken}`,
-        ...getTwoFactorAuthHeaders(user.uid),
       },
       body: JSON.stringify({
         calleeId,

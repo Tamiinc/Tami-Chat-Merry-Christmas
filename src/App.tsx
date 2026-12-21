@@ -50,8 +50,8 @@ function RouteSkeletonFallback() {
 }
 
 function TamiRouter() {
-  const { route, isAuthenticated, isAuthLoading, pendingTwoFactorChallenge } = useAppState();
-  const hasAuthenticatedAccess = isAuthenticated && !pendingTwoFactorChallenge;
+  const { route, isAuthenticated, isAuthLoading } = useAppState();
+  const hasAuthenticatedAccess = isAuthenticated;
 
   // Warm secondary route chunks only after user is authenticated
   useEffect(() => {
@@ -100,7 +100,7 @@ function TamiRouter() {
 
   let page: React.ReactNode;
   if (!hasAuthenticatedAccess) {
-    page = route === 'register' && !pendingTwoFactorChallenge ? <RegisterPage /> : <LoginPage />;
+    page = route === 'register' ? <RegisterPage /> : <LoginPage />;
   } else {
     switch (route) {
       case 'ai':
@@ -128,7 +128,7 @@ function TamiRouter() {
   }
 
   const effectiveResetKey = !hasAuthenticatedAccess
-    ? route === 'register' && !pendingTwoFactorChallenge
+    ? route === 'register'
       ? 'register'
       : 'login'
     : route;

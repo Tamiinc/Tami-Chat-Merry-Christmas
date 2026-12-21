@@ -1,5 +1,4 @@
 import { auth } from '@/src/lib/firebase/config';
-import { getTwoFactorAuthHeaders } from '@/src/lib/firebase/twoFactorService';
 import type { AiToolExecutionTrace } from '@/src/types/tami';
 
 export type AiToolId =
@@ -336,7 +335,6 @@ export async function invokeTamiAi(payload: {
         const idToken = await currentUser.getIdToken();
         if (idToken) {
           headers.Authorization = `Bearer ${idToken}`;
-          Object.assign(headers, getTwoFactorAuthHeaders(currentUser.uid));
           endpoint = '/api/chat';
         }
       } catch {

@@ -1,6 +1,5 @@
 import { auth } from '@/src/lib/firebase/config';
 import { callSignalingClient } from '@/src/lib/call/signalingClient';
-import { getTwoFactorAuthHeaders } from '@/src/lib/firebase/twoFactorService';
 import {
   detectDeviceMetadata,
   getPersistentDeviceId,
@@ -71,7 +70,6 @@ export async function registerCurrentDevice(pushSubscribed?: boolean): Promise<{
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
-      ...getTwoFactorAuthHeaders(auth.currentUser?.uid),
     },
     body: JSON.stringify({
       ...meta,
@@ -113,7 +111,6 @@ export async function fetchTrackedDevices(): Promise<TrackedDevice[]> {
     method: 'GET',
     headers: {
       Authorization: `Bearer ${token}`,
-      ...getTwoFactorAuthHeaders(auth.currentUser?.uid),
     },
     cache: 'no-store',
   });
@@ -132,7 +129,6 @@ export async function reverseGeocodeCoords(lat: number, lng: number): Promise<st
         method: 'GET',
         headers: {
           Authorization: `Bearer ${token}`,
-          ...getTwoFactorAuthHeaders(auth.currentUser?.uid),
         },
       }
     );
@@ -184,7 +180,6 @@ export async function publishCurrentDeviceLocation(params: {
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
-      ...getTwoFactorAuthHeaders(auth.currentUser?.uid),
     },
     body: JSON.stringify({
       deviceId,
@@ -213,7 +208,6 @@ export async function requestRemoteDeviceLocationPing(targetDeviceId: string): P
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
-      ...getTwoFactorAuthHeaders(auth.currentUser?.uid),
     },
     body: JSON.stringify({
       targetDeviceId,
@@ -246,7 +240,6 @@ export async function performDeviceSecurityAction(params: {
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
-      ...getTwoFactorAuthHeaders(auth.currentUser?.uid),
     },
     body: JSON.stringify({
       subAction: params.subAction,
@@ -286,7 +279,6 @@ export async function playRemoteDeviceSound(targetDeviceId: string): Promise<{
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
-      ...getTwoFactorAuthHeaders(auth.currentUser?.uid),
     },
     body: JSON.stringify({
       targetDeviceId,
@@ -321,7 +313,6 @@ export async function stopRemoteDeviceSound(targetDeviceId: string): Promise<{
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
-      ...getTwoFactorAuthHeaders(auth.currentUser?.uid),
     },
     body: JSON.stringify({
       targetDeviceId,
@@ -361,7 +352,6 @@ export async function checkCurrentDeviceLockStatus(): Promise<{
     const headers: Record<string, string> = {};
     if (token) {
       headers.Authorization = `Bearer ${token}`;
-      Object.assign(headers, getTwoFactorAuthHeaders(auth.currentUser?.uid));
     } else if (swMeta?.swToken) {
       headers['x-tami-sw-token'] = swMeta.swToken;
     }

@@ -8,7 +8,6 @@ import {
 } from 'firebase/firestore';
 import { auth, db } from '@/src/lib/firebase/config';
 import { callSignalingClient } from '@/src/lib/call/signalingClient';
-import { getTwoFactorAuthHeaders } from '@/src/lib/firebase/twoFactorService';
 import {
   isResolutionHd,
   type CallNetworkHealth,
@@ -382,7 +381,6 @@ export async function fetchCallIceConfig(callId: string): Promise<{
         method: 'GET',
         headers: {
           Authorization: `Bearer ${idToken}`,
-          ...getTwoFactorAuthHeaders(user.uid),
         },
         signal: controller.signal,
         cache: 'no-store',

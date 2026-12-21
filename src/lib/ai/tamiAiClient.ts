@@ -1,6 +1,5 @@
 import { getDownloadURL, ref, uploadBytesResumable } from 'firebase/storage';
 import { auth, storage } from '@/src/lib/firebase/config';
-import { getTwoFactorAuthHeaders } from '@/src/lib/firebase/twoFactorService';
 import {
   FRIENDLY_AI_BUSY_MESSAGE,
   sanitizeUserFacingAiError,
@@ -208,7 +207,6 @@ async function buildAuthHeaders(extra?: Record<string, string>): Promise<Record<
     const idToken = await user.getIdToken();
     if (idToken) {
       headers.Authorization = `Bearer ${idToken}`;
-      Object.assign(headers, getTwoFactorAuthHeaders(user.uid));
     }
   }
   return headers;

@@ -38,7 +38,6 @@ import {
   Settings,
   Share2,
   ShieldAlert,
-  SlidersHorizontal,
   Sparkles,
   Square,
   SquarePen,
@@ -758,6 +757,7 @@ export function TamiAiPage() {
   const [modeDropdownOpen, setModeDropdownOpen] = useState(false);
   const [quotaModalOpen, setQuotaModalOpen] = useState(false);
   const [planModalOpen, setPlanModalOpen] = useState(false);
+  const [lockedPromptMode, setLockedPromptMode] = useState<TamiAiModeId | null>(null);
   const [inlineQrCodeInput, setInlineQrCodeInput] = useState('');
   const [inlineQrBusy, setInlineQrBusy] = useState(false);
   const [toolSheetOpen, setToolSheetOpen] = useState(false);
@@ -931,12 +931,9 @@ export function TamiAiPage() {
         return true;
       }
       if (!isModeUnlocked(modeId)) {
-        pushToast(
-          `${TAMI_AI_MODE_MAP[modeId].displayName} đang bị khóa (${getLockReasonForModel(modeId)}). Vui lòng dùng Tự động hoặc kích hoạt gói.`,
-          'info'
-        );
         setModeDropdownOpen(false);
-        setPlanModalOpen(true);
+        setSidebarOpenMobile(false);
+        setLockedPromptMode(modeId);
         return false;
       }
       if (!entitlements.unlimited && isGloballyLocked) {
@@ -2167,11 +2164,11 @@ export function TamiAiPage() {
                       animate={{ opacity: 1, y: 0, scale: 1 }}
                       exit={{ opacity: 0, y: -4, scale: 0.97 }}
                       transition={{ duration: 0.14 }}
-                      className="fixed left-3 right-3 top-[60px] max-h-[75vh] overflow-y-auto sm:absolute sm:left-0 sm:right-auto sm:top-11 sm:w-[348px] rounded-[28px] bg-[#160e0a] border border-orange-300/25 shadow-2xl shadow-black/95 p-2.5 z-[70]"
+                      className="fixed left-3 right-3 top-[60px] max-h-[82vh] overflow-y-auto sm:absolute sm:left-0 sm:right-auto sm:top-11 sm:w-[368px] rounded-[28px] bg-[#160e0a] border border-orange-300/25 shadow-2xl shadow-black/95 p-3 z-[70] space-y-2.5"
                     >
-                      <div className="px-2.5 pt-1 pb-2 flex items-center justify-between gap-2">
-                        <p className="text-[10.5px] font-semibold uppercase tracking-wider text-orange-200/55">
-                          Chọn mô hình Tami AI
+                      <div className="px-2 pt-0.5 flex items-center justify-between gap-2">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-orange-200/60">
+                          Chọn mô hình &amp; Suy luận
                         </p>
                         {!isAdmin && entitlements.planId !== 'business' && (
                           <button
@@ -2180,12 +2177,103 @@ export function TamiAiPage() {
                               setModeDropdownOpen(false);
                               setPlanModalOpen(true);
                             }}
-                            className="text-[11px] font-semibold text-amber-300 hover:text-amber-200 transition-colors"
+                            className="text-[11px] font-semibold text-orange-400 hover:text-amber-300 transition-colors"
                           >
                             Gói &amp; QR mở khóa
                           </button>
                         )}
                       </div>
+
+                      {/* Reasoning Slider Inside Model Selector Dropdown (Orange-Red Gradient) */}
+                      {(() => {
+                        const visibleLevels = isAdmin
+                          ? TAMI_AI_REASONING_LEVELS
+                          : TAMI_AI_REASONING_LEVELS.filter(
+                              (opt) => opt.id === 'low' || opt.id === 'medium' || opt.id === 'high'
+                            );
+                        const activeIdx = Math.max(
+                          0,
+                          visibleLevels.findIndex((l) => l.id === reasoningLevel)
+                        );
+                        const pct =
+                          visibleLevels.length > 1
+                            ? (activeIdx / (visibleLevels.length - 1)) * 100
+                            : 50;
+                        const activeOpt = visibleLevels[activeIdx] || visibleLevels[0];
+
+                        return (
+                          <div className="rounded-[20px] bg-gradient-to-br from-red-950/50 via-orange-950/35 to-[#1b0e09] border border-orange-500/30 p-3 space-y-2.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <Flame className="w-4 h-4 text-orange-400 shrink-0" />
+                                <span className="text-xs font-bold bg-gradient-to-r from-red-400 via-orange-400 to-amber-300 bg-clip-text text-transparent">
+                                  Suy luận
+                                </span>
+                                <span className="text-[11px] text-orange-100/80 truncate">
+                                  · {activeOpt?.label}
+                                  {reasoningLevel === 'ultra' ? ' · Hết công suất' : ''}
+                                </span>
+                              </div>
+                              {isAdmin && (
+                                <span className="text-[10px] font-semibold text-amber-300/90 shrink-0">
+                                  Không giới hạn
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="relative h-5 flex items-center">
+                              <div className="w-full h-2.5 rounded-full bg-white/[0.08] overflow-hidden border border-orange-400/20">
+                                <div
+                                  className="h-full rounded-full bg-gradient-to-r from-red-600 via-orange-500 to-amber-400 transition-all duration-200"
+                                  style={{ width: `${Math.max(10, pct)}%` }}
+                                />
+                              </div>
+                              <input
+                                type="range"
+                                aria-label="Mức suy luận Tami AI"
+                                min={0}
+                                max={visibleLevels.length - 1}
+                                step={1}
+                                value={activeIdx}
+                                onChange={(e) => {
+                                  const next = visibleLevels[Number(e.target.value)];
+                                  if (next) setReasoningLevel(next.id);
+                                }}
+                                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                              />
+                              <div
+                                aria-hidden="true"
+                                className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-4 h-4 rounded-full bg-gradient-to-br from-red-500 via-orange-400 to-amber-300 border-2 border-[#160e0a] shadow-[0_0_12px_rgba(249,115,22,0.85)] transition-all duration-150"
+                                style={{ left: `${Math.min(97, Math.max(3, pct))}%` }}
+                              />
+                            </div>
+
+                            <div
+                              className={`grid gap-1 ${
+                                isAdmin ? 'grid-cols-7' : 'grid-cols-3'
+                              }`}
+                            >
+                              {visibleLevels.map((opt) => {
+                                const selected = reasoningLevel === opt.id;
+                                return (
+                                  <button
+                                    key={opt.id}
+                                    type="button"
+                                    onClick={() => setReasoningLevel(opt.id)}
+                                    className={`min-h-[28px] px-1.5 rounded-xl text-[10.5px] font-semibold truncate transition-all ${
+                                      selected
+                                        ? 'bg-gradient-to-r from-red-600 via-orange-500 to-amber-500 text-white shadow-[0_0_12px_rgba(249,115,22,0.45)]'
+                                        : 'bg-white/[0.05] hover:bg-white/[0.1] text-orange-100/70'
+                                    }`}
+                                  >
+                                    {opt.shortLabel}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })()}
 
                       <div className="space-y-1.5">
                         {/* Tự động (Auto Orchestration — Unlocked for Everyone) */}
@@ -2346,126 +2434,6 @@ export function TamiAiPage() {
             </button>
           </div>
         </header>
-
-        {/* Tiered Reasoning Bar ("Suy luận") */}
-        {activeView === 'chat' && (
-          <div className="shrink-0 px-3 sm:px-5 py-2 border-b border-orange-200/10 bg-[#120b08]/95">
-            {isAdmin ? (
-              /* Admin 7-Level Red-Gradient Reasoning Bar */
-              <div className="max-w-3xl mx-auto rounded-2xl bg-[#1a0c0a] border border-red-500/25 px-3 py-2 space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <Flame className="w-4 h-4 text-red-400 shrink-0" />
-                    <span className="text-xs font-bold bg-gradient-to-r from-red-400 via-rose-300 to-orange-300 bg-clip-text text-transparent">
-                      Suy luận
-                    </span>
-                    <span className="text-[11px] text-rose-200/75 truncate">
-                      ·{' '}
-                      {
-                        TAMI_AI_REASONING_LEVELS.find((l) => l.id === reasoningLevel)
-                          ?.label
-                      }
-                      {reasoningLevel === 'ultra' ? ' · Hết công suất' : ''}
-                    </span>
-                  </div>
-                  <span className="text-[10.5px] font-semibold text-amber-300/90 shrink-0">
-                    Titanium &amp; AI Không giới hạn
-                  </span>
-                </div>
-
-                {/* Red Gradient Interactive Slider */}
-                {(() => {
-                  const idx = Math.max(
-                    0,
-                    TAMI_AI_REASONING_LEVELS.findIndex((l) => l.id === reasoningLevel)
-                  );
-                  const pct = (idx / (TAMI_AI_REASONING_LEVELS.length - 1)) * 100;
-                  return (
-                    <div className="space-y-1.5">
-                      <div className="relative h-5 flex items-center">
-                        <div className="w-full h-2.5 rounded-full bg-white/[0.08] overflow-hidden border border-red-400/20">
-                          <div
-                            className="h-full rounded-full bg-gradient-to-r from-red-900 via-red-600 to-rose-400 transition-all duration-200"
-                            style={{ width: `${Math.max(8, pct)}%` }}
-                          />
-                        </div>
-                        <input
-                          type="range"
-                          aria-label="Mức suy luận quản trị viên"
-                          min={0}
-                          max={TAMI_AI_REASONING_LEVELS.length - 1}
-                          step={1}
-                          value={idx}
-                          onChange={(e) => {
-                            const next = TAMI_AI_REASONING_LEVELS[Number(e.target.value)];
-                            if (next) setReasoningLevel(next.id);
-                          }}
-                          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                        />
-                        <div
-                          aria-hidden="true"
-                          className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-4 h-4 rounded-full bg-gradient-to-br from-red-400 to-rose-200 border-2 border-[#1a0c0a] shadow-[0_0_12px_rgba(239,68,68,0.85)] transition-all duration-150"
-                          style={{ left: `${Math.min(98, Math.max(2, pct))}%` }}
-                        />
-                      </div>
-
-                      <div className="grid grid-cols-7 gap-1">
-                        {TAMI_AI_REASONING_LEVELS.map((opt) => {
-                          const selected = reasoningLevel === opt.id;
-                          return (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              onClick={() => setReasoningLevel(opt.id)}
-                              className={`min-h-[28px] px-1 rounded-xl text-[10px] sm:text-[10.5px] font-semibold truncate transition-all ${
-                                selected
-                                  ? opt.id === 'ultra'
-                                    ? 'bg-gradient-to-r from-red-600 via-rose-500 to-orange-500 text-white shadow-[0_0_12px_rgba(239,68,68,0.45)]'
-                                    : 'bg-gradient-to-r from-red-700/80 to-red-500/80 text-white'
-                                  : 'bg-white/[0.04] hover:bg-white/[0.09] text-orange-100/65'
-                              }`}
-                            >
-                              {opt.shortLabel}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })()}
-              </div>
-            ) : (
-              /* Regular Account 3-Level Reasoning Bar (Thấp / Trung bình / Cao) */
-              <div className="max-w-3xl mx-auto flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-xs text-orange-100/80">
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-amber-300" />
-                  <span className="font-semibold">Suy luận</span>
-                </div>
-                <div className="inline-flex items-center p-0.5 rounded-2xl bg-[#1a100c] border border-orange-200/12 gap-0.5">
-                  {TAMI_AI_REASONING_LEVELS.filter(
-                    (opt) => opt.id === 'low' || opt.id === 'medium' || opt.id === 'high'
-                  ).map((opt) => {
-                    const selected = reasoningLevel === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setReasoningLevel(opt.id)}
-                        className={`min-h-[30px] px-3 rounded-xl text-[11.5px] font-semibold transition-all ${
-                          selected
-                            ? 'bg-gradient-to-r from-red-500/85 via-orange-500/85 to-amber-400/85 text-[#1a0905]'
-                            : 'text-orange-100/70 hover:text-white hover:bg-white/[0.05]'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
 
         {/* Show lock notice ONLY when globally locked (never for Admin/Business) */}
         {isGloballyLocked && (
@@ -3732,6 +3700,66 @@ export function TamiAiPage() {
                     <span>Xem gói Tami AI &amp; Kích hoạt mã QR</span>
                   </button>
                 </div>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Locked Model -> Prompt "Bạn có muốn đăng ký gói AI không?" */}
+      <AnimatePresence>
+        {lockedPromptMode && (
+          <div className="fixed inset-0 z-[75] flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setLockedPromptMode(null)}
+              className="absolute inset-0 bg-black/75 backdrop-blur-sm"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 6 }}
+              className="relative z-10 w-full max-w-sm rounded-[28px] bg-[#160e0a] border border-orange-300/25 p-5 shadow-2xl space-y-4"
+            >
+              <div className="flex items-start gap-3">
+                <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-red-600/30 via-orange-500/30 to-amber-400/25 border border-orange-400/35 text-orange-300 flex items-center justify-center shrink-0">
+                  <Lock className="w-5 h-5" />
+                </div>
+                <div className="min-w-0 space-y-1">
+                  <h3 className="text-base font-bold text-white leading-snug">
+                    Bạn có muốn đăng ký gói AI không?
+                  </h3>
+                  <p className="text-xs text-orange-200/75 leading-relaxed">
+                    Mô hình{' '}
+                    <strong className="text-white">
+                      {TAMI_AI_MODE_MAP[lockedPromptMode].displayName}
+                    </strong>{' '}
+                    hiện chưa được mở khóa trên tài khoản của bạn ({getLockReasonForModel(lockedPromptMode)}).
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setLockedPromptMode(null)}
+                  className="min-h-[40px] px-4 rounded-2xl bg-white/[0.08] hover:bg-white/[0.14] text-xs font-semibold text-orange-100 transition-colors"
+                >
+                  Để sau
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLockedPromptMode(null);
+                    setPlanModalOpen(true);
+                  }}
+                  className="min-h-[40px] px-4 rounded-2xl bg-gradient-to-r from-red-600 via-orange-500 to-amber-400 text-xs font-bold text-[#1a0905] shadow-lg shadow-orange-950/50 hover:brightness-105 transition-all inline-flex items-center gap-1.5"
+                >
+                  <Crown className="w-3.5 h-3.5" />
+                  <span>Đăng ký gói AI</span>
+                </button>
               </div>
             </motion.div>
           </div>

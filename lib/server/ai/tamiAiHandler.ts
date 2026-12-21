@@ -452,7 +452,7 @@ export async function handleTamiAiRequest(
   if (method === 'OPTIONS') {
     return createJsonResponse(204, {}, {
       'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Tami-Device-Id, X-Tami-2FA-Session',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Tami-Device-Id',
     });
   }
 

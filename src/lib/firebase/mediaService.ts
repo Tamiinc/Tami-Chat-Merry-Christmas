@@ -1,6 +1,5 @@
 import { doc, setDoc } from 'firebase/firestore';
 import { auth, db } from './config';
-import { getTwoFactorAuthHeaders } from './twoFactorService';
 import type { MediaAssetRecord } from '@/src/types/tami';
 
 export type MediaTargetType = MediaAssetRecord['targetType'];
@@ -393,9 +392,6 @@ export function startCloudinaryImageUpload(params: {
 
       xhr.open('POST', '/api/media', true);
       xhr.setRequestHeader('Authorization', `Bearer ${idToken}`);
-      for (const [k, v] of Object.entries(getTwoFactorAuthHeaders(user.uid))) {
-        xhr.setRequestHeader(k, v);
-      }
       xhr.timeout = 90_000;
 
       xhr.upload.onprogress = (ev) => {
@@ -547,7 +543,6 @@ export function startCloudinaryMediaUpload(params: {
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${idToken}`,
-        ...getTwoFactorAuthHeaders(user.uid),
       },
       body: JSON.stringify({
         action: 'sign_upload',
@@ -679,7 +674,6 @@ export function startCloudinaryMediaUpload(params: {
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${freshToken}`,
-        ...getTwoFactorAuthHeaders(user.uid),
       },
       body: JSON.stringify({
         action: 'confirm_upload',
@@ -818,7 +812,6 @@ export async function deleteCloudinaryMediaAsset(params: {
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${idToken}`,
-        ...getTwoFactorAuthHeaders(user.uid),
       },
       body: JSON.stringify({
         ...(assetId ? { assetId } : {}),
@@ -876,7 +869,6 @@ export async function registerMediaAssetMetadata(params: {
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${idToken}`,
-        ...getTwoFactorAuthHeaders(user.uid),
       },
       body: JSON.stringify({
         action: 'register',

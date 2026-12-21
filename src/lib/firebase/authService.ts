@@ -99,8 +99,6 @@ const ALLOWED_USER_DOC_KEYS = new Set([
   'recovery_deadlineMs',
   'email_verified',
   'sessionRevokedAtMs',
-  'twoFactorEnabled',
-  'twoFactorUpdatedAtMs',
   'verifiedAuthTimes',
   'updated_at',
   'updatedAtMs',

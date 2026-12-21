@@ -1,5 +1,4 @@
 import { auth } from './config';
-import { getTwoFactorAuthHeaders } from './twoFactorService';
 import type {
   JournalItem,
   JournalStatus,
@@ -76,7 +75,7 @@ export async function fetchProfileJournals(
   const res = await fetch(`/api/journals?${qs.toString()}`, {
     method: 'GET',
     headers: token
-      ? { Authorization: `Bearer ${token}`, ...getTwoFactorAuthHeaders(auth.currentUser?.uid) }
+      ? { Authorization: `Bearer ${token}` }
       : {},
     cache: 'no-store',
   });
@@ -105,7 +104,6 @@ export async function createJournalEntry(params: {
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
-      ...getTwoFactorAuthHeaders(auth.currentUser?.uid),
     },
     body: JSON.stringify({
       authorId: params.authorId,
@@ -144,7 +142,6 @@ export async function updateJournalEntry(params: {
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
-      ...getTwoFactorAuthHeaders(auth.currentUser?.uid),
     },
     body: JSON.stringify({
       journal_id: params.journalId,
@@ -175,7 +172,6 @@ export async function deleteJournalEntry(journalId: string): Promise<void> {
     method: 'DELETE',
     headers: {
       Authorization: `Bearer ${token}`,
-      ...getTwoFactorAuthHeaders(auth.currentUser?.uid),
     },
   });
   if (!res.ok) {

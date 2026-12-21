@@ -1,5 +1,4 @@
 import { auth } from './config';
-import { getTwoFactorAuthHeaders } from './twoFactorService';
 import type { ProfileEventItem } from '@/src/types/tami';
 
 async function getOptionalToken(): Promise<string | null> {
@@ -24,7 +23,7 @@ export async function fetchProfileEvents(authorId: string): Promise<ProfileEvent
   const res = await fetch(`/api/events?authorId=${encodeURIComponent(authorId)}`, {
     method: 'GET',
     headers: token
-      ? { Authorization: `Bearer ${token}`, ...getTwoFactorAuthHeaders(auth.currentUser?.uid) }
+      ? { Authorization: `Bearer ${token}` }
       : {},
     cache: 'no-store',
   });
@@ -54,7 +53,6 @@ export async function createProfileEvent(params: {
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
-      ...getTwoFactorAuthHeaders(auth.currentUser?.uid),
     },
     body: JSON.stringify(params),
   });
@@ -87,7 +85,6 @@ export async function updateProfileEvent(params: {
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
-      ...getTwoFactorAuthHeaders(auth.currentUser?.uid),
     },
     body: JSON.stringify(params),
   });
@@ -111,7 +108,6 @@ export async function rsvpProfileEvent(
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
-      ...getTwoFactorAuthHeaders(auth.currentUser?.uid),
     },
     body: JSON.stringify({
       action: 'rsvp',
@@ -135,7 +131,6 @@ export async function deleteProfileEvent(eventId: string): Promise<void> {
     method: 'DELETE',
     headers: {
       Authorization: `Bearer ${token}`,
-      ...getTwoFactorAuthHeaders(auth.currentUser?.uid),
     },
   });
   if (!res.ok) {
