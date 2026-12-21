@@ -992,6 +992,51 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  const evaluateTwoFactorGate = useCallback(
+    async (
+      firebaseUser: FirebaseUser,
+      profile: UserProfile
+    ): Promise<boolean> => {
+      try {
+        await ensureDeviceIdentity(firebaseUser.uid).catch(() => {});
+        const status = await fetchTwoFactorStatus();
+        setTwoFactorStatus(status);
+        if (status.twoFactorRequired && !status.sessionVerified) {
+          setPendingTwoFactorChallenge({
+            uid: firebaseUser.uid,
+            email: firebaseUser.email || profile.email || null,
+            displayName: profile.name || firebaseUser.displayName || 'Người dùng Tami',
+            photoURL: profile.avatarUrl || firebaseUser.photoURL || null,
+            digits: status.digits || 6,
+            lockoutUntilMs: status.lockoutUntilMs ?? null,
+            failedAttempts: status.failedAttempts ?? 0,
+          });
+          isAuthenticatedRef.current = false;
+          setIsAuthenticated(false);
+          return false;
+        }
+        setPendingTwoFactorChallenge(null);
+        return true;
+      } catch {
+        // Fail closed when user profile explicitly flags 2FA enabled
+        if ((profile as any)?.twoFactorEnabled) {
+          setPendingTwoFactorChallenge({
+            uid: firebaseUser.uid,
+            email: firebaseUser.email || profile.email || null,
+            displayName: profile.name || firebaseUser.displayName || 'Người dùng Tami',
+            photoURL: profile.avatarUrl || firebaseUser.photoURL || null,
+            digits: 6,
+          });
+          isAuthenticatedRef.current = false;
+          setIsAuthenticated(false);
+          return false;
+        }
+        return true;
+      }
+    },
+    [ensureDeviceIdentity]
+  );
+
   // Initialize Firestore connection check and Firebase Auth listener
   useEffect(() => {
     testConnection();
@@ -1021,6 +1066,14 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
             if (!mounted || seq !== authSyncSeq) return;
 
             if (!gateCheck.allowed) {
+              setIsAuthLoading(false);
+              return;
+            }
+
+            const tfaAllowed = await evaluateTwoFactorGate(firebaseUser, profile);
+            if (!mounted || seq !== authSyncSeq) return;
+            if (!tfaAllowed) {
+              setCurrentUser(profile);
               setIsAuthLoading(false);
               return;
             }
@@ -1066,6 +1119,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         isAuthenticatedRef.current = false;
         setIsAuthenticated(false);
         setAccountLifecycleGate(null);
+        setPendingTwoFactorChallenge(null);
+        setTwoFactorStatus(null);
         setCurrentUser(defaultProfile);
         setViewedProfileId(null);
         setPosts([]);
@@ -2294,6 +2349,12 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
+    const tfaAllowed = await evaluateTwoFactorGate(user, resolvedProfile);
+    if (!tfaAllowed) {
+      setCurrentUser(resolvedProfile);
+      return;
+    }
+
     setCurrentUser(resolvedProfile);
     isAuthenticatedRef.current = true;
     setIsAuthenticated(true);
@@ -2314,6 +2375,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       payload.username
     );
     setAccountLifecycleGate(null);
+    setPendingTwoFactorChallenge(null);
     setCurrentUser(profile);
     setIsAuthenticated(true);
     pushToast(dict.auth.registerSuccessToast, 'success');
@@ -2326,6 +2388,11 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     if (!gateCheck.allowed) {
       return;
     }
+    const tfaAllowed = await evaluateTwoFactorGate(user, profile);
+    if (!tfaAllowed) {
+      setCurrentUser(profile);
+      return;
+    }
     setCurrentUser(profile);
     setIsAuthenticated(true);
     pushToast(dict.auth.loginSuccessToast, 'success');
@@ -2336,6 +2403,11 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     const { user, profile } = await signInWithGithub();
     const gateCheck = await evaluateAccountLifecycle(user, profile);
     if (!gateCheck.allowed) {
+      return;
+    }
+    const tfaAllowed = await evaluateTwoFactorGate(user, profile);
+    if (!tfaAllowed) {
+      setCurrentUser(profile);
       return;
     }
     setCurrentUser(profile);
@@ -2351,10 +2423,15 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       await fbUser.getIdToken(true);
     } catch {}
     const freshProfile = await getUserProfile(fbUser.uid).catch(() => null);
+    const resolved = freshProfile || currentUser;
     if (freshProfile) {
       setCurrentUser(freshProfile);
     }
     setAccountLifecycleGate(null);
+    const tfaAllowed = await evaluateTwoFactorGate(fbUser, resolved);
+    if (!tfaAllowed) {
+      return;
+    }
     setIsAuthenticated(true);
     pushToast('Tài khoản đã được khôi phục và kích hoạt lại thành công.', 'success');
     navigate('chat');
@@ -2463,6 +2540,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     isAuthenticatedRef.current = false;
     setIsAuthenticated(false);
     setAccountLifecycleGate(null);
+    setPendingTwoFactorChallenge(null);
+    setTwoFactorStatus(null);
+    clearStoredTwoFactorSession();
     setCurrentUser(defaultProfile);
     setViewedProfileId(null);
     setPosts([]);

@@ -109,6 +109,7 @@ export function TwoFactorSecuritySection() {
 
   // Setup / Relink State
   const [setupPayload, setSetupPayload] = useState<TwoFactorSetupPayload | null>(null);
+  const [selectedDigits, setSelectedDigits] = useState<6 | 8>(6);
   const [setupVerifyOtp, setSetupVerifyOtp] = useState('');
   const [setupExpiresSec, setSetupExpiresSec] = useState(0);
   const [relinkAuthMode, setRelinkAuthMode] = useState<'otp' | 'recovery'>('otp');
@@ -210,7 +211,8 @@ export function TwoFactorSecuritySection() {
     pushToast('Đã tải xuống tệp mã khôi phục 2FA.', 'success');
   };
 
-  const openSetupEnableFlow = async () => {
+  const openSetupEnableFlow = async (digitsOverride?: 6 | 8) => {
+    const targetDigits = digitsOverride ?? selectedDigits;
     setModalMode('setup');
     setModalError('');
     setSetupPayload(null);
@@ -219,7 +221,11 @@ export function TwoFactorSecuritySection() {
     setReauthPassword('');
     setBusy(true);
     try {
-      const payload = await startTwoFactorSetup({ mode: 'enable', forceRefreshToken: true });
+      const payload = await startTwoFactorSetup({
+        mode: 'enable',
+        digits: targetDigits,
+        forceRefreshToken: true,
+      });
       setSetupPayload(payload);
     } catch (err: any) {
       if (err instanceof TwoFactorApiError && err.code === 'REAUTH_REQUIRED') {
@@ -247,8 +253,9 @@ export function TwoFactorSecuritySection() {
   const handleStartRelinkWithProof = async (e: React.FormEvent) => {
     e.preventDefault();
     setModalError('');
-    if (relinkAuthMode === 'otp' && relinkCurrentOtp.replace(/\D/g, '').length !== 6) {
-      setModalError('Vui lòng nhập mã OTP 6 chữ số từ ứng dụng Authenticator hiện tại.');
+    const currentOtpClean = relinkCurrentOtp.replace(/\D/g, '').slice(0, 8);
+    if (relinkAuthMode === 'otp' && currentOtpClean.length !== 6 && currentOtpClean.length !== 8) {
+      setModalError('Vui lòng nhập mã OTP 6 hoặc 8 chữ số từ ứng dụng Authenticator hiện tại.');
       return;
     }
     if (relinkAuthMode === 'recovery' && relinkRecoveryCode.trim().length < 8) {
@@ -259,8 +266,9 @@ export function TwoFactorSecuritySection() {
     try {
       const payload = await startTwoFactorSetup({
         mode: 'relink',
+        digits: selectedDigits,
         ...(relinkAuthMode === 'otp'
-          ? { currentOtp: relinkCurrentOtp.replace(/\D/g, '').slice(0, 6) }
+          ? { currentOtp: currentOtpClean }
           : { recoveryCode: relinkRecoveryCode.trim().toUpperCase() }),
       });
       setSetupPayload(payload);
@@ -277,9 +285,9 @@ export function TwoFactorSecuritySection() {
 
   const handleVerifySetupSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const digits = setupVerifyOtp.replace(/\D/g, '').slice(0, 6);
-    if (digits.length !== 6) {
-      setModalError('Vui lòng nhập đủ 6 chữ số từ ứng dụng Google / Microsoft Authenticator.');
+    const digits = setupVerifyOtp.replace(/\D/g, '').slice(0, 8);
+    if (digits.length !== 6 && digits.length !== 8) {
+      setModalError('Vui lòng nhập đủ mã 6 hoặc 8 chữ số từ ứng dụng Google / Microsoft Authenticator.');
       return;
     }
     setModalError('');
@@ -307,7 +315,7 @@ export function TwoFactorSecuritySection() {
         'success'
       );
     } catch (err: any) {
-      setModalError(err?.message || 'Mã OTP 6 chữ số không đúng. Hãy thử mã mới nhất trên ứng dụng.');
+      setModalError(err?.message || 'Mã OTP chưa đúng. Hãy thử mã mới nhất trên ứng dụng Authenticator.');
     } finally {
       setBusy(false);
     }
@@ -328,9 +336,9 @@ export function TwoFactorSecuritySection() {
 
   const handleRegenerateCodesSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const digits = actionOtpInput.replace(/\D/g, '').slice(0, 6);
-    if (digits.length !== 6) {
-      setModalError('Vui lòng nhập mã OTP 6 chữ số từ ứng dụng Authenticator để xác nhận.');
+    const digits = actionOtpInput.replace(/\D/g, '').slice(0, 8);
+    if (digits.length !== 6 && digits.length !== 8) {
+      setModalError('Vui lòng nhập mã OTP 6 hoặc 8 chữ số từ ứng dụng Authenticator để xác nhận.');
       return;
     }
     setModalError('');
@@ -360,11 +368,11 @@ export function TwoFactorSecuritySection() {
   const handleDisableTwoFactorSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setModalError('');
-    const otpDigits = actionOtpInput.replace(/\D/g, '').slice(0, 6);
+    const otpDigits = actionOtpInput.replace(/\D/g, '').slice(0, 8);
     const recovery = disableRecoveryInput.trim().toUpperCase();
 
-    if (!disableUseRecovery && otpDigits.length !== 6) {
-      setModalError('Vui lòng nhập đủ 6 chữ số từ ứng dụng Authenticator.');
+    if (!disableUseRecovery && otpDigits.length !== 6 && otpDigits.length !== 8) {
+      setModalError('Vui lòng nhập đủ mã 6 hoặc 8 chữ số từ ứng dụng Authenticator.');
       return;
     }
     if (disableUseRecovery && recovery.length < 8) {
@@ -416,6 +424,7 @@ export function TwoFactorSecuritySection() {
       if (pending.kind === 'setup') {
         const payload = await startTwoFactorSetup({
           mode: pending.mode,
+          digits: selectedDigits,
           forceRefreshToken: true,
         });
         setSetupPayload(payload);
@@ -511,7 +520,7 @@ export function TwoFactorSecuritySection() {
               <span>Xác minh hai bước (2FA)</span>
             </h2>
             <p className="text-xs text-[var(--tami-text-secondary)] mt-1 leading-relaxed">
-              Bảo vệ tài khoản Tami Chat bằng mã OTP 6 chữ số từ Google Authenticator, Microsoft Authenticator hoặc ứng dụng TOTP chuẩn RFC 6238.
+              Bảo vệ tài khoản Tami Chat bằng mã OTP 6 hoặc 8 chữ số từ Google Authenticator, Microsoft Authenticator hoặc ứng dụng TOTP chuẩn RFC 6238.
             </p>
           </div>
 
@@ -588,14 +597,35 @@ export function TwoFactorSecuritySection() {
         {/* Action Controls */}
         <div className="flex flex-wrap items-center gap-2.5 pt-1">
           {!enabled ? (
-            <button
-              type="button"
-              onClick={() => void openSetupEnableFlow()}
-              className="min-h-[42px] px-5 rounded-full tami-gradient text-white text-xs font-extrabold inline-flex items-center gap-2 shadow-md hover:brightness-105 transition-all"
-            >
-              <QrCode className="w-4 h-4" />
-              <span>Bật xác minh hai bước & Quét mã QR</span>
-            </button>
+            <div className="w-full space-y-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold text-[var(--tami-text-secondary)]">
+                  Độ dài mã Authenticator:
+                </span>
+                {([6, 8] as const).map((len) => (
+                  <button
+                    key={len}
+                    type="button"
+                    onClick={() => setSelectedDigits(len)}
+                    className={`min-h-[34px] px-3.5 rounded-full text-xs font-bold border transition-colors ${
+                      selectedDigits === len
+                        ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/45'
+                        : 'tami-glass-subtle text-[var(--tami-text-secondary)] border-[var(--tami-glass-border)]'
+                    }`}
+                  >
+                    {len} chữ số {len === 6 ? '(Google / Microsoft)' : '(Microsoft / Mở rộng)'}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => void openSetupEnableFlow(selectedDigits)}
+                className="min-h-[42px] px-5 rounded-full tami-gradient text-white text-xs font-extrabold inline-flex items-center gap-2 shadow-md hover:brightness-105 transition-all"
+              >
+                <QrCode className="w-4 h-4" />
+                <span>Bật xác minh hai bước & Quét mã QR</span>
+              </button>
+            </div>
           ) : (
             <>
               <button
@@ -908,17 +938,17 @@ export function TwoFactorSecuritySection() {
               {relinkAuthMode === 'otp' ? (
                 <div>
                   <label className="block text-xs font-bold text-[var(--tami-text-secondary)] mb-1.5">
-                    Mã OTP 6 chữ số từ Authenticator hiện tại
+                    Mã OTP (6 hoặc 8 chữ số) từ Authenticator hiện tại
                   </label>
                   <input
                     type="text"
                     inputMode="numeric"
-                    maxLength={6}
+                    maxLength={8}
                     autoFocus
                     value={relinkCurrentOtp}
-                    onChange={(e) => setRelinkCurrentOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                    placeholder="000000"
-                    className="w-full px-4 py-2.5 rounded-2xl bg-black/25 border border-[var(--tami-glass-border)] text-center text-lg font-mono font-black tracking-[0.35em] text-[var(--tami-text-primary)] focus:outline-none focus:border-emerald-400"
+                    onChange={(e) => setRelinkCurrentOtp(e.target.value.replace(/\D/g, '').slice(0, 8))}
+                    placeholder="6 hoặc 8 chữ số"
+                    className="w-full px-4 py-2.5 rounded-2xl bg-black/25 border border-[var(--tami-glass-border)] text-center text-lg font-mono font-black tracking-[0.3em] text-[var(--tami-text-primary)] focus:outline-none focus:border-emerald-400"
                   />
                 </div>
               ) : (
@@ -991,8 +1021,31 @@ export function TwoFactorSecuritySection() {
               <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 text-xs text-[var(--tami-text-secondary)] leading-relaxed">
                 <strong className="text-emerald-400">Bước 1:</strong> Mở{' '}
                 <strong className="text-[var(--tami-text-primary)]">Google Authenticator</strong> hoặc{' '}
-                <strong className="text-[var(--tami-text-primary)]">Microsoft Authenticator</strong>, chọn thêm tài khoản mới và quét mã QR dưới đây.
+                <strong className="text-[var(--tami-text-primary)]">Microsoft Authenticator</strong>, chọn thêm tài khoản mới và quét mã QR ({setupPayload.digits} chữ số) dưới đây.
               </div>
+
+              {setupPayload.mode === 'enable' && (
+                <div className="flex items-center justify-center gap-2">
+                  {([6, 8] as const).map((len) => (
+                    <button
+                      key={len}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        setSelectedDigits(len);
+                        void openSetupEnableFlow(len);
+                      }}
+                      className={`min-h-[34px] px-3.5 rounded-full text-xs font-bold border transition-colors ${
+                        setupPayload.digits === len
+                          ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/45'
+                          : 'tami-glass-subtle text-[var(--tami-text-secondary)] border-[var(--tami-glass-border)]'
+                      }`}
+                    >
+                      Đổi sang QR {len} số
+                    </button>
+                  ))}
+                </div>
+              )}
 
               <div className="flex flex-col items-center gap-2.5">
                 <div className="p-3 rounded-3xl bg-white border-2 border-emerald-500/60 shadow-lg">
@@ -1015,7 +1068,7 @@ export function TwoFactorSecuritySection() {
               <div className="p-3 rounded-2xl tami-glass-subtle border border-[var(--tami-glass-border)] space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-bold text-[var(--tami-text-muted)]">
-                    Hoặc nhập khóa thủ công (Base32 · SHA1 · 30s)
+                    Hoặc nhập khóa thủ công (Base32 · SHA1 · {setupPayload.digits} chữ số · 30s)
                   </span>
                   <button
                     type="button"
@@ -1045,25 +1098,25 @@ export function TwoFactorSecuritySection() {
                   htmlFor="tamiSetupOtpInput"
                   className="block text-xs font-bold text-[var(--tami-text-primary)] mb-1.5"
                 >
-                  Bước 2: Nhập mã OTP gồm 6 chữ số từ ứng dụng Authenticator
+                  Bước 2: Nhập mã hiện tại trên ứng dụng Authenticator ({setupPayload.digits} hoặc 6/8 chữ số)
                 </label>
                 <input
                   id="tamiSetupOtpInput"
                   type="text"
                   inputMode="numeric"
                   autoComplete="one-time-code"
-                  maxLength={6}
+                  maxLength={8}
                   autoFocus
                   value={setupVerifyOtp}
                   onChange={(e) => {
-                    setSetupVerifyOtp(e.target.value.replace(/\D/g, '').slice(0, 6));
+                    setSetupVerifyOtp(e.target.value.replace(/\D/g, '').slice(0, 8));
                     if (modalError) setModalError('');
                   }}
-                  placeholder="• • • • • •"
-                  className="w-full px-4 py-3 rounded-2xl bg-black/30 border border-[var(--tami-glass-border)] text-center text-2xl font-mono font-black tracking-[0.4em] text-[var(--tami-text-primary)] focus:outline-none focus:border-emerald-400"
+                  placeholder={setupPayload.digits === 8 ? '8 chữ số' : '6 hoặc 8 chữ số'}
+                  className="w-full px-4 py-3 rounded-2xl bg-black/30 border border-[var(--tami-glass-border)] text-center text-2xl font-mono font-black tracking-[0.3em] text-[var(--tami-text-primary)] placeholder:text-sm placeholder:tracking-normal focus:outline-none focus:border-emerald-400"
                 />
                 <p className="text-[11px] text-[var(--tami-text-muted)] mt-1">
-                  2FA chỉ được kích hoạt sau khi bạn xác minh thành công mã OTP đầu tiên này.
+                  2FA chỉ được kích hoạt sau khi hệ thống xác thực thành công mã hiện tại từ Authenticator của bạn.
                 </p>
               </div>
 
@@ -1084,7 +1137,7 @@ export function TwoFactorSecuritySection() {
                 </button>
                 <button
                   type="submit"
-                  disabled={busy || setupVerifyOtp.length !== 6}
+                  disabled={busy || (setupVerifyOtp.length !== 6 && setupVerifyOtp.length !== 8)}
                   className="min-h-[40px] px-5 rounded-full tami-gradient text-white text-xs font-bold inline-flex items-center gap-2 disabled:opacity-50"
                 >
                   {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
@@ -1254,20 +1307,20 @@ export function TwoFactorSecuritySection() {
 
             <div>
               <label className="block text-xs font-bold text-[var(--tami-text-secondary)] mb-1.5">
-                Nhập mã OTP 6 chữ số từ Authenticator để xác nhận
+                Nhập mã OTP (6 hoặc 8 chữ số) từ Authenticator để xác nhận
               </label>
               <input
                 type="text"
                 inputMode="numeric"
-                maxLength={6}
+                maxLength={8}
                 autoFocus
                 value={actionOtpInput}
                 onChange={(e) => {
-                  setActionOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6));
+                  setActionOtpInput(e.target.value.replace(/\D/g, '').slice(0, 8));
                   if (modalError) setModalError('');
                 }}
-                placeholder="000000"
-                className="w-full px-4 py-2.5 rounded-2xl bg-black/25 border border-[var(--tami-glass-border)] text-center text-xl font-mono font-black tracking-[0.35em] text-[var(--tami-text-primary)] focus:outline-none focus:border-emerald-400"
+                placeholder="6 hoặc 8 chữ số"
+                className="w-full px-4 py-2.5 rounded-2xl bg-black/25 border border-[var(--tami-glass-border)] text-center text-xl font-mono font-black tracking-[0.3em] text-[var(--tami-text-primary)] placeholder:text-sm placeholder:tracking-normal focus:outline-none focus:border-emerald-400"
               />
             </div>
 
@@ -1288,7 +1341,7 @@ export function TwoFactorSecuritySection() {
               </button>
               <button
                 type="submit"
-                disabled={busy || actionOtpInput.length !== 6}
+                disabled={busy || (actionOtpInput.length !== 6 && actionOtpInput.length !== 8)}
                 className="min-h-[40px] px-5 rounded-full tami-gradient text-white text-xs font-bold inline-flex items-center gap-2 disabled:opacity-50"
               >
                 {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
@@ -1359,20 +1412,20 @@ export function TwoFactorSecuritySection() {
             {!disableUseRecovery ? (
               <div>
                 <label className="block text-xs font-bold text-[var(--tami-text-secondary)] mb-1.5">
-                  Nhập mã OTP 6 chữ số từ ứng dụng Authenticator
+                  Nhập mã OTP (6 hoặc 8 chữ số) từ ứng dụng Authenticator
                 </label>
                 <input
                   type="text"
                   inputMode="numeric"
-                  maxLength={6}
+                  maxLength={8}
                   autoFocus
                   value={actionOtpInput}
                   onChange={(e) => {
-                    setActionOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6));
+                    setActionOtpInput(e.target.value.replace(/\D/g, '').slice(0, 8));
                     if (modalError) setModalError('');
                   }}
-                  placeholder="000000"
-                  className="w-full px-4 py-2.5 rounded-2xl bg-black/25 border border-[var(--tami-glass-border)] text-center text-xl font-mono font-black tracking-[0.35em] text-[var(--tami-text-primary)] focus:outline-none focus:border-emerald-400"
+                  placeholder="6 hoặc 8 chữ số"
+                  className="w-full px-4 py-2.5 rounded-2xl bg-black/25 border border-[var(--tami-glass-border)] text-center text-xl font-mono font-black tracking-[0.3em] text-[var(--tami-text-primary)] placeholder:text-sm placeholder:tracking-normal focus:outline-none focus:border-emerald-400"
                 />
               </div>
             ) : (

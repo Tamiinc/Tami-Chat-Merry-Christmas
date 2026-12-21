@@ -24,6 +24,10 @@ import {
   DEFAULT_VIETTEL_AI_MODEL,
 } from './providers/viettelai.js';
 import {
+  callGeminiEmergencyFallback,
+  isGeminiFallbackConfigured,
+} from './providers/geminiFallback.js';
+import {
   AiProviderError,
   sanitizeTamiIdentity,
   type ProviderCallResult,
@@ -65,7 +69,7 @@ export interface SmartRouteExecutionResult {
   ok: true;
   text: string;
   imageUrl?: string;
-  providerUsed: TamiAiProviderId;
+  providerUsed: TamiAiProviderId | 'gemini';
   modelUsed: string;
   category: TamiAiTaskCategory;
   difficulty: TamiAiDifficulty;
@@ -93,7 +97,8 @@ export function classifyAiTask(params: {
   hasDocuments: boolean;
   forceImageGeneration?: boolean;
 }): TaskClassification {
-  const lower = params.prompt.toLowerCase();
+  const safePrompt = typeof params.prompt === 'string' ? params.prompt : '';
+  const lower = safePrompt.toLowerCase();
 
   const trimmedLower = lower.trim();
   const isHowToQuestion = /(cách|hướng dẫn|làm sao|làm thế nào|mẹo|how to|tutorial|guide)\s/i.test(
@@ -536,11 +541,13 @@ export async function executeSmartAiRoute(
 ): Promise<SmartRouteExecutionResult | SmartRouteFailureResult> {
   const startMs = Date.now();
   const secrets = await getResolvedProviderSecrets();
+  const hasGeminiFallback = isGeminiFallbackConfigured();
   const hasAnyProvider =
     isProviderConfigured(secrets, 'cloudflare') ||
     isProviderConfigured(secrets, 'openrouter') ||
     isProviderConfigured(secrets, 'groq') ||
-    isProviderConfigured(secrets, 'viettelai');
+    isProviderConfigured(secrets, 'viettelai') ||
+    hasGeminiFallback;
 
   if (!hasAnyProvider) {
     return {
@@ -688,7 +695,7 @@ export async function executeSmartAiRoute(
   }
 
   const candidates = buildCandidateChain(params.mode, classification, secrets);
-  if (candidates.length === 0) {
+  if (candidates.length === 0 && !hasGeminiFallback) {
     return {
       ok: false,
       code: 'UNSUPPORTED_CAPABILITY',
@@ -998,6 +1005,41 @@ export async function executeSmartAiRoute(
       if (emittedAnyDelta) {
         break;
       }
+    }
+  }
+
+  // Emergency Gemini fallback if all primary provider candidates failed (or none matched)
+  if (hasGeminiFallback && !params.signal?.aborted) {
+    try {
+      if (attempts.length > 0) {
+        params.onStatus?.('Đang điều phối sang máy chủ dự phòng...');
+      }
+      const gemResult = await callGeminiEmergencyFallback({
+        messages,
+        images: params.images,
+        stream: Boolean(params.stream && params.onDelta),
+        onDelta: params.onDelta,
+        signal: params.signal,
+      });
+      const shieldedText = sanitizeTamiIdentity(gemResult.text);
+      return {
+        ok: true,
+        text: shieldedText || gemResult.text,
+        providerUsed: 'gemini',
+        modelUsed: gemResult.model,
+        category: classification.category,
+        difficulty: classification.difficulty,
+        failoverCount: attempts.length,
+        synthesized: false,
+        latencyMs: Date.now() - startMs,
+      };
+    } catch (gemErr: any) {
+      attempts.push({
+        provider: 'openrouter',
+        model: 'gemini-emergency-fallback',
+        error: gemErr?.message || 'GEMINI_FALLBACK_FAILED',
+        status: Number(gemErr?.status) || 502,
+      });
     }
   }
 

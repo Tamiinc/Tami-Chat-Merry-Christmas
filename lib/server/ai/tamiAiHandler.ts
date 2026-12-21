@@ -481,7 +481,7 @@ export async function handleTamiAiRequest(
       return createJsonResponse(200, {
         ok: true,
         isAdmin: callerIsAdmin,
-        ready: masked.hasAnyConfigured,
+        ready: masked.hasAnyConfigured || Boolean(process.env.GEMINI_API_KEY?.trim()),
         modes: TAMI_AI_MODES,
         quota,
         requestId,
@@ -1001,16 +1001,22 @@ export async function handleTamiAiRequest(
   const abortController = new AbortController();
 
   const writeSse = (event: string, payload: Record<string, unknown>) => {
-    if (!res || clientClosed) return;
-    if (!streamStarted) {
-      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
-      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-      res.setHeader('Connection', 'keep-alive');
-      res.setHeader('X-Accel-Buffering', 'no');
-      res.flushHeaders?.();
-      streamStarted = true;
+    if (!res || clientClosed || res.writableEnded) return;
+    try {
+      if (!streamStarted) {
+        if (!res.headersSent) {
+          res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+          res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          res.setHeader('Connection', 'keep-alive');
+          res.setHeader('X-Accel-Buffering', 'no');
+          res.flushHeaders?.();
+        }
+        streamStarted = true;
+      }
+      res.write(formatSseEvent(event, payload));
+    } catch {
+      clientClosed = true;
     }
-    res.write(formatSseEvent(event, payload));
   };
 
   if (res) {
@@ -1194,18 +1200,18 @@ export async function handleTamiAiRequest(
 
     return createJsonResponse(200, donePayload);
   } catch (err: any) {
-    const restoredQuota = await releaseAiQuotaTurn(user.uid, mode);
+    const restoredQuota = await releaseAiQuotaTurn(user.uid, mode).catch(() => null);
     logServerError('tami_ai_unhandled_error', err, { requestId, uid: user.uid, mode });
     const errPayload = {
       ok: false,
       error: 'AI_TEMPORARILY_UNAVAILABLE',
-      message: 'Tami AI hiện đang tạm bận. Bạn vui lòng thử lại sau giây lát (lượt hỏi của bạn không bị trừ).',
-      quota: restoredQuota,
+      message: 'Tami AI hiện đang có lượng truy cập cao hoặc tạm gián đoạn. Bạn vui lòng thử lại sau giây lát (lượt hỏi của bạn không bị trừ).',
+      ...(restoredQuota ? { quota: restoredQuota } : {}),
       requestId,
     };
     if (res) {
       emitEvent('error', errPayload);
-      res.end();
+      if (!res.writableEnded) res.end();
       return { statusCode: 200, headers: {}, body: '', handledStream: true };
     }
     return createJsonResponse(500, errPayload);

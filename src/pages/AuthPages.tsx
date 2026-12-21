@@ -560,9 +560,9 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
       return;
     }
 
-    const digits = tfaOtpInput.replace(/\D/g, '').slice(0, 6);
-    if (digits.length !== 6) {
-      setError('Vui lòng nhập đủ 6 chữ số từ ứng dụng Authenticator.');
+    const digits = tfaOtpInput.replace(/\D/g, '').slice(0, 8);
+    if (digits.length !== 6 && digits.length !== 8) {
+      setError('Vui lòng nhập đủ mã 6 chữ số hoặc 8 chữ số từ ứng dụng Authenticator.');
       return;
     }
 
@@ -577,7 +577,7 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
           setTfaAttemptsRemaining(err.attemptsRemaining);
         }
       }
-      setError(err?.message || 'Mã xác minh 6 chữ số không đúng hoặc đã hết hạn.');
+      setError(err?.message || 'Mã xác minh 6 hoặc 8 chữ số không đúng hoặc đã hết hạn.');
     } finally {
       setIsLoading(false);
     }
@@ -736,7 +736,7 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
               <p className="text-xs text-[var(--tami-text-secondary)] leading-relaxed">
                 {tfaUseRecovery
                   ? 'Nhập một trong các mã khôi phục dự phòng đã lưu (mỗi mã chỉ dùng được 1 lần).'
-                  : 'Mở Google Authenticator hoặc Microsoft Authenticator và nhập mã OTP gồm 6 chữ số cho tài khoản Tami Chat.'}
+                  : 'Hãy nhập mã xác thực từ ứng dụng Authenticator (mã 6 số hoặc 8 số tùy theo ứng dụng bạn sử dụng).'}
               </p>
             </div>
 
@@ -758,7 +758,7 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
                       htmlFor="tami2faOtpInput"
                       className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400"
                     >
-                      Mã OTP Authenticator (6 số)
+                      Mã Authenticator (6 hoặc 8 số)
                     </label>
                     {typeof tfaAttemptsRemaining === 'number' && tfaLockoutRemainingSec <= 0 && (
                       <span className="text-[11px] font-bold text-amber-400">
@@ -772,15 +772,15 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
                     inputMode="numeric"
                     autoComplete="one-time-code"
                     autoFocus
-                    maxLength={6}
+                    maxLength={8}
                     value={tfaOtpInput}
                     onChange={(e) => {
-                      const next = e.target.value.replace(/\D/g, '').slice(0, 6);
+                      const next = e.target.value.replace(/\D/g, '').slice(0, 8);
                       setTfaOtpInput(next);
                       if (error) setError('');
                     }}
-                    placeholder="• • • • • •"
-                    className="w-full px-4 py-3 rounded-full bg-black/40 border border-[var(--tami-glass-border)] text-center text-2xl font-black font-mono tracking-[0.4em] text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] placeholder:tracking-[0.25em] focus:outline-none focus:border-emerald-400 transition"
+                    placeholder="6 hoặc 8 số"
+                    className="w-full px-4 py-3 rounded-full bg-black/40 border border-[var(--tami-glass-border)] text-center text-2xl font-black font-mono tracking-[0.3em] text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] placeholder:text-base placeholder:tracking-normal focus:outline-none focus:border-emerald-400 transition"
                   />
                 </div>
               ) : (
@@ -815,7 +815,9 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
                 disabled={
                   isLoading ||
                   tfaLockoutRemainingSec > 0 ||
-                  (!tfaUseRecovery ? tfaOtpInput.length !== 6 : tfaRecoveryInput.trim().length < 8)
+                  (!tfaUseRecovery
+                    ? tfaOtpInput.length !== 6 && tfaOtpInput.length !== 8
+                    : tfaRecoveryInput.trim().length < 8)
                 }
                 className="w-full py-3 rounded-full bg-gradient-to-r from-[#16A34A] via-[#22C55E] to-[#DC2626] hover:brightness-110 text-white font-black text-sm shadow-xl shadow-emerald-600/25 transition active:scale-[0.99] disabled:opacity-50"
               >
@@ -835,7 +837,7 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
                 {tfaUseRecovery ? (
                   <>
                     <Smartphone className="w-3.5 h-3.5" />
-                    <span>Dùng mã 6 chữ số từ ứng dụng Authenticator</span>
+                    <span>Dùng mã 6 hoặc 8 chữ số từ Authenticator</span>
                   </>
                 ) : (
                   <>

@@ -296,6 +296,7 @@ export async function streamTamiAiMessage(
   const decoder = new TextDecoder();
   let buffer = '';
   let receivedTerminal = false;
+  let receivedDeltaText = '';
 
   const dispatchEvent = (rawEvent: string) => {
     const lines = rawEvent.split(/\r?\n/);
@@ -326,7 +327,10 @@ export async function streamTamiAiMessage(
         if (typeof parsed.label === 'string') callbacks.onStatus?.(parsed.label);
         break;
       case 'delta':
-        if (typeof parsed.chunk === 'string') callbacks.onDelta?.(parsed.chunk);
+        if (typeof parsed.chunk === 'string') {
+          receivedDeltaText += parsed.chunk;
+          callbacks.onDelta?.(parsed.chunk);
+        }
         break;
       case 'image':
         if (typeof parsed.imageUrl === 'string') callbacks.onImage?.(parsed.imageUrl);
@@ -372,18 +376,72 @@ export async function streamTamiAiMessage(
       if (done) break;
       buffer += decoder.decode(value, { stream: true });
 
-      let boundary = buffer.indexOf('\n\n');
-      while (boundary !== -1) {
-        const block = buffer.slice(0, boundary).trim();
-        buffer = buffer.slice(boundary + 2);
+      let match = /\r?\n\r?\n/.exec(buffer);
+      while (match) {
+        const block = buffer.slice(0, match.index).trim();
+        buffer = buffer.slice(match.index + match[0].length);
         if (block) dispatchEvent(block);
-        boundary = buffer.indexOf('\n\n');
+        match = /\r?\n\r?\n/.exec(buffer);
       }
     }
     const tail = buffer.trim();
     if (tail) dispatchEvent(tail);
 
     if (!receivedTerminal && !signal?.aborted) {
+      // If deltas already arrived, finalize cleanly with accumulated text instead of throwing a false error
+      if (receivedDeltaText.trim()) {
+        callbacks.onDone?.({
+          mode: payload.mode,
+          text: receivedDeltaText,
+          quota: undefined as unknown as TamiAiQuotaSnapshot,
+        });
+        return;
+      }
+
+      // Automatic single JSON fallback retry when proxy/gateway drops SSE stream early
+      try {
+        callbacks.onStatus?.('Đang thử kết nối ổn định hơn...');
+        const fallbackResp = await fetch('/api/chat', {
+          method: 'POST',
+          headers,
+          signal,
+          body: JSON.stringify({
+            mode: payload.mode,
+            prompt: payload.prompt,
+            history: payload.history || [],
+            attachments: serializedAttachments,
+            generateImage: Boolean(payload.generateImage),
+            stream: false,
+          }),
+        });
+        const fallbackData = await fallbackResp.json().catch(() => ({}));
+        if (fallbackResp.ok && fallbackData?.ok && (fallbackData?.text || fallbackData?.imageUrl)) {
+          if (fallbackData.quota) callbacks.onQuota?.(fallbackData.quota as TamiAiQuotaSnapshot);
+          if (fallbackData.imageUrl) callbacks.onImage?.(String(fallbackData.imageUrl));
+          if (fallbackData.text) callbacks.onDelta?.(String(fallbackData.text));
+          callbacks.onDone?.({
+            requestId: fallbackData.requestId,
+            mode: fallbackData.mode || payload.mode,
+            text: String(fallbackData.text || ''),
+            imageUrl: fallbackData.imageUrl,
+            quota: fallbackData.quota as TamiAiQuotaSnapshot,
+          });
+          return;
+        }
+        if (fallbackData?.quota) callbacks.onQuota?.(fallbackData.quota as TamiAiQuotaSnapshot);
+        if (fallbackData?.message) {
+          callbacks.onError?.({
+            code: String(fallbackData.error || 'REQUEST_FAILED'),
+            message: sanitizeUserFacingAiError(fallbackData.message, fallbackData.error),
+            quota: fallbackData.quota as TamiAiQuotaSnapshot | undefined,
+            requestId: fallbackData.requestId,
+          });
+          return;
+        }
+      } catch {
+        // Fall through to STREAM_INCOMPLETE error
+      }
+
       callbacks.onError?.({
         code: 'STREAM_INCOMPLETE',
         message: FRIENDLY_AI_BUSY_MESSAGE,
@@ -392,6 +450,14 @@ export async function streamTamiAiMessage(
   } catch (err: any) {
     if (err?.name === 'AbortError') return;
     if (!receivedTerminal) {
+      if (receivedDeltaText.trim()) {
+        callbacks.onDone?.({
+          mode: payload.mode,
+          text: receivedDeltaText,
+          quota: undefined as unknown as TamiAiQuotaSnapshot,
+        });
+        return;
+      }
       callbacks.onError?.({
         code: 'STREAM_INTERRUPTED',
         message: 'Kết nối phản hồi bị gián đoạn. Bạn vui lòng thử lại sau giây lát nhé.',

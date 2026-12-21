@@ -37,6 +37,7 @@ import { PWAInstallButton } from '@/src/components/ui/PWAInstallButton';
 import { SolidPhoneSvgIcon } from '@/src/components/ui/TamiIcons';
 import { AccountVerificationSection } from '@/src/components/settings/AccountVerificationSection';
 import { AccountLifecycleSection } from '@/src/components/settings/AccountLifecycleSection';
+import { TwoFactorSecuritySection } from '@/src/components/settings/TwoFactorSecuritySection';
 import { TamiOsVersionCard } from '@/src/components/settings/TamiOsVersionCard';
 import { PolicyModal } from '@/src/components/legal/PolicyModal';
 import type { PolicyDocumentId } from '@/src/data/policies';
@@ -451,6 +452,9 @@ export function SettingsPage() {
           <PWAInstallButton compact />
         </div>
       </GlassCard>
+
+      {/* Xác minh hai bước (2FA - Google / Microsoft Authenticator 6 hoặc 8 số) */}
+      <TwoFactorSecuritySection />
 
       {/* Mục 2: Quyền riêng tư & bảo mật (Privacy & Security) */}
       <GlassCard padding="md" className="space-y-3">

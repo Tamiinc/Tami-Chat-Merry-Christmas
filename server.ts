@@ -28,6 +28,7 @@ import {
   handleAccountLifecycleRequest,
   runScheduledAccountDeletions,
 } from './lib/server/accountLifecycleHandler.js';
+import { handleTwoFactorRequest } from './lib/server/twoFactorHandler.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -385,10 +386,65 @@ async function startServer() {
     return res.status(result.statusCode).send(result.body);
   });
 
-  // Account Deactivation, Email OTP & 30-Day Permanent Deletion API
+  // Account Deactivation, Email OTP, Two-Factor Authentication (2FA) & 30-Day Deletion API
+  const TWO_FACTOR_QUERY_ACTIONS = new Set([
+    '2fa_status',
+    '2fa_sessions',
+    '2fa_setup_start',
+    '2fa_setup_verify',
+    '2fa_setup_cancel',
+    '2fa_login_verify',
+    '2fa_recovery_verify',
+    '2fa_recovery_regenerate',
+    '2fa_disable',
+    '2fa_sessions_revoke',
+  ]);
+
+  const mountTwoFactorRoute = (routePath: string, actionHint: string) => {
+    app.all(routePath, async (req, res) => {
+      const method = req.method.toUpperCase();
+      const result = await handleTwoFactorRequest({
+        httpMethod: method,
+        headers: req.headers as Record<string, string | string[] | undefined>,
+        body: method === 'GET' ? null : JSON.stringify(req.body ?? {}),
+        bodyObj: method === 'GET' ? undefined : req.body,
+        query: req.query as Record<string, string | string[] | undefined>,
+        actionHint,
+      });
+      if (result.headers) {
+        for (const [k, v] of Object.entries(result.headers)) {
+          res.setHeader(k, v);
+        }
+      }
+      return res.status(result.statusCode).send(result.body);
+    });
+  };
+
   const mountAccountRoute = (routePath: string, actionHint?: string) => {
     app.all(routePath, async (req, res) => {
       const method = req.method.toUpperCase();
+      const rawQueryAction = Array.isArray(req.query?.action)
+        ? req.query.action[0]
+        : req.query?.action;
+      const queryAction = String(rawQueryAction || '').trim().toLowerCase();
+
+      if (!actionHint && TWO_FACTOR_QUERY_ACTIONS.has(queryAction)) {
+        const twoFaResult = await handleTwoFactorRequest({
+          httpMethod: method,
+          headers: req.headers as Record<string, string | string[] | undefined>,
+          body: method === 'GET' ? null : JSON.stringify(req.body ?? {}),
+          bodyObj: method === 'GET' ? undefined : req.body,
+          query: req.query as Record<string, string | string[] | undefined>,
+          actionHint: queryAction,
+        });
+        if (twoFaResult.headers) {
+          for (const [k, v] of Object.entries(twoFaResult.headers)) {
+            res.setHeader(k, v);
+          }
+        }
+        return res.status(twoFaResult.statusCode).send(twoFaResult.body);
+      }
+
       const result = await handleAccountLifecycleRequest({
         httpMethod: method,
         headers: req.headers as Record<string, string | string[] | undefined>,
@@ -405,6 +461,17 @@ async function startServer() {
       return res.status(result.statusCode).send(result.body);
     });
   };
+
+  mountTwoFactorRoute('/api/account/2fa/status', '2fa_status');
+  mountTwoFactorRoute('/api/account/2fa/sessions', '2fa_sessions');
+  mountTwoFactorRoute('/api/account/2fa/sessions/revoke', '2fa_sessions_revoke');
+  mountTwoFactorRoute('/api/account/2fa/setup/start', '2fa_setup_start');
+  mountTwoFactorRoute('/api/account/2fa/setup/verify', '2fa_setup_verify');
+  mountTwoFactorRoute('/api/account/2fa/setup/cancel', '2fa_setup_cancel');
+  mountTwoFactorRoute('/api/account/2fa/login/verify', '2fa_login_verify');
+  mountTwoFactorRoute('/api/account/2fa/recovery/verify', '2fa_recovery_verify');
+  mountTwoFactorRoute('/api/account/2fa/recovery/regenerate', '2fa_recovery_regenerate');
+  mountTwoFactorRoute('/api/account/2fa/disable', '2fa_disable');
 
   mountAccountRoute('/api/account/status', 'status');
   mountAccountRoute('/api/account/otp/send', 'otp_send');

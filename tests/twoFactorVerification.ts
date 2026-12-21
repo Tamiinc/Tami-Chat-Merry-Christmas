@@ -846,6 +846,75 @@ async function runTests() {
     assert.ok(store.notifications.length >= 4);
   }
 
+  // 10. 8-digit Microsoft/Google Authenticator QR Setup & Login Flow
+  {
+    const store = new InMemoryTwoFactorStore();
+    const uid = 'bob_8digit';
+    store.seedUser(uid);
+    let currentTimeMs = 1_765_900_000_000;
+    const authTime = Math.floor(currentTimeMs / 1000);
+    const verifyCaller = async () => ({
+      user: makeCaller(uid, authTime),
+      idToken: `auth:${authTime}`,
+    });
+    const headers = {
+      authorization: `Bearer auth:${authTime}`,
+      'x-tami-device-id': 'device_pixel_8',
+      'user-agent': 'Mozilla/5.0 (Linux; Android 15) Chrome/131.0',
+    };
+
+    const setup8 = parseRes(
+      await handleTwoFactorRequest(
+        {
+          httpMethod: 'POST',
+          actionHint: '2fa_setup_start',
+          headers,
+          bodyObj: { mode: 'enable', digits: 8, deviceId: 'device_pixel_8' },
+        },
+        { store, verifyCaller, nowMs: () => currentTimeMs }
+      )
+    );
+    assert.equal(setup8.status, 200);
+    assert.equal(setup8.data.digits, 8);
+    assert.ok(String(setup8.data.otpauthUri).includes('digits=8'));
+
+    const secret8 = String(setup8.data.manualEntryKey);
+    const otp8 = generateTotp(secret8, currentTimeMs, 8);
+    assert.equal(otp8.length, 8);
+
+    const verify8 = parseRes(
+      await handleTwoFactorRequest(
+        {
+          httpMethod: 'POST',
+          actionHint: '2fa_setup_verify',
+          headers,
+          bodyObj: { otp: otp8, deviceId: 'device_pixel_8' },
+        },
+        { store, verifyCaller, nowMs: () => currentTimeMs }
+      )
+    );
+    assert.equal(verify8.status, 200);
+    assert.equal(verify8.data.enabled, true);
+    assert.equal(verify8.data.status.digits, 8);
+
+    currentTimeMs += 60_000;
+    const loginOtp8 = generateTotp(secret8, currentTimeMs, 8);
+    const login8 = parseRes(
+      await handleTwoFactorRequest(
+        {
+          httpMethod: 'POST',
+          actionHint: '2fa_login_verify',
+          headers: { ...headers, 'x-tami-device-id': 'device_edge_win' },
+          bodyObj: { otp: loginOtp8, deviceId: 'device_edge_win' },
+        },
+        { store, verifyCaller, nowMs: () => currentTimeMs }
+      )
+    );
+    assert.equal(login8.status, 200);
+    assert.equal(login8.data.sessionVerified, true);
+    assert.equal(login8.data.isNewDevice, true);
+  }
+
   console.log('✓ Two-Factor Authentication (2FA) verification suite passed all checks.');
 }
 

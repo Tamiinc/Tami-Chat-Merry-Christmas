@@ -998,8 +998,10 @@ export interface TwoFactorStatus {
   twoFactorRequired: boolean;
   sessionVerified: boolean;
   sessionReason?: string | null;
+  digits?: 6 | 8;
   pendingSetup: boolean;
   pendingMode?: 'enable' | 'relink' | null;
+  pendingDigits?: 6 | 8 | null;
   pendingExpiresAtMs?: number | null;
   enabledAtMs?: number | null;
   authenticatorLinkedAtMs?: number | null;
@@ -1018,6 +1020,7 @@ export interface PendingTwoFactorChallenge {
   email: string | null;
   displayName: string;
   photoURL: string | null;
+  digits?: 6 | 8;
   lockoutUntilMs?: number | null;
   failedAttempts?: number;
 }

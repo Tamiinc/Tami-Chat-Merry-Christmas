@@ -179,38 +179,42 @@ async function atomicUpdateUsage<T>(
     const docPath = `${QUOTA_COLLECTION}/${encodeURIComponent(uid)}`;
 
     if (serviceToken) {
-      for (let attempt = 0; attempt < MAX_OPTIMISTIC_RETRIES; attempt++) {
-        const nowMs = Date.now();
-        const snap = await firestoreGetDoc(docPath, serviceToken);
-        const current = normalizeRecord(uid, snap.data, nowMs);
-        const { next, result } = mutator(current, nowMs);
+      try {
+        for (let attempt = 0; attempt < MAX_OPTIMISTIC_RETRIES; attempt++) {
+          const nowMs = Date.now();
+          const snap = await firestoreGetDoc(docPath, serviceToken);
+          const current = normalizeRecord(uid, snap.data, nowMs);
+          const { next, result } = mutator(current, nowMs);
 
-        if (!next) {
-          return result;
-        }
-
-        try {
-          await firestoreSetDoc(
-            docPath,
-            serializeRecord(next),
-            serviceToken,
-            undefined,
-            snap.exists && snap.updateTime
-              ? { updateTime: snap.updateTime }
-              : { exists: false }
-          );
-          memoryQuotaStore.set(uid, next);
-          return result;
-        } catch (err: any) {
-          const isConflict =
-            err?.httpStatus === 409 ||
-            err?.httpStatus === 412 ||
-            /FAILED_PRECONDITION|ABORTED|ALREADY_EXISTS/i.test(String(err?.message || ''));
-          if (!isConflict || attempt === MAX_OPTIMISTIC_RETRIES - 1) {
-            throw err;
+          if (!next) {
+            return result;
           }
-          await new Promise((r) => setTimeout(r, 40 + Math.floor(Math.random() * 80)));
+
+          try {
+            await firestoreSetDoc(
+              docPath,
+              serializeRecord(next),
+              serviceToken,
+              undefined,
+              snap.exists && snap.updateTime
+                ? { updateTime: snap.updateTime }
+                : { exists: false }
+            );
+            memoryQuotaStore.set(uid, next);
+            return result;
+          } catch (err: any) {
+            const isConflict =
+              err?.httpStatus === 409 ||
+              err?.httpStatus === 412 ||
+              /FAILED_PRECONDITION|ABORTED|ALREADY_EXISTS/i.test(String(err?.message || ''));
+            if (!isConflict || attempt === MAX_OPTIMISTIC_RETRIES - 1) {
+              throw err;
+            }
+            await new Promise((r) => setTimeout(r, 40 + Math.floor(Math.random() * 80)));
+          }
         }
+      } catch (firestoreErr) {
+        console.warn('[Tami AI Quota] Firestore unavailable, falling back to local quota state:', (firestoreErr as any)?.message || firestoreErr);
       }
     }
 

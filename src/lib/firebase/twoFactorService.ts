@@ -181,16 +181,20 @@ export async function fetchTwoFactorSessions(): Promise<{
 
 export async function startTwoFactorSetup(params: {
   mode: 'enable' | 'relink';
+  digits?: 6 | 8;
   otp?: string;
+  currentOtp?: string;
   recoveryCode?: string;
   forceRefreshToken?: boolean;
 }): Promise<TwoFactorSetupPayload> {
+  const otpValue = params.currentOtp || params.otp;
   return callTwoFactorApi<TwoFactorSetupPayload>('2fa_setup_start', {
     method: 'POST',
     forceRefreshToken: params.forceRefreshToken,
     body: {
       mode: params.mode,
-      ...(params.otp ? { otp: params.otp } : {}),
+      ...(params.digits ? { digits: params.digits } : {}),
+      ...(otpValue ? { otp: otpValue, currentOtp: otpValue } : {}),
       ...(params.recoveryCode ? { recoveryCode: params.recoveryCode } : {}),
     },
   });
