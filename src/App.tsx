@@ -12,6 +12,7 @@ import { TamiScrollbar } from '@/src/components/ui/TamiScrollbar';
 import { OfflineIndicator } from '@/src/components/ui/OfflineIndicator';
 import { TamiGlobalLoader } from '@/src/components/ui/TamiGlobalLoader';
 import { ChristmasSnowfall } from '@/src/components/ui/ChristmasSnowfall';
+import { MaintenanceAnnouncementOverlay } from '@/src/components/ui/MaintenanceAnnouncementOverlay';
 import { ErrorBoundary } from '@/src/components/ui/ErrorBoundary';
 import { TamiGradientSpinner } from '@/src/components/ui/TamiGradientSpinner';
 import { AccountLifecycleGateModal } from '@/src/components/auth/AccountLifecycleGateModal';
@@ -263,6 +264,7 @@ export default function App() {
               <OfflineIndicator />
               <ToastContainer />
               <CapabilityNoticeModal />
+              <MaintenanceAnnouncementOverlay />
             </AppStateProvider>
           </LiquidGlassProvider>
         </LanguageProvider>
