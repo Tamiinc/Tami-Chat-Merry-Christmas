@@ -509,6 +509,61 @@ async function run() {
     clearMemoryAiPlansForTesting();
   });
 
+  await test('Gemini 4 plan, thinking_level rules, stream sanitizer, and latency penalty work cleanly', async () => {
+    const {
+      resolveGeminiExecutionPlan,
+      resolveGeminiThinkingLevel,
+      resetGeminiCooldownsForTesting,
+      recordGeminiModelError,
+    } = await import('../lib/server/ai/providers/geminiFallback.js');
+    const { sanitizeStreamChunk } = await import('../lib/server/ai/providers/types.js');
+    const {
+      getProviderTrafficPenalty,
+      recordProviderCallSuccess,
+      resetProviderMetricsForTesting,
+    } = await import('../lib/server/ai/providerConfig.js');
+    const { TAMI_AI_MODELS } = await import('../lib/shared/tamiAiConfig.js');
+
+    // Weak 1.7B model removed; Llama 3.3 70B added to Groq
+    assert.ok(!TAMI_AI_MODELS.openrouter.some((m) => m.model === 'liquid/lfm-3-1.7b:free'));
+    assert.ok(TAMI_AI_MODELS.groq.some((m) => m.model === 'llama-3.3-70b-versatile'));
+
+    // Thinking level compatibility constraints
+    assert.equal(resolveGeminiThinkingLevel('gemini-4-hydrogen', 'none', 'hydrogen', 'light'), 'low');
+    assert.equal(resolveGeminiThinkingLevel('gemini-4-hydrogen', 'ultra', 'carbon', 'extreme'), 'xhigh');
+    assert.equal(resolveGeminiThinkingLevel('gemini-helium', 'none', 'hydrogen', 'light'), 'minimal');
+    assert.equal(resolveGeminiThinkingLevel('gemini-helium', 'ultra', 'carbon', 'extreme'), 'xhigh');
+    assert.equal(resolveGeminiThinkingLevel('gemini-3.5-flash-lite', 'ultra', 'carbon', 'extreme'), 'high');
+
+    // Plan selection & cooldown rotation
+    resetGeminiCooldownsForTesting();
+    const fastPlan = resolveGeminiExecutionPlan({ mode: 'hydrogen', reasoningLevel: 'low', difficulty: 'light' });
+    assert.equal(fastPlan[0].model, 'gemini-helium');
+    assert.equal(fastPlan[0].thinkingLevel, 'minimal');
+
+    const powerPlan = resolveGeminiExecutionPlan({ mode: 'carbon', reasoningLevel: 'ultra', difficulty: 'extreme' });
+    assert.equal(powerPlan[0].model, 'gemini-4-hydrogen');
+    assert.equal(powerPlan[0].thinkingLevel, 'xhigh');
+
+    recordGeminiModelError('gemini-4-hydrogen', 429);
+    const rotatedPlan = resolveGeminiExecutionPlan({ mode: 'carbon', reasoningLevel: 'ultra', difficulty: 'extreme' });
+    assert.equal(rotatedPlan[0].model, 'gemini-helium');
+    resetGeminiCooldownsForTesting();
+
+    // Stream sanitizer preserves whitespace around chunks
+    assert.equal(sanitizeStreamChunk(' xin chào'), ' xin chào');
+    assert.equal(sanitizeStreamChunk(' từ Viettel AI nhé'), ' từ Tami AI nhé');
+
+    // Latency-sensitive penalty prefers faster provider
+    resetProviderMetricsForTesting();
+    recordProviderCallSuccess('groq', 'qwen/qwen3.8-27b', 350);
+    recordProviderCallSuccess('openrouter', 'openrouter/free', 5800);
+    const groqPenalty = getProviderTrafficPenalty('groq', 'qwen/qwen3.8-27b');
+    const orPenalty = getProviderTrafficPenalty('openrouter', 'openrouter/free');
+    assert.ok(groqPenalty < orPenalty, 'Lower-latency provider must receive lower routing penalty');
+    resetProviderMetricsForTesting();
+  });
+
   clearMemoryQuotaForTesting();
   console.log(`\n🎉 All ${passed} Tami AI Router & Quota verification tests passed!`);
 }

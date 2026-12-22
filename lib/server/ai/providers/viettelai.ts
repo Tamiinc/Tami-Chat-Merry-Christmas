@@ -2,6 +2,7 @@ import { TAMI_AI_MODELS } from '../../../shared/tamiAiConfig.js';
 import {
   AiProviderError,
   createCombinedAbortSignal,
+  sanitizeStreamChunk,
   sanitizeTamiIdentity,
   type ProviderCallParams,
   type ProviderCallResult,
@@ -18,7 +19,7 @@ export interface ViettelAiCredentials {
 
 const DEFAULT_BASE_URL = 'https://platform.viettelai.vn/v1';
 export const DEFAULT_VIETTEL_AI_MODEL = 'VAI-1.3';
-const DEFAULT_TIMEOUT_MS = 65_000;
+const DEFAULT_TIMEOUT_MS = 26_000;
 
 export function normalizeViettelBaseUrl(raw?: string | null): string {
   const cleaned = (raw || '').trim().replace(/^['"`]+|['"`]+$/g, '').replace(/\/+$/, '');
@@ -173,9 +174,7 @@ async function consumeShieldedOpenAiSse(
 }
 
 function sanitizeDeltaChunk(chunk: string): string {
-  if (!chunk) return '';
-  return chunk
-    .replace(/\b(?:Viettel\s*AI|VAI[-_\s]?1\.3|VAI[-_\s]?LEGAL[-_\s]?1\.3|NVIDIA\s*Nemotron(?:\s*3(?:\s*Super)?)?|PaLM\s*AI)\b/gi, 'Tami AI');
+  return sanitizeStreamChunk(chunk);
 }
 
 export function buildViettelRequestBody(

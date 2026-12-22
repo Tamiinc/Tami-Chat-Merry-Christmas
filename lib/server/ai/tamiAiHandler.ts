@@ -472,10 +472,15 @@ export async function handleTamiAiRequest(
   }
 
   let user;
+  let accountUserData: Record<string, any> | null = null;
   try {
     user = await verifyFirebaseIdToken(bearer);
-    const dbToken = await resolveFirestoreBearerToken(bearer);
-    await assertActiveAccountServer(user.uid, dbToken, user);
+    const [dbToken] = await Promise.all([
+      resolveFirestoreBearerToken(bearer),
+      method === 'POST' ? getResolvedProviderSecrets().catch(() => ({})) : Promise.resolve({}),
+    ]);
+    const accountCheck = await assertActiveAccountServer(user.uid, dbToken, user);
+    accountUserData = accountCheck.userData;
   } catch (err: any) {
     if (err instanceof TokenAuthError) {
       return createJsonResponse(err.status, {
@@ -500,7 +505,7 @@ export async function handleTamiAiRequest(
   // =========================================================================
   if (method === 'GET' && (action === 'status' || action === 'quota')) {
     try {
-      const entitlements = await getUserAiEntitlements(user.uid, callerIsAdmin);
+      const entitlements = await getUserAiEntitlements(user.uid, callerIsAdmin, accountUserData);
       const [quota, masked] = await Promise.all([
         getUserAiQuotaSnapshot(user.uid, entitlements),
         getMaskedProvidersStatus(),
@@ -1057,7 +1062,7 @@ export async function handleTamiAiRequest(
     });
   }
 
-  const entitlements = await getUserAiEntitlements(user.uid, callerIsAdmin);
+  const entitlements = await getUserAiEntitlements(user.uid, callerIsAdmin, accountUserData);
   const requestedMode: TamiAiSelectableModeId = isValidTamiAiSelectableMode(body.mode)
     ? body.mode
     : 'auto';

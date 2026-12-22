@@ -524,9 +524,9 @@ export function getProviderTrafficPenalty(provider: TamiAiProviderId, model: str
   let penalty = inFlight * 180 + (dispatches % 4) * 15;
 
   if (m) {
-    penalty += m.consecutiveErrors * 320;
-    if (m.avgLatencyMs && m.avgLatencyMs > 4000) {
-      penalty += Math.min(400, Math.round((m.avgLatencyMs - 4000) / 35));
+    penalty += m.consecutiveErrors * 360;
+    if (m.avgLatencyMs && m.avgLatencyMs > 1200) {
+      penalty += Math.min(720, Math.round((m.avgLatencyMs - 1200) / 16));
     }
   }
   return penalty;

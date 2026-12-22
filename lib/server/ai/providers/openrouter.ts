@@ -14,7 +14,7 @@ export interface OpenRouterCredentials {
   apiKey: string;
 }
 
-const DEFAULT_TIMEOUT_MS = 45_000;
+const DEFAULT_TIMEOUT_MS = 22_000;
 const BASE_URL = 'https://openrouter.ai/api/v1';
 
 function extractErrorMsg(data: any, fallbackStatus: number): string {

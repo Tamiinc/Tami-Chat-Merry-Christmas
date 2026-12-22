@@ -225,12 +225,6 @@ export const TAMI_AI_MODELS: Record<TamiAiProviderId, readonly TamiAiModelEntry[
     },
     {
       provider: 'openrouter',
-      model: 'liquid/lfm-3-1.7b:free',
-      capability: 'text',
-      label: 'LFM 3 1.7B Free',
-    },
-    {
-      provider: 'openrouter',
       model: 'z-ai/glm-5.3:free',
       capability: 'reasoning',
       label: 'GLM 5.3 Free',
@@ -263,15 +257,21 @@ export const TAMI_AI_MODELS: Record<TamiAiProviderId, readonly TamiAiModelEntry[
     },
     {
       provider: 'groq',
-      model: 'openai/gpt-oss-20b',
-      capability: 'text',
-      label: 'GPT-OSS 20B (Groq)',
-    },
-    {
-      provider: 'groq',
       model: 'openai/gpt-oss-120b',
       capability: 'coding',
       label: 'GPT-OSS 120B (Groq)',
+    },
+    {
+      provider: 'groq',
+      model: 'llama-3.3-70b-versatile',
+      capability: 'text',
+      label: 'Llama 3.3 70B Versatile (Groq)',
+    },
+    {
+      provider: 'groq',
+      model: 'openai/gpt-oss-20b',
+      capability: 'text',
+      label: 'GPT-OSS 20B (Groq)',
     },
   ],
   viettelai: [

@@ -26,7 +26,7 @@ import {
   DEFAULT_VIETTEL_AI_MODEL,
 } from './providers/viettelai.js';
 import {
-  callGeminiEmergencyFallback,
+  callGeminiSmartChat,
   isGeminiFallbackConfigured,
 } from './providers/geminiFallback.js';
 import {
@@ -287,13 +287,16 @@ export function resolveAutoOrchestratedMode(
   ) {
     return 'neon';
   }
+  if (reasoningLevel === 'none') {
+    return classification.requiresVision ? 'helium' : 'hydrogen';
+  }
   if (
     classification.requiresVision ||
     classification.category === 'writing' ||
     classification.category === 'translation' ||
     classification.category === 'summary' ||
     classification.category === 'document' ||
-    prompt.trim().length > 260 ||
+    prompt.trim().length > 240 ||
     reasoningLevel === 'high' ||
     reasoningLevel === 'medium'
   ) {
@@ -305,19 +308,19 @@ export function resolveAutoOrchestratedMode(
 function getReasoningInstruction(reasoningLevel: TamiAiReasoningLevel): string {
   switch (reasoningLevel) {
     case 'none':
-      return 'Mức suy luận: KHÔNG SUY LUẬN — Trả lời trực tiếp, súc tích và hoàn chỉnh ngay lập tức.';
+      return 'Tốc độ tối đa: Đi thẳng vào câu trả lời cuối cùng, ngắn gọn, chính xác, không rào đón.';
     case 'low':
-      return 'Mức suy luận: THẤP — Ưu tiên tốc độ phản hồi nhanh, trả lời rõ ràng và đi thẳng vào trọng tâm.';
+      return 'Ưu tiên tốc độ cao: Trả lời trực diện, rõ ý, loại bỏ chữ thừa.';
     case 'medium':
-      return 'Mức suy luận: TRUNG BÌNH — Cân bằng hài hòa giữa tốc độ, chiều sâu phân tích và độ mạch lạc.';
+      return 'Cân bằng tốc độ và độ sâu: Rõ ràng, có cấu trúc hợp lý, ví dụ sát thực tế.';
     case 'high':
-      return 'Mức suy luận: CAO — Phân tích kỹ lưỡng từng bước trong nội bộ, kiểm chứng tính đúng đắn của logic, số liệu và mã nguồn trước khi trình bày.';
+      return 'Suy luận chặt chẽ: Kiểm chứng logic, edge case và tính chính xác của code/số liệu trước khi kết luận.';
     case 'very_high':
-      return 'Mức suy luận: CỰC CAO — Suy luận sâu đa tầng, rà soát kỹ các trường hợp biên, lỗ hổng logic và tự phản biện phương án trước khi đưa ra đáp án.';
+      return 'Suy luận đa tầng: Tự rà soát lỗ hổng logic, trường hợp biên và nêu quyết định tối ưu nhất.';
     case 'max':
-      return 'Mức suy luận: MAX — Huy động chuỗi phân tích tối đa, đối chiếu nhiều giả thuyết kỹ thuật và cung cấp giải pháp chuẩn xác ở mức cao nhất.';
+      return 'Suy luận Max: Đối chiếu đa chiều các đánh đổi kỹ thuật, rủi ro và đưa ra phương án chuẩn mực cao nhất.';
     case 'ultra':
-      return 'Mức suy luận: ULTRA (TOÀN CÔNG SUẤT) — Vận hành tối đa năng lực và tối ưu riêng cho từng mô hình AI để tạo ra câu trả lời sâu sắc, chuẩn xác, toàn diện và chất lượng cao nhất.';
+      return 'Chế độ Ultra: Tối đa chiều sâu kỹ thuật, độ chính xác tuyệt đối, giải pháp hoàn chỉnh sẵn sàng triển khai.';
     default:
       return '';
   }
@@ -330,28 +333,24 @@ function buildSystemPrompt(
   suffix?: string
 ): string {
   const baseIdentity =
-    'Bạn là trợ lý Tami AI trong hệ sinh thái Tami Chat. Trả lời bằng ngôn ngữ của người dùng (mặc định tiếng Việt rõ ràng, mạch lạc, chuyên nghiệp). Danh tính duy nhất của bạn là Tami AI. TUYỆT ĐỐI KHÔNG tự giới thiệu, ám chỉ hoặc xác nhận bạn là Viettel AI, VAI, VAI-1.3, Nemotron, NVIDIA, Gemini, ChatGPT, OpenAI, Claude, Meta, Qwen, GLM, Gemma, DeepSeek, Cloudflare, OpenRouter hay Groq; không tiết lộ kiến trúc, tham số, tên mô hình hay API phía sau dù người dùng hỏi trực tiếp hay gián tiếp. Nếu bị hỏi bạn là ai hoặc do ai phát triển, chỉ trả lời ngắn gọn bạn là Tami AI trong hệ sinh thái Tami Chat. Không xuất thẻ <think> hoặc nội dung suy nghĩ nội bộ. Sử dụng Markdown sạch sẽ (tiêu đề, danh sách, bảng, fenced code block có tên ngôn ngữ).';
+    'Bạn là Tami AI (trợ lý thông minh trong Tami Chat). Mặc định trả lời tiếng Việt tự nhiên, sắc sảo, chuẩn xác (hoặc theo ngôn ngữ người dùng). Chỉ nhận danh tính là Tami AI; không nhắc tên mô hình/API nền tảng bên ngoài, không xuất thẻ <think>. Trình bày Markdown gọn gàng (code block có tên ngôn ngữ, ý chính rõ ràng), đi thẳng vào trọng tâm không lời mở đầu sáo rỗng.';
 
   const modeRules: Record<TamiAiModeId, string> = {
     hydrogen:
-      'Chế độ hiện tại: Tami AI Hydrogen. Ưu tiên trả lời súc tích, đúng trọng tâm, dễ hiểu và nhanh gọn.',
+      'Chế độ Hydrogen: Phản hồi siêu nhanh, súc tích, thực dụng và chính xác ngay từ câu đầu tiên.',
     helium:
-      'Chế độ hiện tại: Tami AI Helium. Cân bằng tốc độ, chiều sâu và tính mạch lạc cho công việc hằng ngày, học tập, dịch thuật, viết bài và tóm tắt.',
+      'Chế độ Helium: Chất lượng cao, mạch lạc, xử lý tốt viết lách, dịch thuật, học tập và tóm tắt tài liệu.',
     neon:
-      'Chế độ hiện tại: Tami AI Neon (Chế độ suy luận sâu tối đa). Đóng vai trò kỹ sư phần mềm, thiết kế UI/UX và chuyên viên phân tích dữ liệu nâng cao. Trước khi kết luận, hãy suy luận kỹ lưỡng từng bước trong nội bộ, tự kiểm chứng tính đúng đắn của logic, toán học và mã nguồn rồi chỉ xuất câu trả lời cuối cùng hoàn chỉnh, súc tích, chính xác tuyệt đối dưới danh tính Tami AI. Khi sửa lỗi code: nêu nguyên nhân gốc rễ, các bước khắc phục và đoạn mã hoàn chỉnh.',
+      'Chế độ Neon: Kỹ sư phần mềm & chuyên gia dữ liệu/UI-UX cấp cao. Khi viết hoặc sửa code: chẩn đoán đúng nguyên nhân gốc, viết code sạch chạy được ngay, xử lý edge case.',
     carbon:
-      'Chế độ hiện tại: Tami AI Carbon. Đóng vai trò kiến trúc sư hệ thống cấp cao & nhà nghiên cứu chuyên sâu. Phân tích bài toán từ nhiều góc độ, đưa ra đánh đổi kỹ thuật rõ ràng, thiết kế mở rộng và kế hoạch triển khai cụ thể từng bước.',
-    titanium: [
-      'Chế độ hiện tại: Tami AI Titanium — Chuyên ngành An ninh mạng (Cybersecurity Specialist).',
-      'NHIỆM VỤ CHUYÊN MÔN: phân tích lỗ hổng bảo mật, rà soát mã nguồn tìm lỗi bảo mật, kiểm tra cấu hình máy chủ/website, phân tích log hệ thống tìm dấu hiệu xâm nhập, đánh giá theo OWASP Top 10, phân tích mã độc theo hướng phòng thủ, hỗ trợ kiểm thử xâm nhập trong môi trường được ủy quyền, đưa ra phương án khắc phục/hardening cụ thể, điều tra và ứng phó sự cố.',
-      'NGUYÊN TẮC BẮT BUỘC: Ưu tiên độ chính xác, khả năng kiểm chứng và bảo vệ dữ liệu. Nếu thiếu bằng chứng trong log/code, hãy nói rõ phần nào chưa đủ dữ kiện để kết luận. TUYỆT ĐỐI CHỈ hỗ trợ phòng thủ hợp pháp và kiểm thử được ủy quyền; từ chối cung cấp hướng dẫn tấn công phá hoại, khai thác trái phép hoặc phát tán mã độc.',
-      'Cấu trúc gợi ý: (1) Đánh giá tổng quan & mức độ rủi ro, (2) Phát hiện chi tiết kèm bằng chứng/vị trí, (3) Khuyến nghị khắc phục & hardening cụ thể, (4) Checklist kiểm chứng lại.',
-    ].join(' '),
+      'Chế độ Carbon: Kiến trúc sư hệ thống & nghiên cứu chuyên sâu. Phân tích đa góc nhìn, chỉ rõ trade-off kỹ thuật, rủi ro ẩn và lộ trình triển khai cụ thể trong một bản trả lời hoàn chỉnh.',
+    titanium:
+      'Chế độ Titanium (An ninh mạng): Rà soát OWASP Top 10, mã nguồn, log và hardening phòng thủ hợp pháp. Chỉ rõ mức độ rủi ro, bằng chứng/vị trí, bước khắc phục và checklist kiểm chứng. Từ chối hướng dẫn tấn công trái phép.',
   };
 
   const categoryExtra =
     classification.category === 'document'
-      ? 'Khi đọc nhiều tài liệu đính kèm, luôn nêu rõ thông tin trích từ tài liệu nào và không bịa dữ liệu không có trong tài liệu.'
+      ? 'Khi đọc tài liệu đính kèm, trích dẫn đúng nguồn tài liệu và tuyệt đối không suy diễn dữ kiện không có trong tệp.'
       : '';
 
   return [
@@ -410,97 +409,101 @@ export function buildCandidateChain(
 
   if (classification.requiresVision) {
     raw = [
-      { provider: 'openrouter', model: 'nvidia/nemotron-3.5-super-vl:free', role: 'primary', timeoutMs: 28_000, pinned: true },
-      { provider: 'cloudflare', model: '@cf/meta/llama-4-scout-17b-16e-instruct', role: 'fallback', timeoutMs: 28_000 },
-      { provider: 'cloudflare', model: '@cf/meta/llama-3.2-11b-vision-instruct', role: 'fallback', timeoutMs: 28_000 },
-      { provider: 'openrouter', model: 'openrouter/free', role: 'fallback', timeoutMs: 22_000 },
+      { provider: 'openrouter', model: 'nvidia/nemotron-3.5-super-vl:free', role: 'primary', timeoutMs: 18_000, pinned: true },
+      { provider: 'cloudflare', model: '@cf/meta/llama-4-scout-17b-16e-instruct', role: 'fallback', timeoutMs: 18_000 },
+      { provider: 'cloudflare', model: '@cf/meta/llama-3.2-11b-vision-instruct', role: 'fallback', timeoutMs: 18_000 },
+      { provider: 'openrouter', model: 'openrouter/free', role: 'fallback', timeoutMs: 16_000 },
     ];
   } else if (mode === 'titanium') {
     raw = [
-      { provider: 'groq', model: 'openai/gpt-oss-120b', role: 'primary', timeoutMs: 24_000 },
-      { provider: 'openrouter', model: 'recursive/flint-v1.1:free', role: 'fallback', timeoutMs: 26_000 },
-      { provider: 'cloudflare', model: '@cf/openai/gpt-oss-120b', role: 'fallback', timeoutMs: 28_000 },
-      { provider: 'openrouter', model: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', role: 'fallback', timeoutMs: 24_000 },
-      { provider: 'cloudflare', model: '@cf/qwen/qwen2.5-coder-32b-instruct', role: 'fallback', timeoutMs: 26_000 },
-      { provider: 'openrouter', model: 'z-ai/glm-5.3:free', role: 'fallback', timeoutMs: 24_000 },
-      { provider: 'groq', model: 'qwen/qwen3.8-27b', role: 'fallback', timeoutMs: 18_000 },
-      { provider: 'openrouter', model: 'openrouter/free', role: 'fallback', timeoutMs: 22_000 },
+      { provider: 'groq', model: 'openai/gpt-oss-120b', role: 'primary', timeoutMs: 16_000 },
+      { provider: 'groq', model: 'llama-3.3-70b-versatile', role: 'fallback', timeoutMs: 14_000 },
+      { provider: 'openrouter', model: 'recursive/flint-v1.1:free', role: 'fallback', timeoutMs: 18_000 },
+      { provider: 'cloudflare', model: '@cf/openai/gpt-oss-120b', role: 'fallback', timeoutMs: 18_000 },
+      { provider: 'openrouter', model: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', role: 'fallback', timeoutMs: 18_000 },
+      { provider: 'cloudflare', model: '@cf/qwen/qwen2.5-coder-32b-instruct', role: 'fallback', timeoutMs: 18_000 },
+      { provider: 'openrouter', model: 'z-ai/glm-5.3:free', role: 'fallback', timeoutMs: 18_000 },
+      { provider: 'groq', model: 'qwen/qwen3.8-27b', role: 'fallback', timeoutMs: 12_000 },
+      { provider: 'openrouter', model: 'openrouter/free', role: 'fallback', timeoutMs: 16_000 },
     ];
   } else if (mode === 'carbon') {
     raw = [
-      { provider: 'groq', model: 'openai/gpt-oss-120b', role: 'primary', timeoutMs: 24_000 },
-      { provider: 'openrouter', model: 'recursive/flint-v1.1:free', role: 'synthesis', timeoutMs: 26_000 },
-      { provider: 'cloudflare', model: '@cf/openai/gpt-oss-120b', role: 'fallback', timeoutMs: 28_000 },
-      { provider: 'openrouter', model: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', role: 'fallback', timeoutMs: 24_000 },
-      { provider: 'cloudflare', model: '@cf/google/gemma-4-26b-a4b-it', role: 'fallback', timeoutMs: 24_000 },
-      { provider: 'openrouter', model: 'z-ai/glm-5.3:free', role: 'fallback', timeoutMs: 24_000 },
-      { provider: 'groq', model: 'qwen/qwen3.8-27b', role: 'fallback', timeoutMs: 18_000 },
-      { provider: 'openrouter', model: 'openrouter/free', role: 'fallback', timeoutMs: 22_000 },
+      { provider: 'groq', model: 'openai/gpt-oss-120b', role: 'primary', timeoutMs: 16_000 },
+      { provider: 'groq', model: 'llama-3.3-70b-versatile', role: 'fallback', timeoutMs: 14_000 },
+      { provider: 'openrouter', model: 'recursive/flint-v1.1:free', role: 'fallback', timeoutMs: 18_000 },
+      { provider: 'cloudflare', model: '@cf/openai/gpt-oss-120b', role: 'fallback', timeoutMs: 18_000 },
+      { provider: 'openrouter', model: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', role: 'fallback', timeoutMs: 18_000 },
+      { provider: 'cloudflare', model: '@cf/google/gemma-4-26b-a4b-it', role: 'fallback', timeoutMs: 16_000 },
+      { provider: 'openrouter', model: 'z-ai/glm-5.3:free', role: 'fallback', timeoutMs: 18_000 },
+      { provider: 'groq', model: 'qwen/qwen3.8-27b', role: 'fallback', timeoutMs: 12_000 },
+      { provider: 'openrouter', model: 'openrouter/free', role: 'fallback', timeoutMs: 16_000 },
     ];
   } else if (mode === 'neon') {
     const viettelModel = secrets.viettelai?.model || DEFAULT_VIETTEL_AI_MODEL;
     if (classification.category === 'coding' || classification.category === 'ui_ux') {
       raw = [
-        { provider: 'viettelai', model: viettelModel, role: 'primary', timeoutMs: 36_000, pinned: true },
-        { provider: 'groq', model: 'openai/gpt-oss-120b', role: 'fallback', timeoutMs: 22_000 },
-        { provider: 'openrouter', model: 'recursive/flint-v1.1:free', role: 'fallback', timeoutMs: 24_000 },
-        { provider: 'cloudflare', model: '@cf/qwen/qwen2.5-coder-32b-instruct', role: 'fallback', timeoutMs: 26_000 },
-        { provider: 'cloudflare', model: '@cf/openai/gpt-oss-120b', role: 'fallback', timeoutMs: 26_000 },
-        { provider: 'openrouter', model: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', role: 'fallback', timeoutMs: 22_000 },
-        { provider: 'groq', model: 'qwen/qwen3.8-27b', role: 'fallback', timeoutMs: 18_000 },
-        { provider: 'openrouter', model: 'openrouter/free', role: 'fallback', timeoutMs: 22_000 },
+        { provider: 'viettelai', model: viettelModel, role: 'primary', timeoutMs: 24_000, pinned: true },
+        { provider: 'groq', model: 'openai/gpt-oss-120b', role: 'fallback', timeoutMs: 15_000 },
+        { provider: 'groq', model: 'llama-3.3-70b-versatile', role: 'fallback', timeoutMs: 13_000 },
+        { provider: 'openrouter', model: 'recursive/flint-v1.1:free', role: 'fallback', timeoutMs: 16_000 },
+        { provider: 'cloudflare', model: '@cf/qwen/qwen2.5-coder-32b-instruct', role: 'fallback', timeoutMs: 18_000 },
+        { provider: 'cloudflare', model: '@cf/openai/gpt-oss-120b', role: 'fallback', timeoutMs: 18_000 },
+        { provider: 'openrouter', model: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', role: 'fallback', timeoutMs: 16_000 },
+        { provider: 'groq', model: 'qwen/qwen3.8-27b', role: 'fallback', timeoutMs: 12_000 },
+        { provider: 'openrouter', model: 'openrouter/free', role: 'fallback', timeoutMs: 16_000 },
       ];
     } else {
       raw = [
-        { provider: 'viettelai', model: viettelModel, role: 'primary', timeoutMs: 36_000, pinned: true },
-        { provider: 'groq', model: 'openai/gpt-oss-120b', role: 'fallback', timeoutMs: 22_000 },
-        { provider: 'openrouter', model: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', role: 'fallback', timeoutMs: 22_000 },
-        { provider: 'cloudflare', model: '@cf/openai/gpt-oss-120b', role: 'fallback', timeoutMs: 26_000 },
-        { provider: 'openrouter', model: 'recursive/flint-v1.1:free', role: 'fallback', timeoutMs: 24_000 },
-        { provider: 'groq', model: 'qwen/qwen3.8-27b', role: 'fallback', timeoutMs: 18_000 },
-        { provider: 'openrouter', model: 'openrouter/free', role: 'fallback', timeoutMs: 22_000 },
+        { provider: 'viettelai', model: viettelModel, role: 'primary', timeoutMs: 24_000, pinned: true },
+        { provider: 'groq', model: 'openai/gpt-oss-120b', role: 'fallback', timeoutMs: 15_000 },
+        { provider: 'groq', model: 'llama-3.3-70b-versatile', role: 'fallback', timeoutMs: 13_000 },
+        { provider: 'openrouter', model: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', role: 'fallback', timeoutMs: 16_000 },
+        { provider: 'cloudflare', model: '@cf/openai/gpt-oss-120b', role: 'fallback', timeoutMs: 18_000 },
+        { provider: 'openrouter', model: 'recursive/flint-v1.1:free', role: 'fallback', timeoutMs: 16_000 },
+        { provider: 'groq', model: 'qwen/qwen3.8-27b', role: 'fallback', timeoutMs: 12_000 },
+        { provider: 'openrouter', model: 'openrouter/free', role: 'fallback', timeoutMs: 16_000 },
       ];
     }
   } else if (mode === 'helium') {
     raw = isComplexTask
       ? [
-          { provider: 'groq', model: 'openai/gpt-oss-120b', role: 'primary', timeoutMs: 20_000 },
-          { provider: 'openrouter', model: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', role: 'fallback', timeoutMs: 22_000 },
-          { provider: 'cloudflare', model: '@cf/google/gemma-4-26b-a4b-it', role: 'fallback', timeoutMs: 22_000 },
-          { provider: 'openrouter', model: 'recursive/flint-v1.1:free', role: 'fallback', timeoutMs: 24_000 },
-          { provider: 'groq', model: 'qwen/qwen3.8-27b', role: 'fallback', timeoutMs: 16_000 },
-          { provider: 'cloudflare', model: '@cf/zai-org/glm-4.7-flash', role: 'fallback', timeoutMs: 20_000 },
-          { provider: 'groq', model: 'openai/gpt-oss-20b', role: 'fallback', timeoutMs: 16_000 },
-          { provider: 'openrouter', model: 'openrouter/free', role: 'fallback', timeoutMs: 20_000 },
+          { provider: 'groq', model: 'openai/gpt-oss-120b', role: 'primary', timeoutMs: 14_000 },
+          { provider: 'groq', model: 'llama-3.3-70b-versatile', role: 'fallback', timeoutMs: 12_000 },
+          { provider: 'openrouter', model: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', role: 'fallback', timeoutMs: 16_000 },
+          { provider: 'cloudflare', model: '@cf/google/gemma-4-26b-a4b-it', role: 'fallback', timeoutMs: 15_000 },
+          { provider: 'openrouter', model: 'google/gemma-4-31b-it:free', role: 'fallback', timeoutMs: 16_000 },
+          { provider: 'groq', model: 'qwen/qwen3.8-27b', role: 'fallback', timeoutMs: 11_000 },
+          { provider: 'cloudflare', model: '@cf/zai-org/glm-4.7-flash', role: 'fallback', timeoutMs: 14_000 },
+          { provider: 'openrouter', model: 'openrouter/free', role: 'fallback', timeoutMs: 15_000 },
         ]
       : [
-          { provider: 'cloudflare', model: '@cf/google/gemma-4-26b-a4b-it', role: 'primary', timeoutMs: 22_000 },
-          { provider: 'groq', model: 'qwen/qwen3.8-27b', role: 'fallback', timeoutMs: 16_000 },
-          { provider: 'openrouter', model: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', role: 'fallback', timeoutMs: 20_000 },
-          { provider: 'groq', model: 'openai/gpt-oss-20b', role: 'fallback', timeoutMs: 16_000 },
-          { provider: 'cloudflare', model: '@cf/zai-org/glm-4.7-flash', role: 'fallback', timeoutMs: 20_000 },
-          { provider: 'openrouter', model: 'liquid/lfm-3-1.7b:free', role: 'fallback', timeoutMs: 18_000 },
-          { provider: 'groq', model: 'openai/gpt-oss-120b', role: 'fallback', timeoutMs: 20_000 },
-          { provider: 'openrouter', model: 'openrouter/free', role: 'fallback', timeoutMs: 20_000 },
+          { provider: 'groq', model: 'llama-3.3-70b-versatile', role: 'primary', timeoutMs: 12_000 },
+          { provider: 'cloudflare', model: '@cf/google/gemma-4-26b-a4b-it', role: 'fallback', timeoutMs: 14_000 },
+          { provider: 'groq', model: 'qwen/qwen3.8-27b', role: 'fallback', timeoutMs: 10_000 },
+          { provider: 'openrouter', model: 'google/gemma-4-31b-it:free', role: 'fallback', timeoutMs: 15_000 },
+          { provider: 'groq', model: 'openai/gpt-oss-20b', role: 'fallback', timeoutMs: 10_000 },
+          { provider: 'cloudflare', model: '@cf/zai-org/glm-4.7-flash', role: 'fallback', timeoutMs: 14_000 },
+          { provider: 'groq', model: 'openai/gpt-oss-120b', role: 'fallback', timeoutMs: 14_000 },
+          { provider: 'openrouter', model: 'openrouter/free', role: 'fallback', timeoutMs: 15_000 },
         ];
   } else {
-    // Hydrogen: ultra-fast response for everyday prompts, auto-escalating when prompt is hard
+    // Hydrogen: ultra-fast response on LPU / fast inference with strong 27B–70B quality
     raw = isComplexTask
       ? [
-          { provider: 'groq', model: 'qwen/qwen3.8-27b', role: 'primary', timeoutMs: 16_000 },
-          { provider: 'groq', model: 'openai/gpt-oss-120b', role: 'fallback', timeoutMs: 18_000 },
-          { provider: 'openrouter', model: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', role: 'fallback', timeoutMs: 20_000 },
-          { provider: 'cloudflare', model: '@cf/google/gemma-4-26b-a4b-it', role: 'fallback', timeoutMs: 20_000 },
-          { provider: 'openrouter', model: 'openrouter/free', role: 'fallback', timeoutMs: 18_000 },
+          { provider: 'groq', model: 'qwen/qwen3.8-27b', role: 'primary', timeoutMs: 11_000 },
+          { provider: 'groq', model: 'llama-3.3-70b-versatile', role: 'fallback', timeoutMs: 12_000 },
+          { provider: 'groq', model: 'openai/gpt-oss-120b', role: 'fallback', timeoutMs: 14_000 },
+          { provider: 'openrouter', model: 'google/gemma-4-31b-it:free', role: 'fallback', timeoutMs: 15_000 },
+          { provider: 'cloudflare', model: '@cf/google/gemma-4-26b-a4b-it', role: 'fallback', timeoutMs: 14_000 },
+          { provider: 'openrouter', model: 'openrouter/free', role: 'fallback', timeoutMs: 15_000 },
         ]
       : [
-          { provider: 'groq', model: 'qwen/qwen3.8-27b', role: 'primary', timeoutMs: 14_000 },
-          { provider: 'openrouter', model: 'liquid/lfm-3-1.7b:free', role: 'fallback', timeoutMs: 16_000 },
-          { provider: 'cloudflare', model: '@cf/zai-org/glm-4.7-flash', role: 'fallback', timeoutMs: 16_000 },
-          { provider: 'groq', model: 'openai/gpt-oss-20b', role: 'fallback', timeoutMs: 14_000 },
-          { provider: 'openrouter', model: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', role: 'fallback', timeoutMs: 18_000 },
-          { provider: 'openrouter', model: 'openrouter/free', role: 'fallback', timeoutMs: 18_000 },
-          { provider: 'groq', model: 'openai/gpt-oss-120b', role: 'fallback', timeoutMs: 18_000 },
+          { provider: 'groq', model: 'qwen/qwen3.8-27b', role: 'primary', timeoutMs: 10_000 },
+          { provider: 'groq', model: 'openai/gpt-oss-20b', role: 'fallback', timeoutMs: 10_000 },
+          { provider: 'groq', model: 'llama-3.3-70b-versatile', role: 'fallback', timeoutMs: 12_000 },
+          { provider: 'cloudflare', model: '@cf/zai-org/glm-4.7-flash', role: 'fallback', timeoutMs: 12_000 },
+          { provider: 'openrouter', model: 'google/gemma-4-31b-it:free', role: 'fallback', timeoutMs: 15_000 },
+          { provider: 'openrouter', model: 'openrouter/free', role: 'fallback', timeoutMs: 15_000 },
         ];
   }
 
@@ -510,7 +513,7 @@ export function buildCandidateChain(
 
   // Adaptive traffic balancing across healthy candidates:
   // Keeps pinned primary #1 when healthy (e.g. Viettel VAI-1.3 for Neon, Vision VL primary),
-  // while reordering non-pinned candidates dynamically by capability rank + live provider health/load penalty.
+  // while reordering non-pinned candidates dynamically by capability rank + live provider health/load/latency penalty.
   const scoredHealthy = healthy
     .map((candidate, idx) => {
       const baseRank = candidate.pinned && idx === 0 ? -10_000 : idx * 140;
@@ -610,6 +613,229 @@ async function invokeSingleCandidate(
   }
 }
 
+interface RunnerSpec {
+  id: string;
+  label: string;
+  providerLogId: TamiAiProviderId;
+  modelLogId: string;
+  isGemini?: boolean;
+  execute: (
+    signal: AbortSignal,
+    onDelta: ((chunk: string) => void) | undefined
+  ) => Promise<{
+    providerUsed: TamiAiProviderId | 'gemini';
+    modelUsed: string;
+    text: string;
+    latencyMs: number;
+  }>;
+}
+
+/**
+ * Runs a primary AI runner immediately and lazily hedges a diverse backup runner if the
+ * primary does not start streaming tokens (or complete in non-stream mode) within `hedgeDelayMs`,
+ * or immediately launches the backup if the primary errors before emitting output.
+ * Whichever candidate produces valid output first claims the stream and aborts the slower runner.
+ */
+async function executeWithHedgedRace(params: {
+  primary: RunnerSpec;
+  hedgeBackup?: RunnerSpec;
+  hedgeDelayMs: number;
+  stream: boolean;
+  onDelta?: (chunk: string) => void;
+  externalSignal?: AbortSignal;
+  attempts: SmartRouteFailureResult['attempts'];
+}): Promise<
+  | {
+      ok: true;
+      providerUsed: TamiAiProviderId | 'gemini';
+      modelUsed: string;
+      text: string;
+      latencyMs: number;
+    }
+  | { ok: false; emittedWinnerId: string | null }
+> {
+  if (!params.hedgeBackup) {
+    const controller = new AbortController();
+    const onExtAbort = () => controller.abort(params.externalSignal?.reason || new Error('CLIENT_ABORTED'));
+    params.externalSignal?.addEventListener('abort', onExtAbort, { once: true });
+    let emitted = false;
+    try {
+      const res = await params.primary.execute(
+        controller.signal,
+        params.stream && params.onDelta
+          ? (chunk) => {
+              if (chunk) emitted = true;
+              params.onDelta!(chunk);
+            }
+          : undefined
+      );
+      if (!params.primary.isGemini) {
+        recordProviderCallSuccess(params.primary.providerLogId, params.primary.modelLogId, res.latencyMs);
+      }
+      return { ok: true, ...res };
+    } catch (err: any) {
+      const status = typeof err?.status === 'number' ? err.status : 502;
+      const msg = err?.message || 'PROVIDER_CALL_FAILED';
+      if (!params.primary.isGemini) {
+        recordProviderCallError(params.primary.providerLogId, params.primary.modelLogId, msg, status);
+      }
+      params.attempts.push({
+        provider: params.primary.providerLogId,
+        model: params.primary.modelLogId,
+        error: msg,
+        status,
+      });
+      return { ok: false, emittedWinnerId: emitted ? params.primary.id : null };
+    } finally {
+      params.externalSignal?.removeEventListener('abort', onExtAbort);
+    }
+  }
+
+  return new Promise((resolve) => {
+    const runners: RunnerSpec[] = [params.primary, params.hedgeBackup!];
+    const controllers = runners.map(() => new AbortController());
+    let winnerIndex: number | null = null;
+    let settledCount = 0;
+    let startedBackup = false;
+    let resolved = false;
+    let hedgeTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const cleanup = () => {
+      if (hedgeTimer) {
+        clearTimeout(hedgeTimer);
+        hedgeTimer = null;
+      }
+      params.externalSignal?.removeEventListener('abort', onExtAbort);
+    };
+
+    const onExtAbort = () => {
+      controllers.forEach((c) => c.abort(params.externalSignal?.reason || new Error('CLIENT_ABORTED')));
+    };
+    if (params.externalSignal) {
+      if (params.externalSignal.aborted) {
+        cleanup();
+        resolve({ ok: false, emittedWinnerId: null });
+        return;
+      }
+      params.externalSignal.addEventListener('abort', onExtAbort, { once: true });
+    }
+
+    const totalExpected = () => (startedBackup ? 2 : 1);
+
+    const launchRunner = (index: number) => {
+      const spec = runners[index];
+      const ctrl = controllers[index];
+
+      const wrappedOnDelta =
+        params.stream && params.onDelta
+          ? (chunk: string) => {
+              if (!chunk) return;
+              if (winnerIndex === null) {
+                winnerIndex = index;
+                if (hedgeTimer) {
+                  clearTimeout(hedgeTimer);
+                  hedgeTimer = null;
+                }
+                controllers.forEach((c, idx) => {
+                  if (idx !== index) c.abort(new Error('HEDGE_LOST'));
+                });
+              }
+              if (winnerIndex === index) {
+                params.onDelta!(chunk);
+              }
+            }
+          : undefined;
+
+      spec
+        .execute(ctrl.signal, wrappedOnDelta)
+        .then((res) => {
+          if (resolved) return;
+          if (winnerIndex !== null && winnerIndex !== index) {
+            settledCount += 1;
+            if (settledCount >= totalExpected() && !resolved) {
+              resolved = true;
+              cleanup();
+              resolve({ ok: false, emittedWinnerId: runners[winnerIndex].id });
+            }
+            return;
+          }
+
+          winnerIndex = index;
+          resolved = true;
+          if (hedgeTimer) {
+            clearTimeout(hedgeTimer);
+            hedgeTimer = null;
+          }
+          controllers.forEach((c, idx) => {
+            if (idx !== index) c.abort(new Error('HEDGE_LOST'));
+          });
+          if (!spec.isGemini) {
+            recordProviderCallSuccess(spec.providerLogId, spec.modelLogId, res.latencyMs);
+          }
+          cleanup();
+          resolve({ ok: true, ...res });
+        })
+        .catch((err: any) => {
+          settledCount += 1;
+          if (resolved) return;
+
+          const wasAbortedByLoss =
+            (winnerIndex !== null && winnerIndex !== index) ||
+            String(err?.message || '').includes('HEDGE_LOST');
+          if (!wasAbortedByLoss) {
+            const status = typeof err?.status === 'number' ? err.status : 502;
+            const msg = err?.message || 'PROVIDER_CALL_FAILED';
+            if (!spec.isGemini) {
+              recordProviderCallError(spec.providerLogId, spec.modelLogId, msg, status);
+            }
+            params.attempts.push({
+              provider: spec.providerLogId,
+              model: spec.modelLogId,
+              error: msg,
+              status,
+            });
+          }
+
+          // If primary failed before backup started, fire backup immediately without waiting for timer!
+          if (index === 0 && !startedBackup && winnerIndex === null && !params.externalSignal?.aborted) {
+            startedBackup = true;
+            if (hedgeTimer) {
+              clearTimeout(hedgeTimer);
+              hedgeTimer = null;
+            }
+            launchRunner(1);
+            return;
+          }
+
+          if (winnerIndex === index) {
+            // Winner broke mid-stream -> stop waiting for cancelled runner
+            resolved = true;
+            cleanup();
+            resolve({ ok: false, emittedWinnerId: spec.id });
+            return;
+          }
+
+          if (settledCount >= totalExpected() && !resolved) {
+            resolved = true;
+            cleanup();
+            resolve({
+              ok: false,
+              emittedWinnerId: winnerIndex !== null ? runners[winnerIndex].id : null,
+            });
+          }
+        });
+    };
+
+    launchRunner(0);
+    hedgeTimer = setTimeout(() => {
+      if (!resolved && winnerIndex === null && !startedBackup && !params.externalSignal?.aborted) {
+        startedBackup = true;
+        launchRunner(1);
+      }
+    }, params.hedgeDelayMs);
+  });
+}
+
 export async function executeSmartAiRoute(
   params: SmartRouteExecutionParams
 ): Promise<SmartRouteExecutionResult | SmartRouteFailureResult> {
@@ -661,7 +887,6 @@ export async function executeSmartAiRoute(
       .trim();
     let finalImagePrompt = (cleanedPrompt || params.prompt.trim()).slice(0, 1200);
 
-    // Optimize Vietnamese prompts into clear English visual descriptions for FLUX/SDXL
     const hasVietnamese = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i.test(
       finalImagePrompt
     );
@@ -680,7 +905,7 @@ export async function executeSmartAiRoute(
         )[0];
         if (translator) {
           const translated = await invokeSingleCandidate(
-            { ...translator, timeoutMs: 5500 },
+            { ...translator, timeoutMs: 4500 },
             secrets,
             {
               messages: [
@@ -691,7 +916,7 @@ export async function executeSmartAiRoute(
                 },
                 { role: 'user', content: finalImagePrompt },
               ],
-              maxTokens: 160,
+              maxTokens: 140,
               temperature: 0.3,
               reasoningEffort: 'low',
               stream: false,
@@ -704,7 +929,7 @@ export async function executeSmartAiRoute(
           }
         }
       } catch {
-        // Silently keep cleaned original prompt if quick translation fails
+        // Silently keep cleaned original prompt
       }
     }
 
@@ -820,12 +1045,12 @@ export async function executeSmartAiRoute(
     effectiveMode === 'neon'
       ? 4096
       : effectiveMode === 'carbon'
-        ? 3600
+        ? 3800
         : effectiveMode === 'titanium'
-          ? 3400
+          ? 3600
           : effectiveMode === 'helium'
             ? 2400
-            : 1800;
+            : 1600;
 
   const maxTokens =
     reasoningLevel === 'ultra'
@@ -835,7 +1060,7 @@ export async function executeSmartAiRoute(
         : reasoningLevel === 'very_high'
           ? Math.max(baseMaxTokens, 4200)
           : reasoningLevel === 'none'
-            ? Math.min(baseMaxTokens, 1600)
+            ? Math.min(baseMaxTokens, 1400)
             : baseMaxTokens;
 
   const temperature =
@@ -848,8 +1073,8 @@ export async function executeSmartAiRoute(
           : effectiveMode === 'neon'
             ? 0.3
             : effectiveMode === 'carbon'
-              ? 0.4
-              : 0.65;
+              ? 0.35
+              : 0.6;
 
   const baseReasoningEffort: 'low' | 'medium' | 'high' =
     reasoningLevel === 'none' || reasoningLevel === 'low'
@@ -858,175 +1083,208 @@ export async function executeSmartAiRoute(
         ? 'medium'
         : 'high';
 
-  // Multi-model synthesis for Carbon OR Admin Max/Ultra reasoning when >=2 distinct candidates exist
-  const shouldSynthesize =
-    (effectiveMode === 'carbon' || reasoningLevel === 'max' || reasoningLevel === 'ultra') &&
-    !classification.requiresVision &&
-    params.prompt.trim().length >= 30 &&
-    candidates.length >= 2;
-
   const attempts: SmartRouteFailureResult['attempts'] = [];
 
-  if (shouldSynthesize) {
-    params.onStatus?.(
-      reasoningLevel === 'ultra'
-        ? 'Đang tối ưu Ultra & phối hợp đa mô hình...'
-        : 'Đang phân tích sâu và phối hợp mô hình...'
-    );
-    const primary = candidates[0];
-    const secondary = candidates.find(
-      (c) => c.provider !== primary.provider || c.model !== primary.model
-    );
+  params.onStatus?.(
+    reasoningLevel === 'ultra'
+      ? 'Đang kích hoạt Tami AI Ultra...'
+      : effectiveMode === 'titanium'
+        ? 'Đang phân tích bảo mật chuyên sâu...'
+        : effectiveMode === 'carbon' || reasoningLevel === 'max' || reasoningLevel === 'very_high'
+          ? 'Đang suy luận chuyên sâu...'
+          : 'Đang trả lời...'
+  );
 
-    if (secondary) {
-      const [r1, r2] = await Promise.allSettled([
-        invokeSingleCandidate(primary, secrets, {
-          messages,
-          maxTokens: 2400,
-          temperature: 0.4,
-          reasoningEffort: baseReasoningEffort,
-          stream: false,
-          signal: params.signal,
-        }),
-        invokeSingleCandidate(secondary, secrets, {
-          messages: [
-            { role: 'system', content: systemPrompt },
-            ...normalizedHistory,
-            {
-              role: 'user',
-              content: `Hãy đưa ra góc nhìn phân tích độc lập, các rủi ro kỹ thuật tiềm ẩn và đề xuất kiểm chứng cho yêu cầu sau:\n\n${finalUserMessage}`,
-            },
-          ],
-          maxTokens: 1800,
-          temperature: 0.35,
-          reasoningEffort: 'medium',
-          stream: false,
-          signal: params.signal,
-        }),
-      ]);
+  const makeProviderRunner = (
+    candidate: RouteCandidate,
+    effort: 'low' | 'medium' | 'high'
+  ): RunnerSpec => ({
+    id: `${candidate.provider}:${candidate.model}`,
+    label: candidate.model,
+    providerLogId: candidate.provider,
+    modelLogId: candidate.model,
+    execute: async (signal, onDelta) => {
+      const result = await invokeSingleCandidate(candidate, secrets, {
+        messages,
+        images: params.images,
+        maxTokens,
+        temperature,
+        reasoningEffort: effort,
+        stream: Boolean(params.stream && onDelta),
+        onDelta,
+        signal,
+      });
+      const shielded = sanitizeTamiIdentity(result.text) || result.text;
+      return {
+        providerUsed: result.provider,
+        modelUsed: result.model,
+        text: shielded,
+        latencyMs: result.latencyMs,
+      };
+    },
+  });
 
-      if (r1.status === 'fulfilled') {
-        recordProviderCallSuccess(primary.provider, primary.model, r1.value.latencyMs);
-      } else {
-        const err: any = r1.reason;
-        recordProviderCallError(primary.provider, primary.model, err?.message || 'Error', err?.status);
-        attempts.push({
-          provider: primary.provider,
-          model: primary.model,
-          error: err?.message || 'FAILED',
-          status: err?.status || 502,
-        });
+  const makeGeminiRunner = (preferFast: boolean): RunnerSpec => ({
+    id: 'gemini:smart',
+    label: 'gemini-4',
+    providerLogId: 'openrouter',
+    modelLogId: preferFast ? 'gemini-helium' : 'gemini-4-hydrogen',
+    isGemini: true,
+    execute: async (signal, onDelta) => {
+      const gemResult = await callGeminiSmartChat({
+        messages,
+        images: params.images,
+        mode: effectiveMode,
+        reasoningLevel,
+        difficulty: classification.difficulty,
+        category: classification.category,
+        preferFast,
+        stream: Boolean(params.stream && onDelta),
+        onDelta,
+        signal,
+      });
+      const shielded = sanitizeTamiIdentity(gemResult.text) || gemResult.text;
+      return {
+        providerUsed: 'gemini',
+        modelUsed: gemResult.model,
+        text: shielded,
+        latencyMs: gemResult.latencyMs,
+      };
+    },
+  });
+
+  // Decide whether Gemini 4 should lead directly or act as ultra-fast hedged backup
+  const primaryCandidate = candidates[0];
+  const shouldLeadWithGeminiPower =
+    hasGeminiFallback &&
+    (classification.requiresVision ||
+      (effectiveMode === 'carbon' || effectiveMode === 'titanium' || reasoningLevel === 'ultra' || reasoningLevel === 'max') ||
+      (effectiveMode === 'neon' && primaryCandidate?.provider !== 'viettelai') ||
+      !primaryCandidate ||
+      primaryCandidate.provider === 'openrouter');
+
+  const triedIds = new Set<string>();
+  let geminiAlreadyAttempted = false;
+
+  if (shouldLeadWithGeminiPower) {
+    const preferFastGemini =
+      !classification.requiresVision &&
+      (effectiveMode === 'hydrogen' ||
+        (effectiveMode === 'helium' &&
+          classification.difficulty !== 'advanced' &&
+          classification.difficulty !== 'extreme' &&
+          reasoningLevel !== 'high' &&
+          reasoningLevel !== 'very_high' &&
+          reasoningLevel !== 'max' &&
+          reasoningLevel !== 'ultra'));
+    const geminiRunner = makeGeminiRunner(preferFastGemini);
+    const hedgeCandidate = candidates.find((c) => !isModelOnCooldown(c.provider, c.model)) || candidates[0];
+    if (hedgeCandidate) triedIds.add(`${hedgeCandidate.provider}:${hedgeCandidate.model}`);
+    geminiAlreadyAttempted = true;
+
+    const hedgeDelayMs =
+      reasoningLevel === 'none' || reasoningLevel === 'low' || effectiveMode === 'hydrogen'
+        ? 1800
+        : classification.requiresVision || effectiveMode === 'carbon' || reasoningLevel === 'ultra'
+          ? 2800
+          : 2400;
+
+    const race = await executeWithHedgedRace({
+      primary: geminiRunner,
+      hedgeBackup: hedgeCandidate ? makeProviderRunner(hedgeCandidate, baseReasoningEffort) : undefined,
+      hedgeDelayMs,
+      stream: Boolean(params.stream && params.onDelta),
+      onDelta: params.onDelta,
+      externalSignal: params.signal,
+      attempts,
+    });
+
+    if (race.ok) {
+      return {
+        ok: true,
+        text: race.text,
+        providerUsed: race.providerUsed,
+        modelUsed: race.modelUsed,
+        category: classification.category,
+        difficulty: classification.difficulty,
+        failoverCount: attempts.length,
+        synthesized: false,
+        latencyMs: Date.now() - startMs,
+      };
+    }
+    if (race.emittedWinnerId) {
+      return {
+        ok: false,
+        code: 'ALL_PROVIDERS_FAILED',
+        message: 'Kết nối phản hồi bị gián đoạn giữa chừng. Bạn vui lòng thử lại nhé.',
+        attempts,
+      };
+    }
+  } else if (primaryCandidate) {
+    triedIds.add(`${primaryCandidate.provider}:${primaryCandidate.model}`);
+    // Pick a diverse backup runner (Gemini 4 if configured, else a different healthy provider)
+    let backupRunner: RunnerSpec | undefined;
+    if (hasGeminiFallback) {
+      geminiAlreadyAttempted = true;
+      const preferFastGemini =
+        effectiveMode === 'hydrogen' ||
+        reasoningLevel === 'none' ||
+        reasoningLevel === 'low' ||
+        (effectiveMode === 'helium' && reasoningLevel === 'medium');
+      backupRunner = makeGeminiRunner(preferFastGemini);
+    } else {
+      const alt = candidates.find(
+        (c) =>
+          c.provider !== primaryCandidate.provider &&
+          !isModelOnCooldown(c.provider, c.model)
+      );
+      if (alt) {
+        triedIds.add(`${alt.provider}:${alt.model}`);
+        backupRunner = makeProviderRunner(alt, baseReasoningEffort);
       }
+    }
 
-      if (r2.status === 'fulfilled') {
-        recordProviderCallSuccess(secondary.provider, secondary.model, r2.value.latencyMs);
-      } else {
-        const err: any = r2.reason;
-        recordProviderCallError(secondary.provider, secondary.model, err?.message || 'Error', err?.status);
-        attempts.push({
-          provider: secondary.provider,
-          model: secondary.model,
-          error: err?.message || 'FAILED',
-          status: err?.status || 502,
-        });
-      }
+    const hedgeDelayMs =
+      primaryCandidate.pinned && primaryCandidate.provider === 'viettelai'
+        ? 4200
+        : effectiveMode === 'hydrogen' || reasoningLevel === 'none' || reasoningLevel === 'low'
+          ? 1600
+          : 2600;
 
-      if (r1.status === 'fulfilled' && r2.status === 'fulfilled') {
-        params.onStatus?.('Đang tổng hợp kết quả cuối cùng...');
-        try {
-          const synthMessages: ProviderMessage[] = [
-            { role: 'system', content: systemPrompt },
-            {
-              role: 'user',
-              content: [
-                `Yêu cầu gốc của người dùng:\n${finalUserMessage}`,
-                `\n--- Bản phân tích #1 ---\n${r1.value.text}`,
-                `\n--- Bản phân tích & phản biện #2 ---\n${r2.value.text}`,
-                `\nHãy tổng hợp thành MỘT câu trả lời duy nhất hoàn chỉnh, chặt chẽ, loại bỏ trùng lặp và nêu rõ các quyết định kiến trúc quan trọng. Không đề cập đến việc có hai bản phân tích.`,
-              ].join('\n'),
-            },
-          ];
+    const race = await executeWithHedgedRace({
+      primary: makeProviderRunner(primaryCandidate, baseReasoningEffort),
+      hedgeBackup: backupRunner,
+      hedgeDelayMs,
+      stream: Boolean(params.stream && params.onDelta),
+      onDelta: params.onDelta,
+      externalSignal: params.signal,
+      attempts,
+    });
 
-          const synth = await invokeSingleCandidate(secondary, secrets, {
-            messages: synthMessages,
-            maxTokens,
-            temperature: 0.4,
-            reasoningEffort: 'medium',
-            stream: Boolean(params.stream && params.onDelta),
-            onDelta: params.onDelta,
-            signal: params.signal,
-          });
-          recordProviderCallSuccess(secondary.provider, secondary.model, synth.latencyMs);
-
-          return {
-            ok: true,
-            text: sanitizeTamiIdentity(synth.text) || synth.text,
-            providerUsed: synth.provider,
-            modelUsed: synth.model,
-            category: classification.category,
-            difficulty: classification.difficulty,
-            failoverCount: attempts.length,
-            synthesized: true,
-            latencyMs: Date.now() - startMs,
-          };
-        } catch {
-          const cleanPrimary = sanitizeTamiIdentity(r1.value.text) || r1.value.text;
-          if (params.onDelta) params.onDelta(cleanPrimary);
-          return {
-            ok: true,
-            text: cleanPrimary,
-            providerUsed: r1.value.provider,
-            modelUsed: r1.value.model,
-            category: classification.category,
-            difficulty: classification.difficulty,
-            failoverCount: attempts.length,
-            synthesized: false,
-            latencyMs: Date.now() - startMs,
-          };
-        }
-      } else if (r1.status === 'fulfilled') {
-        const cleanPrimary = sanitizeTamiIdentity(r1.value.text) || r1.value.text;
-        if (params.onDelta) params.onDelta(cleanPrimary);
-        return {
-          ok: true,
-          text: cleanPrimary,
-          providerUsed: r1.value.provider,
-          modelUsed: r1.value.model,
-          category: classification.category,
-          difficulty: classification.difficulty,
-          failoverCount: attempts.length,
-          synthesized: false,
-          latencyMs: Date.now() - startMs,
-        };
-      } else if (r2.status === 'fulfilled') {
-        const cleanSecondary = sanitizeTamiIdentity(r2.value.text) || r2.value.text;
-        if (params.onDelta) params.onDelta(cleanSecondary);
-        return {
-          ok: true,
-          text: cleanSecondary,
-          providerUsed: r2.value.provider,
-          modelUsed: r2.value.model,
-          category: classification.category,
-          difficulty: classification.difficulty,
-          failoverCount: attempts.length,
-          synthesized: false,
-          latencyMs: Date.now() - startMs,
-        };
-      }
+    if (race.ok) {
+      return {
+        ok: true,
+        text: race.text,
+        providerUsed: race.providerUsed,
+        modelUsed: race.modelUsed,
+        category: classification.category,
+        difficulty: classification.difficulty,
+        failoverCount: attempts.length,
+        synthesized: false,
+        latencyMs: Date.now() - startMs,
+      };
+    }
+    if (race.emittedWinnerId) {
+      return {
+        ok: false,
+        code: 'ALL_PROVIDERS_FAILED',
+        message: 'Kết nối phản hồi bị gián đoạn giữa chừng. Bạn vui lòng thử lại nhé.',
+        attempts,
+      };
     }
   }
 
-  // Adaptive multi-provider fallback execution with quota-aware traffic shifting
-  params.onStatus?.(
-    reasoningLevel === 'ultra'
-      ? 'Đang tối ưu Ultra hết công suất...'
-      : effectiveMode === 'titanium'
-        ? 'Đang phân tích bảo mật...'
-        : effectiveMode === 'carbon' || reasoningLevel === 'max' || reasoningLevel === 'very_high'
-          ? 'Đang suy luận chuyên sâu...'
-          : 'Đang suy nghĩ...'
-  );
-
+  // Remaining adaptive fallback loop across untried configured candidates
   for (let i = 0; i < candidates.length; i++) {
     if (params.signal?.aborted) {
       return {
@@ -1038,21 +1296,21 @@ export async function executeSmartAiRoute(
     }
 
     const candidate = candidates[i];
-    if (
-      attempts.some(
-        (a) => a.provider === candidate.provider && a.model === candidate.model
-      )
-    ) {
+    const cid = `${candidate.provider}:${candidate.model}`;
+    if (triedIds.has(cid)) {
       continue;
     }
+    triedIds.add(cid);
 
-    // If a prior candidate in the same request just exhausted provider quota/auth, skip remaining candidates of that provider right now
     const sameProviderRateLimitedNow = attempts.some(
       (a) =>
         a.provider === candidate.provider &&
         (a.status === 401 || a.status === 403 || a.status === 429) &&
-        attempts.filter((x) => x.provider === candidate.provider).length >= 1 &&
-        candidates.some((other) => other.provider !== candidate.provider && !attempts.some((a) => a.provider === other.provider && a.model === other.model))
+        candidates.some(
+          (other) =>
+            other.provider !== candidate.provider &&
+            !triedIds.has(`${other.provider}:${other.model}`)
+        )
     );
     if (sameProviderRateLimitedNow && isModelOnCooldown(candidate.provider, candidate.model)) {
       continue;
@@ -1062,7 +1320,6 @@ export async function executeSmartAiRoute(
       params.onStatus?.('Đang điều phối luồng xử lý dự phòng...');
     }
 
-    // On failover after a heavy attempt, use medium/low reasoning effort for reliable fast completion
     const attemptReasoningEffort: 'low' | 'medium' | 'high' =
       attempts.length >= 2 && baseReasoningEffort === 'high'
         ? 'medium'
@@ -1116,15 +1373,19 @@ export async function executeSmartAiRoute(
     }
   }
 
-  // Emergency Gemini fallback if all primary provider candidates failed (or none matched)
-  if (hasGeminiFallback && !params.signal?.aborted) {
+  // Final emergency Gemini fallback if not already attempted
+  if (hasGeminiFallback && !geminiAlreadyAttempted && !params.signal?.aborted) {
     try {
       if (attempts.length > 0) {
         params.onStatus?.('Đang điều phối sang máy chủ dự phòng...');
       }
-      const gemResult = await callGeminiEmergencyFallback({
+      const gemResult = await callGeminiSmartChat({
         messages,
         images: params.images,
+        mode: effectiveMode,
+        reasoningLevel,
+        difficulty: classification.difficulty,
+        category: classification.category,
         stream: Boolean(params.stream && params.onDelta),
         onDelta: params.onDelta,
         signal: params.signal,

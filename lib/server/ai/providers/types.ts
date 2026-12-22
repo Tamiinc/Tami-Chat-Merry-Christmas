@@ -126,11 +126,15 @@ export function extractOpenAiTextContent(content: unknown): string {
 }
 
 const STREAM_BRAND_PATTERN =
-  /\b(?:Viettel\s*AI|VAI[-_\s]?1\.3|VAI[-_\s]?LEGAL[-_\s]?1\.3|NVIDIA\s*Nemotron(?:\s*3(?:\.5)?(?:\s*Super|\s*Ultra|\s*Nano)?)?|PaLM\s*AI|GroqCloud|OpenRouter|Workers\s*AI)\b/gi;
+  /\b(?:Viettel\s*AI|VAI[-_\s]?1\.3|VAI[-_\s]?LEGAL[-_\s]?1\.3|NVIDIA\s*Nemotron(?:\s*3(?:\.5)?(?:\s*Super|\s*Ultra|\s*Nano)?)?|PaLM\s*AI|GroqCloud|OpenRouter|Workers\s*AI|Google\s*Gemini(?:\s*\d+(?:\.\d+)?)?)\b/gi;
 
-function sanitizeDeltaChunk(chunk: string): string {
+export function sanitizeStreamChunk(chunk: string): string {
   if (!chunk) return '';
   return chunk.replace(STREAM_BRAND_PATTERN, 'Tami AI');
+}
+
+function sanitizeDeltaChunk(chunk: string): string {
+  return sanitizeStreamChunk(chunk);
 }
 
 /**

@@ -78,6 +78,8 @@ interface LocalPlanStoreData {
 }
 
 const memoryUserPlans = new Map<string, StoredUserAiPlan>();
+const memoryUserPlansFetchedAt = new Map<string, number>();
+const USER_PLAN_CACHE_TTL_MS = 30_000;
 const memoryCodes = new Map<string, StoredAiPlanQrCode>();
 const codeMutexChains = new Map<string, Promise<unknown>>();
 let loadedLocalFile = false;
@@ -194,9 +196,39 @@ export function isPaidAiPlanId(val: unknown): val is PaidAiPlanId {
   return val === 'plus' || val === 'pro' || val === 'max' || val === 'business';
 }
 
-export async function getUserAiPlanRecord(uid: string): Promise<StoredUserAiPlan> {
+export async function getUserAiPlanRecord(
+  uid: string,
+  prefetchedUserData?: Record<string, any> | null
+): Promise<StoredUserAiPlan> {
   ensureLocalLoaded();
+  const nowMs = Date.now();
   const cached = memoryUserPlans.get(uid);
+  const cachedAt = memoryUserPlansFetchedAt.get(uid) || 0;
+
+  if (prefetchedUserData && typeof prefetchedUserData === 'object') {
+    const tierRaw = prefetchedUserData.aiPlanTier;
+    const planId: TamiAiPlanId = isValidTamiAiPlanId(tierRaw) ? tierRaw : 'free';
+    const rec: StoredUserAiPlan = {
+      uid,
+      planId,
+      activatedAtMs:
+        Number(prefetchedUserData.aiPlanActivatedAtMs || prefetchedUserData.aiPlanUpdatedAtMs) ||
+        (planId === 'free' ? 0 : nowMs),
+      updatedAtMs: Number(prefetchedUserData.aiPlanUpdatedAtMs) || (planId === 'free' ? 0 : nowMs),
+      sourceCodeId:
+        typeof prefetchedUserData.aiPlanSourceCodeId === 'string'
+          ? prefetchedUserData.aiPlanSourceCodeId
+          : null,
+    };
+    memoryUserPlans.set(uid, rec);
+    memoryUserPlansFetchedAt.set(uid, nowMs);
+    return rec;
+  }
+
+  if (cached && isValidTamiAiPlanId(cached.planId) && nowMs - cachedAt < USER_PLAN_CACHE_TTL_MS) {
+    return cached;
+  }
+
   const serviceToken = await getOptionalServiceAccountToken().catch(() => null);
 
   if (serviceToken) {
@@ -214,10 +246,12 @@ export async function getUserAiPlanRecord(uid: string): Promise<StoredUserAiPlan
               typeof snap.data.aiPlanSourceCodeId === 'string' ? snap.data.aiPlanSourceCodeId : null,
           };
           memoryUserPlans.set(uid, rec);
+          memoryUserPlansFetchedAt.set(uid, Date.now());
           persistLocalStore();
           return rec;
         }
       }
+      memoryUserPlansFetchedAt.set(uid, Date.now());
     } catch {
       // Fallback to local/memory record
     }
@@ -238,12 +272,13 @@ export async function getUserAiPlanRecord(uid: string): Promise<StoredUserAiPlan
 
 export async function getUserAiEntitlements(
   uid: string,
-  isAdmin: boolean
+  isAdmin: boolean,
+  prefetchedUserData?: Record<string, any> | null
 ): Promise<TamiAiEntitlements> {
   if (isAdmin) {
     return resolvePlanEntitlements('business', true);
   }
-  const rec = await getUserAiPlanRecord(uid);
+  const rec = await getUserAiPlanRecord(uid, prefetchedUserData);
   return resolvePlanEntitlements(rec.planId, false);
 }
 
@@ -264,6 +299,7 @@ export async function setUserAiPlan(params: {
     grantedByUid: params.grantedByUid || null,
   };
   memoryUserPlans.set(params.uid, rec);
+  memoryUserPlansFetchedAt.set(params.uid, nowMs);
   persistLocalStore();
 
   const serviceToken = await getOptionalServiceAccountToken().catch(() => null);
@@ -772,6 +808,7 @@ export async function redeemAiPlanQrActivation(params: {
 
 export function clearMemoryAiPlansForTesting(): void {
   memoryUserPlans.clear();
+  memoryUserPlansFetchedAt.clear();
   memoryCodes.clear();
   loadedLocalFile = true;
 }

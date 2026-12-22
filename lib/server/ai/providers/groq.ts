@@ -14,7 +14,7 @@ export interface GroqCredentials {
   apiKey: string;
 }
 
-const DEFAULT_TIMEOUT_MS = 30_000;
+const DEFAULT_TIMEOUT_MS = 18_000;
 const BASE_URL = 'https://api.groq.com/openai/v1';
 
 function extractErrorMsg(data: any, fallbackStatus: number): string {
@@ -54,7 +54,7 @@ export async function callGroqChat(
     const useStream = Boolean(params.stream && params.onDelta);
     const isGptOss = params.model.toLowerCase().includes('gpt-oss');
     const requestedMax = params.maxTokens ?? 2048;
-    const maxTokens = isGptOss ? Math.max(requestedMax, 1800) : requestedMax;
+    const maxTokens = isGptOss && params.reasoningEffort === 'high' ? Math.max(requestedMax, 2400) : requestedMax;
 
     const doFetch = async (withReasoningEffort: boolean) => {
       const body: Record<string, unknown> = {

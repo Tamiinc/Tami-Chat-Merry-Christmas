@@ -316,18 +316,19 @@ export async function reserveAiQuotaTurn(
   reservationId: string,
   entitlements?: TamiAiEntitlements
 ): Promise<ReserveQuotaResult> {
+  if (entitlements?.unlimited) {
+    const nowMs = Date.now();
+    const current = normalizeRecord(uid, memoryQuotaStore.get(uid) || null, nowMs);
+    memoryQuotaStore.set(uid, current);
+    return {
+      ok: true,
+      mode,
+      reservationId,
+      snapshot: buildQuotaSnapshot(current, nowMs, entitlements),
+    };
+  }
+
   return atomicUpdateUsage<ReserveQuotaResult>(uid, (current, nowMs) => {
-    if (entitlements?.unlimited) {
-      return {
-        next: null,
-        result: {
-          ok: true,
-          mode,
-          reservationId,
-          snapshot: buildQuotaSnapshot(current, nowMs, entitlements),
-        },
-      };
-    }
 
     if (current.unlockAtMs && nowMs < current.unlockAtMs) {
       const remainingMs = Math.max(0, current.unlockAtMs - nowMs);
