@@ -277,6 +277,24 @@ export interface BusinessAdminMember {
   addedBy: string;
 }
 
+export interface ProfileMusicStatus {
+  title: string;
+  artist?: string;
+  updatedAtMs?: number;
+}
+
+export interface ProfilePrivacySettings {
+  showLocation?: boolean;
+  showHometown?: boolean;
+  showBirthday?: boolean;
+  showWork?: boolean;
+  showEducation?: boolean;
+  showContact?: boolean;
+  showFriends?: boolean;
+  showFollowers?: boolean;
+  defaultPostPrivacy?: PostPrivacy;
+}
+
 export interface UserProfile {
   id: string;
   name: string;
@@ -285,6 +303,12 @@ export interface UserProfile {
   email: string;
   bio: string;
   location: string;
+  hometown?: string;
+  birthday?: string;
+  work?: string;
+  education?: string;
+  musicStatus?: ProfileMusicStatus | null;
+  profilePrivacy?: ProfilePrivacySettings;
   roleLabel: string;
   accountKind?: 'personal' | 'business';
   category?: string;
@@ -506,6 +530,7 @@ export interface PostItem {
   communityId?: string;
   communityName?: string;
   privacy: PostPrivacy;
+  postKind?: 'post' | 'reel';
   content: string;
   imageUrl?: string;
   media?: PostMediaItem[];

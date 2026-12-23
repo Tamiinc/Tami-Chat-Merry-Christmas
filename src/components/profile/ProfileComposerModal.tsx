@@ -48,6 +48,7 @@ import type {
 
 interface ProfileComposerModalProps {
   open: boolean;
+  initialMode?: 'post' | 'reel' | 'media';
   onClose: () => void;
   targetProfile: UserProfile;
   targetVerification?: UserVerificationSummary;
@@ -64,6 +65,7 @@ interface PendingUploadItem {
 
 export function ProfileComposerModal({
   open,
+  initialMode = 'post',
   onClose,
   targetProfile,
   targetVerification,
@@ -73,7 +75,12 @@ export function ProfileComposerModal({
 
   const draftScopeUid = `${currentUser.id}_${targetProfile.id}`;
   const [content, setContent] = useState('');
-  const [privacy, setPrivacy] = useState<PostPrivacy>('public');
+  const [postKind, setPostKind] = useState<'post' | 'reel'>(
+    initialMode === 'reel' ? 'reel' : 'post'
+  );
+  const [privacy, setPrivacy] = useState<PostPrivacy>(
+    targetProfile.profilePrivacy?.defaultPostPrivacy || 'public'
+  );
   const [communityId, setCommunityId] = useState('');
   const [media, setMedia] = useState<PostMediaItem[]>([]);
   const [uploads, setUploads] = useState<PendingUploadItem[]>([]);
@@ -95,13 +102,15 @@ export function ProfileComposerModal({
     if (!open) return;
     setViewMode('edit');
     setErrorMsg('');
+    setPostKind(initialMode === 'reel' ? 'reel' : 'post');
+    setPrivacy(targetProfile.profilePrivacy?.defaultPostPrivacy || 'public');
     const existing = loadPostDraft(draftScopeUid);
     if (existing && (existing.content.trim() || existing.media.length > 0)) {
       setHasSavedDraft(true);
     } else {
       setHasSavedDraft(false);
     }
-  }, [open, draftScopeUid]);
+  }, [open, draftScopeUid, initialMode, targetProfile.profilePrivacy?.defaultPostPrivacy]);
 
   const handleRestoreDraft = () => {
     const existing = loadPostDraft(draftScopeUid);
@@ -243,7 +252,10 @@ export function ProfileComposerModal({
           id: uploadId,
           url: res.secure_url,
           type: 'video',
-          name: res.name,
+          name:
+            postKind === 'reel' && !res.name?.startsWith('reel_')
+              ? `reel_${res.name || 'video.mp4'}`
+              : res.name,
           size: res.bytes,
           mimeType: res.mimeType,
           storagePath: res.storagePath,
@@ -252,7 +264,7 @@ export function ProfileComposerModal({
           provider: 'cloudinary',
           width: res.width,
           height: res.height,
-          format: res.format,
+          format: postKind === 'reel' ? 'reel' : res.format,
         },
       ]);
     } catch (err: any) {
@@ -346,21 +358,39 @@ export function ProfileComposerModal({
       setErrorMsg('Hãy nhập nội dung bài viết hoặc đính kèm ít nhất một tệp phương tiện.');
       return;
     }
+    if (postKind === 'reel' && !media.some((m) => m.type === 'video')) {
+      setErrorMsg('Reels cần đính kèm ít nhất 1 video ngắn.');
+      return;
+    }
     setSubmitting(true);
     setErrorMsg('');
     try {
+      const normalizedMedia =
+        postKind === 'reel'
+          ? media.map((m) =>
+              m.type === 'video'
+                ? {
+                    ...m,
+                    format: 'reel',
+                    name: m.name && !m.name.startsWith('reel_') ? `reel_${m.name}` : m.name || 'reel_video.mp4',
+                  }
+                : m
+            )
+          : media;
+
       await createPost(
         content.trim(),
         communityId || undefined,
         privacy,
-        media,
-        isBusinessAdmin ? targetProfile.id : undefined
+        normalizedMedia,
+        isBusinessAdmin ? targetProfile.id : undefined,
+        postKind
       );
       clearPostDraft(draftScopeUid);
       setContent('');
       setMedia([]);
       setCommunityId('');
-      setPrivacy('public');
+      setPrivacy(targetProfile.profilePrivacy?.defaultPostPrivacy || 'public');
       onClose();
     } catch (err: any) {
       setErrorMsg(err?.message || 'Không thể đăng bài viết lúc này.');
@@ -370,8 +400,45 @@ export function ProfileComposerModal({
   };
 
   return (
-    <Modal open={open} onClose={handleSafeClose} title="Đăng bài viết mới" maxWidthClass="max-w-xl">
+    <Modal
+      open={open}
+      onClose={handleSafeClose}
+      title={
+        postKind === 'reel'
+          ? 'Tạo Reels / Video ngắn'
+          : initialMode === 'media'
+            ? 'Đăng Ảnh / Video'
+            : 'Đăng bài viết mới'
+      }
+      maxWidthClass="max-w-xl"
+      darkSurface
+    >
       <div className="space-y-4 max-h-[75vh] overflow-y-auto pr-1">
+        <div className="inline-flex p-1 rounded-xl bg-[#121212] border border-white/[0.08] gap-1 text-xs">
+          <button
+            type="button"
+            onClick={() => setPostKind('post')}
+            className={`min-h-[30px] px-3 rounded-lg font-bold transition-all ${
+              postKind === 'post'
+                ? 'tami-fire-gradient text-white'
+                : 'text-[#9ca3af] hover:text-white'
+            }`}
+          >
+            Bài viết thường
+          </button>
+          <button
+            type="button"
+            onClick={() => setPostKind('reel')}
+            className={`min-h-[30px] px-3 rounded-lg font-bold transition-all ${
+              postKind === 'reel'
+                ? 'tami-fire-gradient text-white'
+                : 'text-[#9ca3af] hover:text-white'
+            }`}
+          >
+            Reels / Video ngắn
+          </button>
+        </div>
+
         {isBusinessAdmin && (
           <div className="p-3 rounded-2xl tami-gradient-soft border border-[#22C55E]/30 flex items-center gap-2 text-xs font-semibold text-[var(--tami-text-primary)]">
             <Building2 strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#16A34A] dark:text-[#4ADE80] shrink-0" />

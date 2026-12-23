@@ -78,13 +78,14 @@ export function ProfileMediaTab({ posts, journals }: ProfileMediaTabProps) {
   }, [items, filter]);
 
   return (
-    <div className="space-y-4">
+    <div className="px-4 py-4 space-y-4 bg-[#000000]">
       {items.length > 0 && (
         <LiquidGlassSegmentedDock<'all' | 'image' | 'video'>
           ariaLabel="Lọc ảnh và video"
           size="xs"
           fullWidth={false}
           equalWidth={false}
+          tone="dark"
           value={filter}
           onChange={setFilter}
           options={[
@@ -108,13 +109,13 @@ export function ProfileMediaTab({ posts, journals }: ProfileMediaTabProps) {
           description="Hình ảnh và video từ các bài viết hoặc nhật ký hiển thị trên hồ sơ sẽ xuất hiện tại đây."
         />
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
           {filtered.map((item) => (
             <button
               key={item.id}
               type="button"
               onClick={() => setPreviewItem(item)}
-              className="group relative aspect-square rounded-2xl overflow-hidden border border-[var(--tami-glass-border)] bg-black/25 text-left"
+              className="group relative aspect-square rounded-2xl overflow-hidden border border-white/[0.08] bg-[#121212] text-left"
             >
               {item.type === 'video' ? (
                 <>
@@ -125,8 +126,8 @@ export function ProfileMediaTab({ posts, journals }: ProfileMediaTabProps) {
                     preload="metadata"
                     className="w-full h-full object-cover"
                   />
-                  <span className="absolute top-2 right-2 px-2 py-1 rounded-lg bg-black/70 text-white text-[10px] font-bold inline-flex items-center gap-1">
-                    <Film className="w-3 h-3" />
+                  <span className="absolute top-2 right-2 px-2 py-1 rounded-lg bg-black/75 text-white text-[10px] font-bold inline-flex items-center gap-1">
+                    <Film className="w-3 h-3 text-[#FB923C]" />
                     <span>Video</span>
                   </span>
                 </>
@@ -138,7 +139,7 @@ export function ProfileMediaTab({ posts, journals }: ProfileMediaTabProps) {
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                 />
               )}
-              <div className="absolute inset-x-0 bottom-0 p-2 bg-gradient-to-t from-black/75 via-black/30 to-transparent opacity-0 group-hover:opacity-100 transition-opacity">
+              <div className="absolute inset-x-0 bottom-0 p-2 bg-gradient-to-t from-black/80 via-black/30 to-transparent opacity-0 group-hover:opacity-100 transition-opacity">
                 <p className="text-[10px] font-bold text-white truncate">
                   {item.sourceType === 'journal' ? 'Nhật ký' : 'Bài viết'} · {item.timeLabel}
                 </p>
@@ -153,6 +154,7 @@ export function ProfileMediaTab({ posts, journals }: ProfileMediaTabProps) {
         onClose={() => setPreviewItem(null)}
         title={previewItem?.sourceType === 'journal' ? 'Ảnh / Video từ Nhật ký' : 'Ảnh / Video từ Bài viết'}
         maxWidthClass="max-w-2xl"
+        darkSurface
       >
         {previewItem && (
           <div className="space-y-3 max-h-[75vh] overflow-y-auto pr-1">

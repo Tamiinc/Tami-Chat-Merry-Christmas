@@ -75,7 +75,7 @@ export function ProfileShareModal({
   const shareableConvs = conversations.filter((c) => !c.id.startsWith('conv-')).slice(0, 8);
 
   return (
-    <Modal open={open} onClose={onClose} title="Chia sẻ hồ sơ" maxWidthClass="max-w-md">
+    <Modal open={open} onClose={onClose} title="Chia sẻ hồ sơ" maxWidthClass="max-w-md" darkSurface>
       <div className="space-y-4 max-h-[75vh] overflow-y-auto pr-1 text-xs">
         <div className="p-3.5 rounded-2xl tami-glass-subtle flex items-center gap-3">
           <Avatar src={profile.avatarUrl} name={displayName} size="md" />

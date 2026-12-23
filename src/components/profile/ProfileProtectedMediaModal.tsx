@@ -328,11 +328,11 @@ export function ProfileProtectedMediaModal({
               onDragStart={(e) => e.preventDefault()}
               onCopy={(e) => e.preventDefault()}
               style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
-              className="relative w-[min(90vw,390px)] rounded-[36px] bg-white text-slate-900 p-4 sm:p-5 shadow-[0_32px_90px_-18px_rgba(0,0,0,0.72)] border border-white/80 select-none"
+              className="relative w-[min(90vw,390px)] rounded-[36px] bg-[#121212] text-white p-4 sm:p-5 shadow-[0_32px_90px_-18px_rgba(0,0,0,0.88)] border border-white/15 select-none"
             >
               {/* Inner Rounded Square Image Container */}
               <div
-                className={`relative w-full overflow-hidden rounded-[26px] bg-slate-100 shadow-inner ${
+                className={`relative w-full overflow-hidden rounded-[26px] bg-black shadow-inner ${
                   mediaType === 'avatar' ? 'aspect-square' : 'aspect-[4/3]'
                 }`}
               >
@@ -414,10 +414,10 @@ export function ProfileProtectedMediaModal({
               <div className="pt-4 pb-1 px-2 flex flex-col items-center text-center space-y-1.5">
                 <SoftRoundedPadlockIcon size={36} />
                 <div className="space-y-0.5">
-                  <p className="text-[15px] font-extrabold text-slate-900 tracking-tight">
+                  <p className="text-[15px] font-extrabold text-white tracking-tight">
                     Hình ảnh đã được mã hóa
                   </p>
-                  <p className="text-xs font-medium text-slate-500 leading-relaxed">
+                  <p className="text-xs font-medium text-[#9ca3af] leading-relaxed">
                     Không thể chụp ảnh và quay màn hình
                   </p>
                 </div>

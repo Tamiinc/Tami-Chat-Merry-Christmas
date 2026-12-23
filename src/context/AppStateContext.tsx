@@ -277,7 +277,8 @@ interface AppStateContextValue {
     communityId?: string,
     privacy?: PostPrivacy,
     media?: PostMediaItem[],
-    targetAuthorId?: string
+    targetAuthorId?: string,
+    postKind?: 'post' | 'reel'
   ) => Promise<void>;
   editPost: (
     postId: string,
@@ -2522,7 +2523,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     communityId?: string,
     privacy: PostPrivacy = 'public',
     media: PostMediaItem[] = [],
-    targetAuthorId?: string
+    targetAuthorId?: string,
+    postKind?: 'post' | 'reel'
   ) => {
     await auth.authStateReady();
     const firebaseUser = auth.currentUser;
@@ -2544,6 +2546,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         communityId: selectedCommunity?.id,
         communityName: selectedCommunity?.name,
         targetAuthorId,
+        postKind,
       });
       pushToast(dict.home.postCreatedToast, 'success');
     } catch (err: any) {

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Building2,
   Link2,
+  Lock,
   Plus,
   Search,
   ShieldCheck,
@@ -12,42 +13,45 @@ import { Modal } from '@/src/components/ui/Modal';
 import { LiquidGlassSegmentedDock } from '@/src/components/ui/LiquidGlassSegmentedDock';
 import { GradientButton } from '@/src/components/ui/GradientButton';
 import { Avatar } from '@/src/components/ui/Avatar';
+import { IOSToggleSwitch } from '@/src/components/ui/IOSToggleSwitch';
 import { TAMI_ICON_STROKE } from '@/src/components/ui/TamiIcons';
 import {
   clampName,
   normalizeUsername,
   sanitizeProfileHttpUrl,
   searchRegisteredUsers,
+  type MutableProfilePatch,
 } from '@/src/lib/firebase/authService';
 import type {
   BusinessAdminMember,
   BusinessAdminRole,
+  PostPrivacy,
+  PresencePrivacy,
   ProfileLinkItem,
   ProfileLinkKind,
+  ProfilePrivacySettings,
   UserProfile,
 } from '@/src/types/tami';
 
 interface ProfileEditModalProps {
   open: boolean;
-  initialSection?: 'info' | 'links' | 'business';
+  initialSection?: 'info' | 'links' | 'privacy' | 'business';
   onClose: () => void;
   profile: UserProfile;
-  onSave: (patch: {
-    name: string;
-    username: string;
-    accountKind: 'personal' | 'business';
-    category: string;
-    roleLabel: string;
-    bio: string;
-    location: string;
-    publicContact: string;
-    website: string;
-    links: ProfileLinkItem[];
-    featuredLink: ProfileLinkItem | null;
-    importantNotice: string;
-    businessAdmins: BusinessAdminMember[];
-  }) => Promise<void>;
+  onSave: (patch: MutableProfilePatch) => Promise<void>;
 }
+
+const DEFAULT_PRIVACY: Required<ProfilePrivacySettings> = {
+  showLocation: true,
+  showHometown: true,
+  showBirthday: true,
+  showWork: true,
+  showEducation: true,
+  showContact: true,
+  showFriends: true,
+  showFollowers: true,
+  defaultPostPrivacy: 'public',
+};
 
 export function ProfileEditModal({
   open,
@@ -56,13 +60,17 @@ export function ProfileEditModal({
   profile,
   onSave,
 }: ProfileEditModalProps) {
-  const [section, setSection] = useState<'info' | 'links' | 'business'>(initialSection);
+  const [section, setSection] = useState<'info' | 'links' | 'privacy' | 'business'>(initialSection);
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
   const [accountKind, setAccountKind] = useState<'personal' | 'business'>('personal');
   const [category, setCategory] = useState('');
   const [bio, setBio] = useState('');
   const [location, setLocation] = useState('');
+  const [hometown, setHometown] = useState('');
+  const [birthday, setBirthday] = useState('');
+  const [work, setWork] = useState('');
+  const [education, setEducation] = useState('');
   const [publicContact, setPublicContact] = useState('');
   const [website, setWebsite] = useState('');
   const [links, setLinks] = useState<ProfileLinkItem[]>([]);
@@ -70,6 +78,12 @@ export function ProfileEditModal({
   const [featuredLinkUrl, setFeaturedLinkUrl] = useState('');
   const [importantNotice, setImportantNotice] = useState('');
   const [businessAdmins, setBusinessAdmins] = useState<BusinessAdminMember[]>([]);
+
+  // Privacy toggles
+  const [profilePrivacy, setProfilePrivacy] = useState<Required<ProfilePrivacySettings>>(DEFAULT_PRIVACY);
+  const [protectProfileMedia, setProtectProfileMedia] = useState(true);
+  const [presencePrivacy, setPresencePrivacy] = useState<PresencePrivacy>('everyone');
+  const [allowEmailSearch, setAllowEmailSearch] = useState(true);
 
   // New link draft
   const [newLinkLabel, setNewLinkLabel] = useState('');
@@ -95,6 +109,10 @@ export function ProfileEditModal({
     setCategory(profile.category || profile.roleLabel || '');
     setBio(profile.bio || '');
     setLocation(profile.location || '');
+    setHometown(profile.hometown || '');
+    setBirthday(profile.birthday || '');
+    setWork(profile.work || '');
+    setEducation(profile.education || '');
     setPublicContact(profile.publicContact || '');
     setWebsite(profile.website || '');
     setLinks(profile.links ? [...profile.links] : []);
@@ -102,6 +120,13 @@ export function ProfileEditModal({
     setFeaturedLinkUrl(profile.featuredLink?.url || '');
     setImportantNotice(profile.importantNotice || '');
     setBusinessAdmins(profile.businessAdmins ? [...profile.businessAdmins] : []);
+    setProfilePrivacy({
+      ...DEFAULT_PRIVACY,
+      ...(profile.profilePrivacy || {}),
+    });
+    setProtectProfileMedia(profile.protectProfileMedia !== false);
+    setPresencePrivacy(profile.presencePrivacy || 'everyone');
+    setAllowEmailSearch(profile.allowEmailSearch !== false);
     setAdminQuery('');
     setAdminSearchResults([]);
     setErrorMsg('');
@@ -220,12 +245,20 @@ export function ProfileEditModal({
         roleLabel: category.trim().slice(0, 80) || profile.roleLabel || 'Thành viên Tami',
         bio: bio.trim().slice(0, 500),
         location: location.trim().slice(0, 100),
+        hometown: hometown.trim().slice(0, 100),
+        birthday: birthday.trim().slice(0, 60),
+        work: work.trim().slice(0, 120),
+        education: education.trim().slice(0, 120),
         publicContact: publicContact.trim().slice(0, 120),
         website: websiteTrimmed ? sanitizeProfileHttpUrl(websiteTrimmed) || '' : '',
         links,
         featuredLink,
         importantNotice: importantNotice.trim().slice(0, 320),
         businessAdmins,
+        profilePrivacy,
+        protectProfileMedia,
+        presencePrivacy,
+        allowEmailSearch,
       });
       onClose();
     } catch (err: any) {
@@ -236,24 +269,35 @@ export function ProfileEditModal({
   };
 
   return (
-    <Modal open={open} onClose={() => !saving && onClose()} title="Chỉnh sửa hồ sơ" maxWidthClass="max-w-xl">
+    <Modal
+      open={open}
+      onClose={() => !saving && onClose()}
+      title="Chỉnh sửa trang cá nhân"
+      maxWidthClass="max-w-xl"
+      darkSurface
+    >
       <form onSubmit={handleSubmit} className="space-y-4 max-h-[75vh] overflow-y-auto pr-1 text-xs">
-        {/* Section Tabs */}
-        <LiquidGlassSegmentedDock<'info' | 'links' | 'business'>
+        <LiquidGlassSegmentedDock<'info' | 'links' | 'privacy' | 'business'>
           ariaLabel="Mục chỉnh sửa hồ sơ"
           size="xs"
           fullWidth={false}
           equalWidth={false}
+          tone="dark"
           className="max-w-full overflow-x-auto no-scrollbar"
           value={section}
           onChange={setSection}
           options={[
-            { id: 'info', label: 'Thông tin chung' },
-            { id: 'links', label: 'Liên kết & Nổi bật' },
+            { id: 'info', label: 'Giới thiệu' },
+            { id: 'links', label: 'Liên kết' },
+            {
+              id: 'privacy',
+              label: 'Quyền riêng tư',
+              icon: <Lock className="w-3.5 h-3.5 text-[#FB923C]" />,
+            },
             {
               id: 'business',
-              label: 'Trang doanh nghiệp',
-              icon: <Building2 className="w-3.5 h-3.5 text-[#16A34A] dark:text-[#4ADE80]" />,
+              label: 'Doanh nghiệp',
+              icon: <Building2 className="w-3.5 h-3.5 text-[#FACC15]" />,
             },
           ]}
         />
@@ -262,99 +306,137 @@ export function ProfileEditModal({
           <div className="space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
-                <label className="block font-bold text-[var(--tami-text-secondary)]">
-                  Tên hiển thị *
-                </label>
+                <label className="block font-bold text-[#d4d4d8]">Tên hiển thị *</label>
                 <input
                   type="text"
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full min-h-[38px] px-3 rounded-xl tami-glass-subtle text-sm text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+                  className="w-full min-h-[38px] px-3 rounded-xl bg-[#121212] border border-white/10 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#F97316]"
                 />
               </div>
               <div className="space-y-1">
-                <label className="block font-bold text-[var(--tami-text-secondary)]">
-                  Tên người dùng (@username) *
-                </label>
+                <label className="block font-bold text-[#d4d4d8]">Tên người dùng (@username) *</label>
                 <input
                   type="text"
                   required
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  className="w-full min-h-[38px] px-3 rounded-xl tami-glass-subtle text-sm text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+                  className="w-full min-h-[38px] px-3 rounded-xl bg-[#121212] border border-white/10 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#F97316]"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
-                <label className="block font-bold text-[var(--tami-text-secondary)]">
-                  Loại trang
-                </label>
+                <label className="block font-bold text-[#d4d4d8]">Loại trang</label>
                 <select
                   value={accountKind}
                   onChange={(e) => setAccountKind(e.target.value as 'personal' | 'business')}
-                  className="w-full min-h-[38px] px-3 rounded-xl tami-glass-subtle text-xs font-bold text-[var(--tami-text-primary)]"
+                  className="w-full min-h-[38px] px-3 rounded-xl bg-[#121212] border border-white/10 text-xs font-bold text-white"
                 >
                   <option value="personal">Trang cá nhân</option>
                   <option value="business">Trang doanh nghiệp / Thương hiệu</option>
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="block font-bold text-[var(--tami-text-secondary)]">
-                  {accountKind === 'business' ? 'Ngành nghề / Lĩnh vực' : 'Nghề nghiệp / Danh mục'}
+                <label className="block font-bold text-[#d4d4d8]">
+                  {accountKind === 'business' ? 'Ngành nghề / Lĩnh vực' : 'Vai trò / Danh mục'}
                 </label>
                 <input
                   type="text"
                   maxLength={100}
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
-                  placeholder="Ví dụ: Công nghệ, Thiết kế, Nhà sáng tạo..."
-                  className="w-full min-h-[38px] px-3 rounded-xl tami-glass-subtle text-xs text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+                  placeholder="Ví dụ: Người sáng tạo nội dung số"
+                  className="w-full min-h-[38px] px-3 rounded-xl bg-[#121212] border border-white/10 text-xs text-white focus:outline-none focus:ring-2 focus:ring-[#F97316]"
                 />
               </div>
             </div>
 
             <div className="space-y-1">
-              <label className="block font-bold text-[var(--tami-text-secondary)]">
-                Giới thiệu
-              </label>
+              <label className="block font-bold text-[#d4d4d8]">Tiểu sử</label>
               <textarea
                 rows={3}
                 maxLength={500}
                 value={bio}
                 onChange={(e) => setBio(e.target.value)}
-                placeholder="Giới thiệu ngắn gọn về bạn hoặc doanh nghiệp..."
-                className="w-full p-3 rounded-xl tami-glass-subtle text-sm text-[var(--tami-text-primary)] resize-none focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+                placeholder="Giới thiệu ngắn gọn về bạn..."
+                className="w-full p-3 rounded-xl bg-[#121212] border border-white/10 text-sm text-white resize-none focus:outline-none focus:ring-2 focus:ring-[#F97316]"
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
-                <label className="block font-bold text-[var(--tami-text-secondary)]">
-                  Khu vực / Địa chỉ (để trống để ẩn)
-                </label>
+                <label className="block font-bold text-[#d4d4d8]">Sống tại</label>
                 <input
                   type="text"
                   maxLength={100}
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
-                  placeholder="TP. Hồ Chí Minh"
-                  className="w-full min-h-[38px] px-3 rounded-xl tami-glass-subtle text-xs text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+                  placeholder="TP. Hồ Chí Minh, Vietnam"
+                  className="w-full min-h-[38px] px-3 rounded-xl bg-[#121212] border border-white/10 text-xs text-white focus:outline-none focus:ring-2 focus:ring-[#F97316]"
                 />
               </div>
               <div className="space-y-1">
-                <label className="block font-bold text-[var(--tami-text-secondary)]">
-                  Liên hệ công khai (Email / Hotline)
-                </label>
+                <label className="block font-bold text-[#d4d4d8]">Đến từ (Quê quán)</label>
+                <input
+                  type="text"
+                  maxLength={100}
+                  value={hometown}
+                  onChange={(e) => setHometown(e.target.value)}
+                  placeholder="Hà Nội / Vinh / Đà Nẵng..."
+                  className="w-full min-h-[38px] px-3 rounded-xl bg-[#121212] border border-white/10 text-xs text-white focus:outline-none focus:ring-2 focus:ring-[#F97316]"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="block font-bold text-[#d4d4d8]">Ngày sinh</label>
+                <input
+                  type="text"
+                  maxLength={60}
+                  value={birthday}
+                  onChange={(e) => setBirthday(e.target.value)}
+                  placeholder="Ví dụ: 20 tháng 4, 1995"
+                  className="w-full min-h-[38px] px-3 rounded-xl bg-[#121212] border border-white/10 text-xs text-white focus:outline-none focus:ring-2 focus:ring-[#F97316]"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="block font-bold text-[#d4d4d8]">Làm việc tại</label>
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={work}
+                  onChange={(e) => setWork(e.target.value)}
+                  placeholder="Ví dụ: Studio Tami / Tự do"
+                  className="w-full min-h-[38px] px-3 rounded-xl bg-[#121212] border border-white/10 text-xs text-white focus:outline-none focus:ring-2 focus:ring-[#F97316]"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="block font-bold text-[#d4d4d8]">Học tại</label>
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={education}
+                  onChange={(e) => setEducation(e.target.value)}
+                  placeholder="Trường / Chuyên ngành"
+                  className="w-full min-h-[38px] px-3 rounded-xl bg-[#121212] border border-white/10 text-xs text-white focus:outline-none focus:ring-2 focus:ring-[#F97316]"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="block font-bold text-[#d4d4d8]">Liên hệ công khai</label>
                 <input
                   type="text"
                   maxLength={120}
                   value={publicContact}
                   onChange={(e) => setPublicContact(e.target.value)}
                   placeholder="contact@example.com"
-                  className="w-full min-h-[38px] px-3 rounded-xl tami-glass-subtle text-xs text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+                  className="w-full min-h-[38px] px-3 rounded-xl bg-[#121212] border border-white/10 text-xs text-white focus:outline-none focus:ring-2 focus:ring-[#F97316]"
                 />
               </div>
             </div>
@@ -364,32 +446,30 @@ export function ProfileEditModal({
         {section === 'links' && (
           <div className="space-y-4">
             <div className="space-y-1">
-              <label className="block font-bold text-[var(--tami-text-secondary)]">
-                Website chính
-              </label>
+              <label className="block font-bold text-[#d4d4d8]">Website chính</label>
               <input
                 type="url"
                 value={website}
                 onChange={(e) => setWebsite(e.target.value)}
                 placeholder="https://website-cua-ban.com"
-                className="w-full min-h-[38px] px-3 rounded-xl tami-glass-subtle text-xs text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+                className="w-full min-h-[38px] px-3 rounded-xl bg-[#121212] border border-white/10 text-xs text-white focus:outline-none focus:ring-2 focus:ring-[#F97316]"
               />
             </div>
 
-            <div className="p-3 rounded-2xl tami-glass-subtle space-y-2.5">
-              <p className="font-bold text-[var(--tami-text-primary)] flex items-center gap-1.5">
-                <Link2 className="w-3.5 h-3.5 text-[#16A34A] dark:text-[#4ADE80]" />
+            <div className="p-3 rounded-2xl bg-[#121212] border border-white/[0.08] space-y-2.5">
+              <p className="font-bold text-white flex items-center gap-1.5">
+                <Link2 className="w-3.5 h-3.5 text-[#FB923C]" />
                 <span>Danh sách liên kết công khai ({links.length}/8)</span>
               </p>
 
               {links.map((item) => (
                 <div
                   key={item.id}
-                  className="flex items-center justify-between gap-2 p-2 rounded-xl bg-black/15"
+                  className="flex items-center justify-between gap-2 p-2 rounded-xl bg-white/[0.04]"
                 >
                   <div className="min-w-0">
-                    <p className="font-bold truncate">{item.label}</p>
-                    <p className="text-[11px] text-[var(--tami-text-muted)] truncate">{item.url}</p>
+                    <p className="font-bold text-white truncate">{item.label}</p>
+                    <p className="text-[11px] text-[#9ca3af] truncate">{item.url}</p>
                   </div>
                   <button
                     type="button"
@@ -408,20 +488,20 @@ export function ProfileEditModal({
                   value={newLinkLabel}
                   onChange={(e) => setNewLinkLabel(e.target.value)}
                   placeholder="Tên hiển thị"
-                  className="min-h-[34px] px-2.5 rounded-xl tami-glass text-xs"
+                  className="min-h-[34px] px-2.5 rounded-xl bg-[#181818] border border-white/10 text-xs text-white"
                 />
                 <input
                   type="text"
                   value={newLinkUrl}
                   onChange={(e) => setNewLinkUrl(e.target.value)}
                   placeholder="https://..."
-                  className="min-h-[34px] px-2.5 rounded-xl tami-glass text-xs"
+                  className="min-h-[34px] px-2.5 rounded-xl bg-[#181818] border border-white/10 text-xs text-white"
                 />
                 <div className="flex gap-1.5">
                   <select
                     value={newLinkKind}
                     onChange={(e) => setNewLinkKind(e.target.value as ProfileLinkKind)}
-                    className="flex-1 min-h-[34px] px-2 rounded-xl tami-glass text-xs font-semibold"
+                    className="flex-1 min-h-[34px] px-2 rounded-xl bg-[#181818] border border-white/10 text-xs font-semibold text-white"
                   >
                     <option value="website">Website</option>
                     <option value="social">MXH</option>
@@ -431,7 +511,7 @@ export function ProfileEditModal({
                   <button
                     type="button"
                     onClick={handleAddLink}
-                    className="min-h-[34px] px-3 rounded-xl tami-gradient text-white font-bold inline-flex items-center gap-1"
+                    className="min-h-[34px] px-3 rounded-xl tami-fire-gradient text-white font-bold inline-flex items-center gap-1"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>Thêm</span>
@@ -440,10 +520,10 @@ export function ProfileEditModal({
               </div>
             </div>
 
-            <div className="p-3 rounded-2xl tami-glass-subtle space-y-2.5">
-              <p className="font-bold text-[var(--tami-text-primary)]">Nội dung nổi bật</p>
+            <div className="p-3 rounded-2xl bg-[#121212] border border-white/[0.08] space-y-2.5">
+              <p className="font-bold text-white">Nội dung nổi bật</p>
               <div className="space-y-1">
-                <label className="block text-[11px] font-semibold text-[var(--tami-text-muted)]">
+                <label className="block text-[11px] font-semibold text-[#9ca3af]">
                   Thông báo quan trọng (để trống để ẩn)
                 </label>
                 <textarea
@@ -451,8 +531,8 @@ export function ProfileEditModal({
                   maxLength={320}
                   value={importantNotice}
                   onChange={(e) => setImportantNotice(e.target.value)}
-                  placeholder="Ví dụ: Lịch làm việc Tết / Thông báo mới nhất..."
-                  className="w-full p-2.5 rounded-xl tami-glass text-xs resize-none"
+                  placeholder="Ví dụ: Lịch làm việc / Thông báo mới nhất..."
+                  className="w-full p-2.5 rounded-xl bg-[#181818] border border-white/10 text-xs text-white resize-none"
                 />
               </div>
 
@@ -462,15 +542,118 @@ export function ProfileEditModal({
                   value={featuredLinkLabel}
                   onChange={(e) => setFeaturedLinkLabel(e.target.value)}
                   placeholder="Tiêu đề liên kết nổi bật"
-                  className="min-h-[34px] px-2.5 rounded-xl tami-glass text-xs"
+                  className="min-h-[34px] px-2.5 rounded-xl bg-[#181818] border border-white/10 text-xs text-white"
                 />
                 <input
                   type="text"
                   value={featuredLinkUrl}
                   onChange={(e) => setFeaturedLinkUrl(e.target.value)}
                   placeholder="URL liên kết nổi bật (https://...)"
-                  className="min-h-[34px] px-2.5 rounded-xl tami-glass text-xs"
+                  className="min-h-[34px] px-2.5 rounded-xl bg-[#181818] border border-white/10 text-xs text-white"
                 />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {section === 'privacy' && (
+          <div className="space-y-3">
+            <div className="p-3.5 rounded-2xl bg-[#121212] border border-white/[0.08] space-y-2.5">
+              <p className="font-bold text-white">Hiển thị thông tin trong mục &ldquo;Xem nhanh&rdquo;</p>
+              <p className="text-[11px] text-[#9ca3af]">
+                Các mục tắt đi sẽ bị ẩn hoàn toàn đối với người lạ và trong chế độ &ldquo;Xem dưới góc nhìn người khác&rdquo;.
+              </p>
+
+              {(
+                [
+                  { key: 'showLocation', label: 'Hiển thị nơi sống hiện tại' },
+                  { key: 'showHometown', label: 'Hiển thị quê quán' },
+                  { key: 'showBirthday', label: 'Hiển thị ngày sinh' },
+                  { key: 'showWork', label: 'Hiển thị công việc' },
+                  { key: 'showEducation', label: 'Hiển thị học vấn' },
+                  { key: 'showContact', label: 'Hiển thị liên hệ & website' },
+                  { key: 'showFriends', label: 'Hiển thị danh sách bạn bè' },
+                  { key: 'showFollowers', label: 'Hiển thị số người theo dõi' },
+                ] as const
+              ).map((item) => (
+                <div
+                  key={item.key}
+                  className="flex items-center justify-between gap-3 py-1.5 border-b border-white/[0.06] last:border-b-0"
+                >
+                  <span className="text-[#e4e4e7] font-semibold">{item.label}</span>
+                  <IOSToggleSwitch
+                    checked={profilePrivacy[item.key]}
+                    onChange={(next) =>
+                      setProfilePrivacy((prev) => ({ ...prev, [item.key]: next }))
+                    }
+                    size="sm"
+                    ariaLabel={item.label}
+                  />
+                </div>
+              ))}
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-[#121212] border border-white/[0.08] space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="font-bold text-white">Bảo vệ ảnh đại diện & ảnh bìa</p>
+                  <p className="text-[11px] text-[#9ca3af]">
+                    Hạn chế tải xuống và sao chép ảnh hồ sơ trái phép.
+                  </p>
+                </div>
+                <IOSToggleSwitch
+                  checked={protectProfileMedia}
+                  onChange={setProtectProfileMedia}
+                  size="sm"
+                  ariaLabel="Bảo vệ ảnh đại diện"
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="font-bold text-white">Cho phép tìm theo email</p>
+                  <p className="text-[11px] text-[#9ca3af]">
+                    Người khác có thể tìm trang cá nhân của bạn qua email.
+                  </p>
+                </div>
+                <IOSToggleSwitch
+                  checked={allowEmailSearch}
+                  onChange={setAllowEmailSearch}
+                  size="sm"
+                  ariaLabel="Tìm kiếm theo email"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <div className="space-y-1">
+                  <label className="block font-bold text-[#d4d4d8]">Trạng thái hoạt động</label>
+                  <select
+                    value={presencePrivacy}
+                    onChange={(e) => setPresencePrivacy(e.target.value as PresencePrivacy)}
+                    className="w-full min-h-[36px] px-2.5 rounded-xl bg-[#181818] border border-white/10 text-xs font-bold text-white"
+                  >
+                    <option value="everyone">Mọi người</option>
+                    <option value="followers">Người theo dõi</option>
+                    <option value="nobody">Ẩn hoàn toàn</option>
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="block font-bold text-[#d4d4d8]">Quyền riêng tư bài viết mặc định</label>
+                  <select
+                    value={profilePrivacy.defaultPostPrivacy}
+                    onChange={(e) =>
+                      setProfilePrivacy((prev) => ({
+                        ...prev,
+                        defaultPostPrivacy: e.target.value as PostPrivacy,
+                      }))
+                    }
+                    className="w-full min-h-[36px] px-2.5 rounded-xl bg-[#181818] border border-white/10 text-xs font-bold text-white"
+                  >
+                    <option value="public">Công khai</option>
+                    <option value="followers">Người theo dõi</option>
+                    <option value="private">Chỉ mình tôi</option>
+                  </select>
+                </div>
               </div>
             </div>
           </div>
@@ -478,18 +661,18 @@ export function ProfileEditModal({
 
         {section === 'business' && (
           <div className="space-y-3">
-            <div className="p-3 rounded-2xl tami-gradient-soft border border-[#22C55E]/25 space-y-2">
-              <p className="font-bold text-[var(--tami-text-primary)] flex items-center gap-1.5">
-                <Building2 className="w-4 h-4 text-[#16A34A] dark:text-[#4ADE80]" />
+            <div className="p-3 rounded-2xl bg-[#121212] border border-white/[0.08] space-y-2">
+              <p className="font-bold text-white flex items-center gap-1.5">
+                <Building2 className="w-4 h-4 text-[#FACC15]" />
                 <span>Chế độ Trang Doanh Nghiệp</span>
               </p>
-              <p className="text-[11px] text-[var(--tami-text-secondary)] leading-relaxed">
+              <p className="text-[11px] text-[#9ca3af] leading-relaxed">
                 Khi bật chế độ Trang doanh nghiệp, bạn có thể chỉ định thêm quản trị viên hoặc biên tập viên để hỗ trợ đăng bài viết, nhật ký và sự kiện trên trang này.
               </p>
               <select
                 value={accountKind}
                 onChange={(e) => setAccountKind(e.target.value as 'personal' | 'business')}
-                className="w-full min-h-[36px] px-3 rounded-xl tami-glass text-xs font-bold"
+                className="w-full min-h-[36px] px-3 rounded-xl bg-[#181818] border border-white/10 text-xs font-bold text-white"
               >
                 <option value="personal">Trang cá nhân</option>
                 <option value="business">Trang doanh nghiệp</option>
@@ -497,31 +680,22 @@ export function ProfileEditModal({
             </div>
 
             {accountKind === 'business' && (
-              <div className="p-3 rounded-2xl tami-glass-subtle space-y-3">
-                <p className="font-bold text-[var(--tami-text-primary)] flex items-center gap-1.5">
+              <div className="p-3 rounded-2xl bg-[#121212] border border-white/[0.08] space-y-3">
+                <p className="font-bold text-white flex items-center gap-1.5">
                   <ShieldCheck className="w-4 h-4 text-emerald-400" />
                   <span>Phân quyền quản trị trang ({businessAdmins.length})</span>
                 </p>
 
                 {businessAdmins.length > 0 && (
-                  <div className="divide-y divide-[var(--tami-divider)]">
+                  <div className="divide-y divide-white/[0.08]">
                     {businessAdmins.map((admin) => (
-                      <div
-                        key={admin.uid}
-                        className="py-2 flex items-center justify-between gap-2"
-                      >
+                      <div key={admin.uid} className="py-2 flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0">
-                          <Avatar
-                            src={admin.avatarUrl}
-                            name={admin.name || admin.uid}
-                            size="sm"
-                          />
+                          <Avatar src={admin.avatarUrl} name={admin.name || admin.uid} size="sm" />
                           <div className="min-w-0">
-                            <p className="font-bold truncate">{admin.name || admin.uid}</p>
+                            <p className="font-bold text-white truncate">{admin.name || admin.uid}</p>
                             {admin.username && (
-                              <p className="text-[11px] text-[var(--tami-text-muted)] truncate">
-                                @{admin.username}
-                              </p>
+                              <p className="text-[11px] text-[#9ca3af] truncate">@{admin.username}</p>
                             )}
                           </div>
                         </div>
@@ -531,12 +705,10 @@ export function ProfileEditModal({
                             onChange={(e) => {
                               const nextRole = e.target.value as BusinessAdminRole;
                               setBusinessAdmins((prev) =>
-                                prev.map((a) =>
-                                  a.uid === admin.uid ? { ...a, role: nextRole } : a
-                                )
+                                prev.map((a) => (a.uid === admin.uid ? { ...a, role: nextRole } : a))
                               );
                             }}
-                            className="min-h-[30px] px-2 rounded-lg tami-glass text-[11px] font-bold"
+                            className="min-h-[30px] px-2 rounded-lg bg-[#181818] border border-white/10 text-[11px] font-bold text-white"
                           >
                             <option value="admin">Quản trị viên</option>
                             <option value="editor">Biên tập viên</option>
@@ -544,9 +716,7 @@ export function ProfileEditModal({
                           <button
                             type="button"
                             onClick={() =>
-                              setBusinessAdmins((prev) =>
-                                prev.filter((a) => a.uid !== admin.uid)
-                              )
+                              setBusinessAdmins((prev) => prev.filter((a) => a.uid !== admin.uid))
                             }
                             className="p-1.5 text-red-400 hover:bg-red-500/10 rounded-lg"
                             aria-label="Gỡ quản trị viên"
@@ -559,47 +729,40 @@ export function ProfileEditModal({
                   </div>
                 )}
 
-                <div className="space-y-2 pt-1 border-t border-[var(--tami-divider)]">
+                <div className="space-y-2 pt-1 border-t border-white/[0.08]">
                   <div className="relative">
-                    <Search className="w-3.5 h-3.5 text-[var(--tami-text-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
+                    <Search className="w-3.5 h-3.5 text-[#9ca3af] absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
                       value={adminQuery}
                       onChange={(e) => setAdminQuery(e.target.value)}
                       placeholder="Tìm thành viên theo tên hoặc @username để cấp quyền..."
-                      className="w-full min-h-[34px] pl-8 pr-3 rounded-xl tami-glass text-xs"
+                      className="w-full min-h-[34px] pl-8 pr-3 rounded-xl bg-[#181818] border border-white/10 text-xs text-white"
                     />
                   </div>
 
                   {searchingAdmins && (
-                    <p className="text-[11px] text-[var(--tami-text-muted)]">
-                      Đang tìm thành viên...
-                    </p>
+                    <p className="text-[11px] text-[#9ca3af]">Đang tìm thành viên...</p>
                   )}
 
                   {adminSearchResults.length > 0 && (
-                    <div className="max-h-36 overflow-y-auto divide-y divide-[var(--tami-divider)]">
+                    <div className="max-h-36 overflow-y-auto divide-y divide-white/[0.08]">
                       {adminSearchResults.map((u) => {
                         const already = businessAdmins.some((a) => a.uid === u.id);
                         return (
-                          <div
-                            key={u.id}
-                            className="py-2 flex items-center justify-between gap-2"
-                          >
+                          <div key={u.id} className="py-2 flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2 min-w-0">
                               <Avatar src={u.avatarUrl} name={u.name} size="sm" />
                               <div className="min-w-0">
-                                <p className="font-bold truncate">{u.name}</p>
-                                <p className="text-[11px] text-[var(--tami-text-muted)] truncate">
-                                  @{u.username}
-                                </p>
+                                <p className="font-bold text-white truncate">{u.name}</p>
+                                <p className="text-[11px] text-[#9ca3af] truncate">@{u.username}</p>
                               </div>
                             </div>
                             <button
                               type="button"
                               disabled={already}
                               onClick={() => handleAddAdmin(u, 'admin')}
-                              className="min-h-[30px] px-2.5 rounded-lg tami-gradient text-white font-bold inline-flex items-center gap-1 disabled:opacity-45"
+                              className="min-h-[30px] px-2.5 rounded-lg tami-fire-gradient text-white font-bold inline-flex items-center gap-1 disabled:opacity-45"
                             >
                               <UserPlus strokeWidth={TAMI_ICON_STROKE} className="w-3 h-3" />
                               <span>{already ? 'Đã thêm' : 'Cấp quyền'}</span>
@@ -616,17 +779,17 @@ export function ProfileEditModal({
         )}
 
         {errorMsg && (
-          <p className="text-xs font-semibold text-red-500" role="alert">
+          <p className="text-xs font-semibold text-red-400" role="alert">
             {errorMsg}
           </p>
         )}
 
-        <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--tami-divider)]">
+        <div className="flex items-center justify-end gap-2 pt-3 border-t border-white/[0.08]">
           <button
             type="button"
             disabled={saving}
             onClick={onClose}
-            className="min-h-[38px] px-4 rounded-full tami-glass-subtle font-bold text-[var(--tami-text-secondary)]"
+            className="min-h-[38px] px-4 rounded-xl bg-white/[0.06] font-bold text-[#d4d4d8]"
           >
             Hủy
           </button>

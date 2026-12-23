@@ -220,6 +220,7 @@ export async function handlePostsRequest(
     if (method === 'POST') {
       const content = typeof body.content === 'string' ? body.content.trim().slice(0, 10000) : '';
       const privacy = ALLOWED_PRIVACIES.has(body.privacy) ? body.privacy : 'public';
+      const postKind = body.postKind === 'reel' ? 'reel' : 'post';
       const media = sanitizeMediaArray(body.media);
       const requestedAuthorId =
         typeof body.targetAuthorId === 'string' && body.targetAuthorId.trim()
@@ -284,6 +285,7 @@ export async function handlePostsRequest(
           communityId: typeof body.communityId === 'string' ? body.communityId : null,
           communityName: typeof body.communityName === 'string' ? body.communityName : null,
           privacy,
+          postKind,
           content,
           imageUrl: firstImage,
           media,

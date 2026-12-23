@@ -132,6 +132,11 @@ function mapPostDoc(
     communityId: typeof data.communityId === 'string' ? data.communityId : undefined,
     communityName: typeof data.communityName === 'string' ? data.communityName : undefined,
     privacy: (data.privacy as PostPrivacy) || 'public',
+    postKind:
+      data.postKind === 'reel' ||
+      media.some((m) => m.type === 'video' && (m.format === 'reel' || m.name?.startsWith('reel_')))
+        ? 'reel'
+        : 'post',
     content: typeof data.content === 'string' ? data.content : '',
     imageUrl: data.imageUrl || media.find((m) => m.type === 'image')?.url || undefined,
     media,
@@ -320,8 +325,9 @@ export async function createFirestorePost(params: {
   communityId?: string;
   communityName?: string;
   targetAuthorId?: string;
+  postKind?: 'post' | 'reel';
 }): Promise<string> {
-  const { author, content, privacy, media = [], communityId, communityName, targetAuthorId } = params;
+  const { author, content, privacy, media = [], communityId, communityName, targetAuthorId, postKind } = params;
   const uid = await requireAuthUid();
   const cleanMedia = sanitizePostMediaList(media);
   const trimmedContent = content.trim().slice(0, 10000);
@@ -332,6 +338,7 @@ export async function createFirestorePost(params: {
 
   const normalizedPrivacy: PostPrivacy =
     privacy === 'followers' || privacy === 'private' ? privacy : 'public';
+  const normalizedKind: 'post' | 'reel' = postKind === 'reel' ? 'reel' : 'post';
 
   if (targetAuthorId && targetAuthorId !== uid && auth.currentUser) {
     const idToken = await auth.currentUser.getIdToken();
@@ -345,6 +352,7 @@ export async function createFirestorePost(params: {
         targetAuthorId,
         content: trimmedContent,
         privacy: normalizedPrivacy,
+        postKind: normalizedKind,
         media: cleanMedia,
         communityId: communityId || null,
         communityName: communityName || null,
@@ -376,33 +384,50 @@ export async function createFirestorePost(params: {
 
   const nowMs = Date.now();
   const firstImage = cleanMedia.find((m) => m.type === 'image')?.url || null;
+  const mediaWithReelMarker =
+    normalizedKind === 'reel'
+      ? cleanMedia.map((m) => (m.type === 'video' ? { ...m, format: m.format || 'reel' } : m))
+      : cleanMedia;
+
+  const basePayload = {
+    authorId: uid,
+    authorName,
+    authorUsername,
+    authorAvatar: author.avatarUrl || auth.currentUser?.photoURL || null,
+    communityId: communityId || null,
+    communityName: communityName || null,
+    privacy: normalizedPrivacy,
+    content: trimmedContent,
+    imageUrl: firstImage,
+    media: mediaWithReelMarker,
+    likesCount: 0,
+    commentsCount: 0,
+    sharesCount: 0,
+    viewsCount: 0,
+    isFeatured: false,
+    isPinned: false,
+    pinnedAtMs: null,
+    createdAtMs: nowMs,
+    updatedAtMs: nowMs,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
 
   try {
     const docRef = await addDoc(collection(db, POSTS_COLLECTION), {
-      authorId: uid,
-      authorName,
-      authorUsername,
-      authorAvatar: author.avatarUrl || auth.currentUser?.photoURL || null,
-      communityId: communityId || null,
-      communityName: communityName || null,
-      privacy: normalizedPrivacy,
-      content: trimmedContent,
-      imageUrl: firstImage,
-      media: cleanMedia,
-      likesCount: 0,
-      commentsCount: 0,
-      sharesCount: 0,
-      viewsCount: 0,
-      isFeatured: false,
-      isPinned: false,
-      pinnedAtMs: null,
-      createdAtMs: nowMs,
-      updatedAtMs: nowMs,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
+      ...basePayload,
+      postKind: normalizedKind,
     });
     return docRef.id;
-  } catch (err) {
+  } catch (err: any) {
+    if (err?.code === 'permission-denied') {
+      try {
+        const fallbackRef = await addDoc(collection(db, POSTS_COLLECTION), basePayload);
+        return fallbackRef.id;
+      } catch (fallbackErr) {
+        handleFirestoreError(fallbackErr, OperationType.CREATE, POSTS_COLLECTION);
+      }
+    }
     handleFirestoreError(err, OperationType.CREATE, POSTS_COLLECTION);
   }
 }

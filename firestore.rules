@@ -182,8 +182,15 @@ service cloud.firestore {
                     && !('recovery_deadline' in request.resource.data)
                     && !('recovery_deadlineMs' in request.resource.data)
                     && !('sessionRevokedAtMs' in request.resource.data)
+                    && (!('hometown' in request.resource.data) || request.resource.data.hometown == null || (request.resource.data.hometown is string && request.resource.data.hometown.size() <= 120))
+                    && (!('birthday' in request.resource.data) || request.resource.data.birthday == null || (request.resource.data.birthday is string && request.resource.data.birthday.size() <= 40))
+                    && (!('work' in request.resource.data) || request.resource.data.work == null || (request.resource.data.work is string && request.resource.data.work.size() <= 140))
+                    && (!('education' in request.resource.data) || request.resource.data.education == null || (request.resource.data.education is string && request.resource.data.education.size() <= 140))
+                    && (!('musicStatus' in request.resource.data) || request.resource.data.musicStatus == null || request.resource.data.musicStatus is map)
+                    && (!('profilePrivacy' in request.resource.data) || request.resource.data.profilePrivacy == null || request.resource.data.profilePrivacy is map)
                     && request.resource.data.keys().hasOnly([
                       'uid', 'name', 'displayName', 'username', 'email', 'bio', 'location',
+                      'hometown', 'birthday', 'work', 'education', 'musicStatus', 'profilePrivacy',
                       'phone', 'showPhoneTo',
                       'roleLabel', 'accountKind', 'category', 'website', 'publicContact', 'links',
                       'pinnedPostId', 'featuredJournalId', 'featuredEventId', 'featuredLink', 'importantNotice',
@@ -228,8 +235,15 @@ service cloud.firestore {
                       && (!('presencePrivacy' in request.resource.data) || request.resource.data.presencePrivacy in ['everyone', 'followers', 'nobody'])
                       && (!('phone' in request.resource.data) || request.resource.data.phone == null || (request.resource.data.phone is string && request.resource.data.phone.size() <= 30))
                       && (!('showPhoneTo' in request.resource.data) || request.resource.data.showPhoneTo in ['everyone', 'followers', 'nobody'])
+                      && (!('hometown' in request.resource.data) || request.resource.data.hometown == null || (request.resource.data.hometown is string && request.resource.data.hometown.size() <= 120))
+                      && (!('birthday' in request.resource.data) || request.resource.data.birthday == null || (request.resource.data.birthday is string && request.resource.data.birthday.size() <= 40))
+                      && (!('work' in request.resource.data) || request.resource.data.work == null || (request.resource.data.work is string && request.resource.data.work.size() <= 140))
+                      && (!('education' in request.resource.data) || request.resource.data.education == null || (request.resource.data.education is string && request.resource.data.education.size() <= 140))
+                      && (!('musicStatus' in request.resource.data) || request.resource.data.musicStatus == null || request.resource.data.musicStatus is map)
+                      && (!('profilePrivacy' in request.resource.data) || request.resource.data.profilePrivacy == null || request.resource.data.profilePrivacy is map)
                       && request.resource.data.keys().hasOnly([
                         'uid', 'name', 'displayName', 'username', 'email', 'bio', 'location',
+                        'hometown', 'birthday', 'work', 'education', 'musicStatus', 'profilePrivacy',
                         'phone', 'showPhoneTo',
                         'roleLabel', 'accountKind', 'category', 'website', 'publicContact', 'links',
                         'pinnedPostId', 'featuredJournalId', 'featuredEventId', 'featuredLink', 'importantNotice',
@@ -434,8 +448,15 @@ service cloud.firestore {
                     && (!('publicPhone' in request.resource.data) || request.resource.data.publicPhone == null || (request.resource.data.publicPhone is string && request.resource.data.publicPhone.size() <= 30))
                     && (!('showPhoneTo' in request.resource.data) || request.resource.data.showPhoneTo in ['everyone', 'followers', 'nobody'])
                     && validSearchableEmailPolicy()
-                    && request.resource.data.keys().hasOnly([
+                     && (!('hometown' in request.resource.data) || request.resource.data.hometown == null || (request.resource.data.hometown is string && request.resource.data.hometown.size() <= 120))
+                     && (!('birthday' in request.resource.data) || request.resource.data.birthday == null || (request.resource.data.birthday is string && request.resource.data.birthday.size() <= 40))
+                     && (!('work' in request.resource.data) || request.resource.data.work == null || (request.resource.data.work is string && request.resource.data.work.size() <= 140))
+                     && (!('education' in request.resource.data) || request.resource.data.education == null || (request.resource.data.education is string && request.resource.data.education.size() <= 140))
+                     && (!('musicStatus' in request.resource.data) || request.resource.data.musicStatus == null || request.resource.data.musicStatus is map)
+                     && (!('profilePrivacy' in request.resource.data) || request.resource.data.profilePrivacy == null || request.resource.data.profilePrivacy is map)
+                     && request.resource.data.keys().hasOnly([
                       'uid', 'name', 'displayName', 'username', 'bio', 'location',
+                      'hometown', 'birthday', 'work', 'education', 'musicStatus', 'profilePrivacy',
                       'publicPhone', 'showPhoneTo',
                       'roleLabel', 'accountKind', 'category', 'website', 'publicContact', 'links',
                       'pinnedPostId', 'featuredJournalId', 'featuredEventId', 'featuredLink', 'importantNotice',
@@ -485,8 +506,15 @@ service cloud.firestore {
                         !request.resource.data.diff(resource.data).affectedKeys().hasAny(['account_status'])
                         || (!('account_status' in resource.data) && request.resource.data.account_status == 'active')
                       )
+                      && (!('hometown' in request.resource.data) || request.resource.data.hometown == null || (request.resource.data.hometown is string && request.resource.data.hometown.size() <= 120))
+                      && (!('birthday' in request.resource.data) || request.resource.data.birthday == null || (request.resource.data.birthday is string && request.resource.data.birthday.size() <= 40))
+                      && (!('work' in request.resource.data) || request.resource.data.work == null || (request.resource.data.work is string && request.resource.data.work.size() <= 140))
+                      && (!('education' in request.resource.data) || request.resource.data.education == null || (request.resource.data.education is string && request.resource.data.education.size() <= 140))
+                      && (!('musicStatus' in request.resource.data) || request.resource.data.musicStatus == null || request.resource.data.musicStatus is map)
+                      && (!('profilePrivacy' in request.resource.data) || request.resource.data.profilePrivacy == null || request.resource.data.profilePrivacy is map)
                       && request.resource.data.keys().hasOnly([
                         'uid', 'name', 'displayName', 'username', 'bio', 'location',
+                        'hometown', 'birthday', 'work', 'education', 'musicStatus', 'profilePrivacy',
                         'publicPhone', 'showPhoneTo',
                         'roleLabel', 'accountKind', 'category', 'website', 'publicContact', 'links',
                         'pinnedPostId', 'featuredJournalId', 'featuredEventId', 'featuredLink', 'importantNotice',
@@ -573,10 +601,11 @@ service cloud.firestore {
           && (!('authorUsername' in data) || (data.authorUsername is string && data.authorUsername.size() <= 60))
           && (!('createdAtMs' in data) || data.createdAtMs is number)
           && (!('updatedAtMs' in data) || data.updatedAtMs is number)
+          && (!('postKind' in data) || data.postKind in ['post', 'reel'])
           && data.keys().hasOnly([
             'authorId', 'authorName', 'authorUsername', 'authorAvatar',
             'postedByUid', 'postedByName',
-            'communityId', 'communityName', 'privacy', 'content',
+            'communityId', 'communityName', 'privacy', 'postKind', 'content',
             'imageUrl', 'media', 'likesCount', 'commentsCount',
             'sharesCount', 'viewsCount', 'isFeatured', 'isPinned', 'pinnedAtMs',
             'createdAtMs', 'updatedAtMs', 'createdAt', 'updatedAt'

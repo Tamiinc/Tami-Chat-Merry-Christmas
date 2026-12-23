@@ -36,6 +36,8 @@ import type {
   PresencePrivacy,
   ProfileLinkItem,
   ProfileLinkKind,
+  ProfileMusicStatus,
+  ProfilePrivacySettings,
   UserProfile,
 } from '@/src/types/tami';
 
@@ -50,6 +52,12 @@ const ALLOWED_USER_DOC_KEYS = new Set([
   'email',
   'bio',
   'location',
+  'hometown',
+  'birthday',
+  'work',
+  'education',
+  'musicStatus',
+  'profilePrivacy',
   'roleLabel',
   'accountKind',
   'category',
@@ -180,6 +188,55 @@ export function sanitizeBusinessAdmins(raw: unknown): {
     if (admins.length >= 25) break;
   }
   return { admins, adminUids: admins.map((a) => a.uid) };
+}
+
+export function sanitizeMusicStatus(raw: unknown): ProfileMusicStatus | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const row = raw as Partial<ProfileMusicStatus>;
+  const title = typeof row.title === 'string' ? row.title.trim().slice(0, 80) : '';
+  if (!title) return null;
+  const artist = typeof row.artist === 'string' ? row.artist.trim().slice(0, 80) : '';
+  return {
+    title,
+    ...(artist ? { artist } : {}),
+    updatedAtMs: typeof row.updatedAtMs === 'number' ? row.updatedAtMs : Date.now(),
+  };
+}
+
+export function sanitizeProfilePrivacy(raw: unknown): ProfilePrivacySettings {
+  const row = (raw && typeof raw === 'object' ? raw : {}) as Partial<ProfilePrivacySettings>;
+  return {
+    showLocation: row.showLocation !== false,
+    showHometown: row.showHometown !== false,
+    showBirthday: row.showBirthday !== false,
+    showWork: row.showWork !== false,
+    showEducation: row.showEducation !== false,
+    showContact: row.showContact !== false,
+    showFriends: row.showFriends !== false,
+    showFollowers: row.showFollowers !== false,
+    defaultPostPrivacy:
+      row.defaultPostPrivacy === 'followers' || row.defaultPostPrivacy === 'private'
+        ? row.defaultPostPrivacy
+        : 'public',
+  };
+}
+
+const PROFILE_EXT_FIELDS = [
+  'hometown',
+  'birthday',
+  'work',
+  'education',
+  'musicStatus',
+  'profilePrivacy',
+  'protectProfileMedia',
+] as const;
+
+function stripLegacyDisallowedProfileKeys(payload: Record<string, any>): Record<string, any> {
+  const copy = { ...payload };
+  for (const k of PROFILE_EXT_FIELDS) {
+    delete copy[k];
+  }
+  return copy;
 }
 
 const googleProvider = new GoogleAuthProvider();
@@ -379,6 +436,9 @@ export async function syncPublicProfileDoc(profile: UserProfile): Promise<void> 
       ? existingData.followingCount
       : profile.followingCount ?? 0;
 
+  const cleanMusicStatus = sanitizeMusicStatus(profile.musicStatus);
+  const cleanPrivacy = sanitizeProfilePrivacy(profile.profilePrivacy);
+
   const publicProfilePayload: Record<string, any> = {
     uid: profile.id,
     account_status: existingData?.account_status || 'active',
@@ -386,12 +446,19 @@ export async function syncPublicProfileDoc(profile: UserProfile): Promise<void> 
     displayName,
     username: cleanUsername,
     bio: (profile.bio || '').slice(0, 500),
-    location: profile.location || '',
+    location: cleanPrivacy.showLocation !== false ? profile.location || '' : '',
+    hometown: cleanPrivacy.showHometown !== false ? (profile.hometown || '').slice(0, 120) : '',
+    birthday: cleanPrivacy.showBirthday !== false ? (profile.birthday || '').slice(0, 40) : '',
+    work: cleanPrivacy.showWork !== false ? (profile.work || '').slice(0, 140) : '',
+    education: cleanPrivacy.showEducation !== false ? (profile.education || '').slice(0, 140) : '',
+    musicStatus: cleanMusicStatus,
+    profilePrivacy: cleanPrivacy,
     roleLabel: resolvedRoleLabel,
     accountKind: resolvedAccountKind,
     category: (profile.category || '').slice(0, 100),
-    website: cleanWebsite,
-    publicContact: (profile.publicContact || '').slice(0, 120),
+    website: cleanPrivacy.showContact !== false ? cleanWebsite : null,
+    publicContact:
+      cleanPrivacy.showContact !== false ? (profile.publicContact || '').slice(0, 120) : '',
     links: cleanLinks,
     pinnedPostId: profile.pinnedPostId || null,
     featuredJournalId: profile.featuredJournalId || null,
@@ -430,8 +497,7 @@ export async function syncPublicProfileDoc(profile: UserProfile): Promise<void> 
     await setDoc(pubRef, publicProfilePayload);
   } catch (err: any) {
     if (err?.code === 'permission-denied') {
-      const { protectProfileMedia: _omit, ...legacyPayload } = publicProfilePayload;
-      await setDoc(pubRef, legacyPayload);
+      await setDoc(pubRef, stripLegacyDisallowedProfileKeys(publicProfilePayload));
     } else {
       throw err;
     }
@@ -565,6 +631,12 @@ function mapDocToProfile(uid: string, data: any, includePrivateEmail: boolean): 
     email: includePrivateEmail ? data.email || '' : allowEmailSearch ? data.searchableEmail || '' : '',
     bio: data.bio || '',
     location: typeof data.location === 'string' ? data.location : '',
+    hometown: typeof data.hometown === 'string' ? data.hometown : '',
+    birthday: typeof data.birthday === 'string' ? data.birthday : '',
+    work: typeof data.work === 'string' ? data.work : '',
+    education: typeof data.education === 'string' ? data.education : '',
+    musicStatus: sanitizeMusicStatus(data.musicStatus),
+    profilePrivacy: sanitizeProfilePrivacy(data.profilePrivacy),
     roleLabel: data.roleLabel || 'Thành viên',
     accountKind:
       data.accountKind === 'business' || data.verificationType === 'business'
@@ -691,7 +763,30 @@ export async function getUserProfile(uid: string): Promise<UserProfile | null> {
         // Self `users/{uid}` doc does not exist yet — let caller create it via `upsertUserProfile`
         return null;
       }
-      const profile = mapDocToProfile(uid, snap.data(), true);
+      const baseProfile = mapDocToProfile(uid, snap.data(), true);
+      let profile = baseProfile;
+      try {
+        const extSnap = await getDoc(doc(db, USERS_COLLECTION, uid, 'private_settings', 'profile_extensions'));
+        if (extSnap.exists()) {
+          const ext = extSnap.data();
+          profile = {
+            ...baseProfile,
+            hometown: baseProfile.hometown || (typeof ext.hometown === 'string' ? ext.hometown : ''),
+            birthday: baseProfile.birthday || (typeof ext.birthday === 'string' ? ext.birthday : ''),
+            work: baseProfile.work || (typeof ext.work === 'string' ? ext.work : ''),
+            education: baseProfile.education || (typeof ext.education === 'string' ? ext.education : ''),
+            musicStatus: baseProfile.musicStatus || sanitizeMusicStatus(ext.musicStatus),
+            profilePrivacy:
+              snap.data().profilePrivacy !== undefined
+                ? baseProfile.profilePrivacy
+                : ext.profilePrivacy
+                  ? sanitizeProfilePrivacy(ext.profilePrivacy)
+                  : baseProfile.profilePrivacy,
+          };
+        }
+      } catch {
+        // Non-fatal fallback
+      }
       if ((profile.account_status || 'active') === 'active') {
         try {
           await syncPublicProfileDoc(profile);
@@ -1050,6 +1145,38 @@ async function performUpsertUserProfile(
         email: resolvedEmail,
         bio: resolvedBio,
         location: resolvedLocation,
+        hometown:
+          mergedCustom?.hometown !== undefined
+            ? mergedCustom.hometown.slice(0, 120)
+            : typeof data.hometown === 'string'
+              ? data.hometown
+              : '',
+        birthday:
+          mergedCustom?.birthday !== undefined
+            ? mergedCustom.birthday.slice(0, 40)
+            : typeof data.birthday === 'string'
+              ? data.birthday
+              : '',
+        work:
+          mergedCustom?.work !== undefined
+            ? mergedCustom.work.slice(0, 140)
+            : typeof data.work === 'string'
+              ? data.work
+              : '',
+        education:
+          mergedCustom?.education !== undefined
+            ? mergedCustom.education.slice(0, 140)
+            : typeof data.education === 'string'
+              ? data.education
+              : '',
+        musicStatus:
+          mergedCustom?.musicStatus !== undefined
+            ? sanitizeMusicStatus(mergedCustom.musicStatus)
+            : sanitizeMusicStatus(data.musicStatus),
+        profilePrivacy:
+          mergedCustom?.profilePrivacy !== undefined
+            ? sanitizeProfilePrivacy(mergedCustom.profilePrivacy)
+            : sanitizeProfilePrivacy(data.profilePrivacy),
         roleLabel: mergedCustom?.roleLabel ?? (data.roleLabel || 'Thành viên'),
         accountKind:
           mergedCustom?.accountKind ??
@@ -1301,6 +1428,12 @@ export type MutableProfilePatch = Partial<
     | 'username'
     | 'bio'
     | 'location'
+    | 'hometown'
+    | 'birthday'
+    | 'work'
+    | 'education'
+    | 'musicStatus'
+    | 'profilePrivacy'
     | 'roleLabel'
     | 'accountKind'
     | 'category'
@@ -1372,6 +1505,24 @@ export async function updateUserProfile(uid: string, patch: MutableProfilePatch)
     }
     if (patch.location !== undefined) {
       cleanPatch.location = patch.location.slice(0, 100);
+    }
+    if (patch.hometown !== undefined) {
+      cleanPatch.hometown = patch.hometown.slice(0, 120);
+    }
+    if (patch.birthday !== undefined) {
+      cleanPatch.birthday = patch.birthday.slice(0, 40);
+    }
+    if (patch.work !== undefined) {
+      cleanPatch.work = patch.work.slice(0, 140);
+    }
+    if (patch.education !== undefined) {
+      cleanPatch.education = patch.education.slice(0, 140);
+    }
+    if (patch.musicStatus !== undefined) {
+      cleanPatch.musicStatus = sanitizeMusicStatus(patch.musicStatus);
+    }
+    if (patch.profilePrivacy !== undefined) {
+      cleanPatch.profilePrivacy = sanitizeProfilePrivacy(patch.profilePrivacy);
     }
     if (patch.roleLabel !== undefined) {
       cleanPatch.roleLabel = patch.roleLabel.slice(0, 80);
@@ -1449,11 +1600,28 @@ export async function updateUserProfile(uid: string, patch: MutableProfilePatch)
       cleanPatch.customBackgroundStoragePath = patch.customBackgroundStoragePath || null;
     }
 
+    // Persist extended profile metadata safely under private_settings as durable backup
+    const extMirror: Record<string, any> = {};
+    if (patch.hometown !== undefined) extMirror.hometown = cleanPatch.hometown;
+    if (patch.birthday !== undefined) extMirror.birthday = cleanPatch.birthday;
+    if (patch.work !== undefined) extMirror.work = cleanPatch.work;
+    if (patch.education !== undefined) extMirror.education = cleanPatch.education;
+    if (patch.musicStatus !== undefined) extMirror.musicStatus = cleanPatch.musicStatus;
+    if (patch.profilePrivacy !== undefined) extMirror.profilePrivacy = cleanPatch.profilePrivacy;
+
+    if (Object.keys(extMirror).length > 0) {
+      await setDoc(
+        doc(db, USERS_COLLECTION, activeUser.uid, 'private_settings', 'profile_extensions'),
+        { ...extMirror, updatedAtMs: Date.now() },
+        { merge: true }
+      ).catch(() => {});
+    }
+
     try {
       await updateDoc(docRef, cleanPatch);
     } catch (err: any) {
-      if (err?.code === 'permission-denied' && 'protectProfileMedia' in cleanPatch) {
-        const { protectProfileMedia: _omit, ...fallbackPatch } = cleanPatch;
+      if (err?.code === 'permission-denied') {
+        const fallbackPatch = stripLegacyDisallowedProfileKeys(cleanPatch);
         if (Object.keys(fallbackPatch).length > 1) {
           await updateDoc(docRef, fallbackPatch);
         }
@@ -1464,7 +1632,16 @@ export async function updateUserProfile(uid: string, patch: MutableProfilePatch)
 
     const freshSnap = await getDoc(docRef);
     if (freshSnap.exists()) {
-      const fullProfile = mapDocToProfile(activeUser.uid, freshSnap.data(), true);
+      const baseFull = mapDocToProfile(activeUser.uid, freshSnap.data(), true);
+      const fullProfile: UserProfile = {
+        ...baseFull,
+        ...(patch.hometown !== undefined ? { hometown: cleanPatch.hometown } : {}),
+        ...(patch.birthday !== undefined ? { birthday: cleanPatch.birthday } : {}),
+        ...(patch.work !== undefined ? { work: cleanPatch.work } : {}),
+        ...(patch.education !== undefined ? { education: cleanPatch.education } : {}),
+        ...(patch.musicStatus !== undefined ? { musicStatus: cleanPatch.musicStatus } : {}),
+        ...(patch.profilePrivacy !== undefined ? { profilePrivacy: cleanPatch.profilePrivacy } : {}),
+      };
       try {
         await syncPublicProfileDoc(fullProfile);
       } catch (syncErr: any) {

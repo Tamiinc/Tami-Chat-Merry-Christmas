@@ -2152,3 +2152,62 @@ html:not(.dark) .tami-ios-toggle.is-off {
   }
 }
 
+/* =========================================================
+   TAMI Personal Profile — Pure Black Dark Mode & Fire Brand
+   ========================================================= */
+.tami-fire-gradient {
+  background: linear-gradient(135deg, #EF4444 0%, #F97316 52%, #F59E0B 100%);
+}
+
+.tami-fire-gradient-text {
+  background: linear-gradient(135deg, #F87171 0%, #FB923C 52%, #FACC15 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.tami-profile-dark {
+  --tami-canvas: #000000;
+  --tami-canvas-elevated: #121212;
+  --tami-glass: rgba(18, 18, 18, 0.86);
+  --tami-glass-strong: rgba(24, 24, 24, 0.94);
+  --tami-glass-subtle: rgba(255, 255, 255, 0.06);
+  --tami-glass-border: rgba(255, 255, 255, 0.10);
+  --tami-glass-specular: rgba(255, 255, 255, 0.14);
+  --tami-text-primary: #ffffff;
+  --tami-text-secondary: #d4d4d8;
+  --tami-text-muted: #9ca3af;
+  --tami-accent-text: #fb923c;
+  --tami-divider: rgba(255, 255, 255, 0.10);
+  color-scheme: dark;
+  background-color: #000000;
+  color: #ffffff;
+}
+
+.tami-profile-dark .tami-glass,
+.tami-profile-dark .tami-glass-strong {
+  background-color: #121212;
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+}
+
+.tami-profile-dark .tami-glass-subtle {
+  background-color: #181818;
+  border-color: rgba(255, 255, 255, 0.09);
+}
+
+.tami-profile-glass {
+  background: rgba(24, 24, 24, 0.72);
+  backdrop-filter: blur(14px) saturate(150%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

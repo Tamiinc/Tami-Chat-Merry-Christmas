@@ -1,26 +1,29 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Activity,
   BadgeCheck,
   Ban,
+  BarChart3,
   Bookmark,
   BookOpenText,
   Building2,
   CalendarPlus,
+  Clapperboard,
   Copy,
-  Edit3,
+  Eye,
+  ImagePlus,
   LogOut,
   MessageCircle,
   MoreHorizontal,
   Pencil,
   PenSquare,
+  Plus,
   Settings,
   Share2,
-  ShieldCheck,
   Trash2,
   UserCheck,
   UserPlus,
 } from 'lucide-react';
-import { GradientButton } from '@/src/components/ui/GradientButton';
 import {
   SolidPhoneSvgIcon,
   SolidVideoSvgIcon,
@@ -33,16 +36,22 @@ interface ProfileActionButtonsProps {
   isOwner: boolean;
   isBusinessAdmin: boolean;
   adminRole?: BusinessAdminRole | null;
+  isViewAs?: boolean;
   isAuthenticated: boolean;
   isFollowing: boolean;
   isBlocked: boolean;
+  onOpenDashboard: () => void;
   onCreatePost: () => void;
+  onCreateReel: () => void;
+  onCreateMediaPost: () => void;
   onCreateJournal: () => void;
   onCreateEvent: () => void;
   onEditProfile: () => void;
   onOpenVerification: () => void;
   onOpenBusinessSettings: () => void;
   onOpenSavedPosts?: () => void;
+  onOpenActivityLog?: () => void;
+  onToggleViewAs?: () => void;
   onRemoveAvatar?: () => void;
   onRemoveCover?: () => void;
   onNavigateSettings: () => void;
@@ -63,17 +72,22 @@ export function ProfileActionButtons({
   profile,
   isOwner,
   isBusinessAdmin,
-  adminRole,
+  isViewAs = false,
   isAuthenticated,
   isFollowing,
   isBlocked,
+  onOpenDashboard,
   onCreatePost,
+  onCreateReel,
+  onCreateMediaPost,
   onCreateJournal,
   onCreateEvent,
   onEditProfile,
   onOpenVerification,
   onOpenBusinessSettings,
   onOpenSavedPosts,
+  onOpenActivityLog,
+  onToggleViewAs,
   onRemoveAvatar,
   onRemoveCover,
   onNavigateSettings,
@@ -89,270 +103,375 @@ export function ProfileActionButtons({
   onToggleBlock,
   optionsTriggerSignal = 0,
 }: ProfileActionButtonsProps) {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement | null>(null);
-  const canPublish = (isOwner || isBusinessAdmin) && isAuthenticated;
+  const [createMenuOpen, setCreateMenuOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const createMenuRef = useRef<HTMLDivElement | null>(null);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
+
+  const canPublish = (isOwner || isBusinessAdmin) && isAuthenticated && !isViewAs;
 
   useEffect(() => {
     if (optionsTriggerSignal > 0) {
-      setMenuOpen(true);
+      setMoreMenuOpen(true);
     }
   }, [optionsTriggerSignal]);
 
   useEffect(() => {
-    if (!menuOpen) return;
+    if (!createMenuOpen && !moreMenuOpen) return;
     const onDocClick = (e: MouseEvent) => {
-      if (!menuRef.current?.contains(e.target as Node)) {
-        setMenuOpen(false);
+      const target = e.target as Node;
+      if (createMenuOpen && !createMenuRef.current?.contains(target)) {
+        setCreateMenuOpen(false);
+      }
+      if (moreMenuOpen && !moreMenuRef.current?.contains(target)) {
+        setMoreMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', onDocClick);
     return () => document.removeEventListener('mousedown', onDocClick);
-  }, [menuOpen]);
-
-  const roleBadgeLabel =
-    adminRole === 'owner'
-      ? 'Chủ trang'
-      : adminRole === 'admin'
-        ? 'Quản trị viên'
-        : adminRole === 'editor'
-          ? 'Biên tập viên'
-          : null;
+  }, [createMenuOpen, moreMenuOpen]);
 
   return (
-    <div className="flex items-center gap-2 flex-wrap">
+    <div className="relative w-full">
       {canPublish ? (
-        <>
-          <GradientButton size="sm" onClick={onCreatePost}>
-            <PenSquare strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4" />
-            <span>Đăng bài</span>
-          </GradientButton>
-
+        <div className="flex items-center gap-2">
+          {/* Primary Fire Gradient CTA: Bảng điều khiển */}
           <button
             type="button"
-            onClick={onCreateJournal}
-            className="min-h-[38px] px-3.5 rounded-full tami-glass-btn text-xs font-bold text-[var(--tami-text-primary)] inline-flex items-center gap-1.5 whitespace-nowrap"
+            onClick={onOpenDashboard}
+            className="flex-1 min-h-[40px] px-3 rounded-xl tami-fire-gradient text-white text-[13.5px] font-bold inline-flex items-center justify-center gap-2 shadow-[0_6px_20px_rgba(249,115,22,0.28)] hover:brightness-110 active:scale-[0.98] transition-all whitespace-nowrap"
           >
-            <BookOpenText strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#16A34A] dark:text-[#4ADE80]" />
-            <span>Đăng nhật ký</span>
+            <BarChart3 strokeWidth={2.2} className="w-4 h-4 shrink-0" />
+            <span>Bảng điều khiển</span>
           </button>
 
-          {isOwner ? (
+          {/* Secondary Dark CTA: + Tạo */}
+          <div ref={createMenuRef} className="relative flex-1">
+            <button
+              type="button"
+              onClick={() => setCreateMenuOpen((v) => !v)}
+              aria-expanded={createMenuOpen}
+              className="w-full min-h-[40px] px-3 rounded-xl bg-[#181818] hover:bg-[#222222] border border-white/10 text-white text-[13.5px] font-bold inline-flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all whitespace-nowrap"
+            >
+              <Plus strokeWidth={2.4} className="w-4 h-4 shrink-0" />
+              <span>Tạo</span>
+            </button>
+
+            {createMenuOpen && (
+              <div className="absolute right-0 mt-2 w-60 rounded-2xl bg-[#181818]/98 backdrop-blur-xl border border-white/12 shadow-2xl p-1.5 z-40 space-y-0.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCreateMenuOpen(false);
+                    onCreatePost();
+                  }}
+                  className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.07] flex items-center gap-2.5 font-semibold text-left text-white"
+                >
+                  <PenSquare strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#FB923C]" />
+                  <span>Bài viết mới</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCreateMenuOpen(false);
+                    onCreateReel();
+                  }}
+                  className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.07] flex items-center gap-2.5 font-semibold text-left text-white"
+                >
+                  <Clapperboard strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#F97316]" />
+                  <span>Tạo Reels / Video ngắn</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCreateMenuOpen(false);
+                    onCreateMediaPost();
+                  }}
+                  className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.07] flex items-center gap-2.5 font-semibold text-left text-white"
+                >
+                  <ImagePlus strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#FACC15]" />
+                  <span>Đăng Ảnh / Video</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCreateMenuOpen(false);
+                    onCreateJournal();
+                  }}
+                  className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.07] flex items-center gap-2.5 font-semibold text-left text-white"
+                >
+                  <BookOpenText strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-emerald-400" />
+                  <span>Viết nhật ký</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCreateMenuOpen(false);
+                    onCreateEvent();
+                  }}
+                  className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.07] flex items-center gap-2.5 font-semibold text-left text-white"
+                >
+                  <CalendarPlus strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-sky-400" />
+                  <span>Tạo sự kiện mới</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Icon Edit Button (Pencil) */}
+          {isOwner && (
             <button
               type="button"
               onClick={onEditProfile}
-              className="min-h-[38px] px-3.5 rounded-full tami-glass-subtle text-xs font-bold text-[var(--tami-text-primary)] hover:bg-[var(--tami-glass)] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+              aria-label="Chỉnh sửa trang cá nhân"
+              title="Chỉnh sửa trang cá nhân"
+              className="w-[44px] h-[40px] rounded-xl bg-[#181818] hover:bg-[#222222] border border-white/10 text-white flex items-center justify-center shrink-0 active:scale-[0.96] transition-all"
             >
-              <Edit3 strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5" />
-              <span>Chỉnh sửa hồ sơ</span>
+              <Pencil strokeWidth={2} className="w-4 h-4" />
             </button>
-          ) : (
-            roleBadgeLabel && (
-              <span className="min-h-[36px] px-3 rounded-full bg-amber-500/15 border border-amber-500/30 text-[11px] font-bold text-amber-500 inline-flex items-center gap-1.5 whitespace-nowrap">
-                <ShieldCheck strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5" />
-                <span>{roleBadgeLabel}</span>
-              </span>
-            )
           )}
-        </>
+        </div>
       ) : isOwner && !isAuthenticated ? (
-        <GradientButton size="sm" onClick={onNavigateLogin}>
+        <button
+          type="button"
+          onClick={onNavigateLogin}
+          className="w-full min-h-[40px] px-4 rounded-xl tami-fire-gradient text-white text-sm font-bold inline-flex items-center justify-center gap-2 shadow-[0_6px_20px_rgba(249,115,22,0.28)]"
+        >
           <span>Đăng nhập để quản lý hồ sơ</span>
-        </GradientButton>
+        </button>
       ) : (
-        <>
-          <GradientButton size="sm" onClick={onToggleFollow}>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onToggleFollow}
+            disabled={isViewAs}
+            className={`flex-1 min-h-[40px] px-3 rounded-xl text-[13.5px] font-bold inline-flex items-center justify-center gap-1.5 transition-all whitespace-nowrap ${
+              isFollowing
+                ? 'bg-[#181818] border border-white/12 text-white'
+                : 'tami-fire-gradient text-white shadow-[0_6px_20px_rgba(249,115,22,0.25)]'
+            }`}
+          >
             {isFollowing ? (
               <>
-                <UserCheck strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4" />
+                <UserCheck strokeWidth={2.1} className="w-4 h-4 shrink-0" />
                 <span>Đang theo dõi</span>
               </>
             ) : (
               <>
-                <UserPlus strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4" />
+                <UserPlus strokeWidth={2.1} className="w-4 h-4 shrink-0" />
                 <span>Theo dõi</span>
               </>
             )}
-          </GradientButton>
+          </button>
 
           <button
             type="button"
             onClick={onMessage}
-            className="min-h-[38px] px-3.5 rounded-full tami-glass-btn text-xs font-bold text-[var(--tami-text-primary)] inline-flex items-center gap-1.5 whitespace-nowrap"
+            disabled={isViewAs}
+            className="flex-1 min-h-[40px] px-3 rounded-xl bg-[#181818] hover:bg-[#222222] border border-white/10 text-white text-[13.5px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
           >
-            <MessageCircle strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#16A34A] dark:text-[#4ADE80]" />
+            <MessageCircle strokeWidth={2.1} className="w-4 h-4 text-[#FB923C] shrink-0" />
             <span>Nhắn tin</span>
           </button>
 
-          <button
-            type="button"
-            onClick={onVoiceCall}
-            aria-label="Gọi thoại"
-            title="Gọi thoại"
-            className="w-9 h-9 rounded-full tami-glass-subtle text-[var(--tami-text-secondary)] hover:text-[var(--tami-text-primary)] flex items-center justify-center transition-colors"
-          >
-            <SolidPhoneSvgIcon size={16} className="w-4 h-4" />
-          </button>
+          {!isViewAs && (
+            <>
+              <button
+                type="button"
+                onClick={onVoiceCall}
+                aria-label="Gọi thoại"
+                title="Gọi thoại"
+                className="w-[40px] h-[40px] rounded-xl bg-[#181818] hover:bg-[#222222] border border-white/10 text-white flex items-center justify-center shrink-0"
+              >
+                <SolidPhoneSvgIcon size={16} className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={onVideoCall}
+                aria-label="Gọi video"
+                title="Gọi video"
+                className="w-[40px] h-[40px] rounded-xl bg-[#181818] hover:bg-[#222222] border border-white/10 text-white flex items-center justify-center shrink-0"
+              >
+                <SolidVideoSvgIcon size={17} className="w-4 h-4" />
+              </button>
+            </>
+          )}
 
           <button
             type="button"
-            onClick={onVideoCall}
-            aria-label="Gọi video"
-            title="Gọi video"
-            className="w-9 h-9 rounded-full tami-glass-subtle text-[var(--tami-text-secondary)] hover:text-[var(--tami-text-primary)] flex items-center justify-center transition-colors"
+            onClick={() => setMoreMenuOpen((v) => !v)}
+            aria-label="Tùy chọn hồ sơ"
+            className="w-[40px] h-[40px] rounded-xl bg-[#181818] hover:bg-[#222222] border border-white/10 text-white flex items-center justify-center shrink-0"
           >
-            <SolidVideoSvgIcon size={17} className="w-4 h-4" />
+            <MoreHorizontal strokeWidth={2} className="w-4 h-4" />
           </button>
-        </>
+        </div>
       )}
 
-      <button
-        type="button"
-        onClick={onShare}
-        aria-label="Chia sẻ hồ sơ"
-        title="Chia sẻ hồ sơ"
-        className="w-9 h-9 rounded-full tami-glass-subtle text-[var(--tami-text-secondary)] hover:text-[var(--tami-text-primary)] flex items-center justify-center transition-colors"
-      >
-        <Share2 strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4" />
-      </button>
-
-      {/* Contextual Options Menu (...) */}
-      <div ref={menuRef} className="relative">
-        <button
-          type="button"
-          onClick={() => setMenuOpen((v) => !v)}
-          aria-label="Menu tùy chọn hồ sơ"
-          aria-expanded={menuOpen}
-          className="w-9 h-9 rounded-full tami-glass-subtle text-[var(--tami-text-secondary)] hover:text-[var(--tami-text-primary)] flex items-center justify-center transition-colors"
-        >
-          <MoreHorizontal strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4" />
-        </button>
-
-        {menuOpen && (
-          <div className="absolute right-0 mt-2 w-60 rounded-2xl tami-glass-strong border border-[var(--tami-glass-border)] shadow-2xl p-1.5 z-40 space-y-0.5 text-xs">
-            {canPublish && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onCreateEvent();
-                  }}
-                  className="w-full px-3 py-2.5 rounded-xl hover:bg-[var(--tami-glass-subtle)] flex items-center gap-2.5 font-semibold text-left"
-                >
-                  <CalendarPlus strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#16A34A] dark:text-[#4ADE80]" />
-                  <span>Tạo sự kiện mới</span>
-                </button>
-
-                {isOwner && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        onOpenBusinessSettings();
-                      }}
-                      className="w-full px-3 py-2.5 rounded-xl hover:bg-[var(--tami-glass-subtle)] flex items-center gap-2.5 font-semibold text-left"
-                    >
-                      <Building2 strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-sky-400" />
-                      <span>
-                        {profile.accountKind === 'business'
-                          ? 'Quản lý trang doanh nghiệp'
-                          : 'Chuyển sang trang doanh nghiệp'}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        onOpenVerification();
-                      }}
-                      className="w-full px-3 py-2.5 rounded-xl hover:bg-[var(--tami-glass-subtle)] flex items-center gap-2.5 font-semibold text-left"
-                    >
-                      <BadgeCheck strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-amber-400" />
-                      <span>Xác minh tài khoản</span>
-                    </button>
-
-                    {onOpenSavedPosts && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMenuOpen(false);
-                          onOpenSavedPosts();
-                        }}
-                        className="w-full px-3 py-2.5 rounded-xl hover:bg-[var(--tami-glass-subtle)] flex items-center gap-2.5 font-semibold text-left"
-                      >
-                        <Bookmark strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#16A34A] dark:text-[#4ADE80]" />
-                        <span>Bài viết đã lưu</span>
-                      </button>
-                    )}
-
-                    {profile.avatarUrl && onRemoveAvatar && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMenuOpen(false);
-                          onRemoveAvatar();
-                        }}
-                        className="w-full px-3 py-2.5 rounded-xl hover:bg-red-500/10 text-red-400 flex items-center gap-2.5 font-semibold text-left"
-                      >
-                        <Trash2 strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4" />
-                        <span>Gỡ ảnh đại diện</span>
-                      </button>
-                    )}
-
-                    {profile.coverUrl && onRemoveCover && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMenuOpen(false);
-                          onRemoveCover();
-                        }}
-                        className="w-full px-3 py-2.5 rounded-xl hover:bg-red-500/10 text-red-400 flex items-center gap-2.5 font-semibold text-left"
-                      >
-                        <Trash2 strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4" />
-                        <span>Gỡ ảnh bìa</span>
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        onNavigateSettings();
-                      }}
-                      className="w-full px-3 py-2.5 rounded-xl hover:bg-[var(--tami-glass-subtle)] flex items-center gap-2.5 font-semibold text-left"
-                    >
-                      <Settings strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4" />
-                      <span>Cài đặt tài khoản</span>
-                    </button>
-                  </>
-                )}
-              </>
-            )}
+      {/* Contextual More Menu (triggered by Cover '...' button or Visitor '...') */}
+      <div ref={moreMenuRef} className="relative">
+        {moreMenuOpen && (
+          <div className="absolute right-0 mt-2 w-64 rounded-2xl bg-[#181818]/98 backdrop-blur-xl border border-white/12 shadow-2xl p-1.5 z-50 space-y-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => {
+                setMoreMenuOpen(false);
+                onShare();
+              }}
+              className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.07] flex items-center gap-2.5 font-semibold text-left text-white"
+            >
+              <Share2 strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#FB923C]" />
+              <span>Chia sẻ trang cá nhân</span>
+            </button>
 
             <button
               type="button"
               onClick={() => {
-                setMenuOpen(false);
+                setMoreMenuOpen(false);
                 onCopyLink();
               }}
-              className="w-full px-3 py-2.5 rounded-xl hover:bg-[var(--tami-glass-subtle)] flex items-center gap-2.5 font-semibold text-left"
+              className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.07] flex items-center gap-2.5 font-semibold text-left text-white"
             >
-              <Copy strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4" />
+              <Copy strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-zinc-300" />
               <span>Sao chép liên kết hồ sơ</span>
             </button>
+
+            {isOwner && isAuthenticated && (
+              <>
+                {onToggleViewAs && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      onToggleViewAs();
+                    }}
+                    className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.07] flex items-center gap-2.5 font-semibold text-left text-white"
+                  >
+                    <Eye strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-zinc-300" />
+                    <span>{isViewAs ? 'Thoát chế độ xem khách' : 'Xem dưới góc nhìn người khác'}</span>
+                  </button>
+                )}
+
+                {onOpenActivityLog && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      onOpenActivityLog();
+                    }}
+                    className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.07] flex items-center gap-2.5 font-semibold text-left text-white"
+                  >
+                    <Activity strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#F59E0B]" />
+                    <span>Nhật ký hoạt động</span>
+                  </button>
+                )}
+
+                {onOpenSavedPosts && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      onOpenSavedPosts();
+                    }}
+                    className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.07] flex items-center gap-2.5 font-semibold text-left text-white"
+                  >
+                    <Bookmark strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#FB923C]" />
+                    <span>Bài viết đã lưu</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    onOpenVerification();
+                  }}
+                  className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.07] flex items-center gap-2.5 font-semibold text-left text-white"
+                >
+                  <BadgeCheck strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-amber-400" />
+                  <span>Xác minh tài khoản</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    onOpenBusinessSettings();
+                  }}
+                  className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.07] flex items-center gap-2.5 font-semibold text-left text-white"
+                >
+                  <Building2 strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-sky-400" />
+                  <span>
+                    {profile.accountKind === 'business'
+                      ? 'Quản lý trang doanh nghiệp'
+                      : 'Chuyển sang trang doanh nghiệp'}
+                  </span>
+                </button>
+
+                {profile.avatarUrl && onRemoveAvatar && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      onRemoveAvatar();
+                    }}
+                    className="w-full px-3 py-2.5 rounded-xl hover:bg-red-500/10 text-red-400 flex items-center gap-2.5 font-semibold text-left"
+                  >
+                    <Trash2 strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4" />
+                    <span>Gỡ ảnh đại diện</span>
+                  </button>
+                )}
+
+                {profile.coverUrl && onRemoveCover && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      onRemoveCover();
+                    }}
+                    className="w-full px-3 py-2.5 rounded-xl hover:bg-red-500/10 text-red-400 flex items-center gap-2.5 font-semibold text-left"
+                  >
+                    <Trash2 strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4" />
+                    <span>Gỡ ảnh bìa</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    onNavigateSettings();
+                  }}
+                  className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.07] flex items-center gap-2.5 font-semibold text-left text-white"
+                >
+                  <Settings strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-zinc-300" />
+                  <span>Cài đặt tài khoản</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    onLogout();
+                  }}
+                  className="w-full px-3 py-2.5 rounded-xl hover:bg-red-500/10 text-red-400 flex items-center gap-2.5 font-semibold text-left border-t border-white/10 mt-1 pt-2.5"
+                >
+                  <LogOut strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4" />
+                  <span>Đăng xuất</span>
+                </button>
+              </>
+            )}
 
             {!isOwner && isAuthenticated && (
               <>
                 <button
                   type="button"
                   onClick={() => {
-                    setMenuOpen(false);
+                    setMoreMenuOpen(false);
                     onEditAlias();
                   }}
-                  className="w-full px-3 py-2.5 rounded-xl hover:bg-[var(--tami-glass-subtle)] flex items-center gap-2.5 font-semibold text-left"
+                  className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.07] flex items-center gap-2.5 font-semibold text-left text-white"
                 >
                   <Pencil strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4" />
                   <span>Đặt tên gợi nhớ riêng</span>
@@ -361,7 +480,7 @@ export function ProfileActionButtons({
                 <button
                   type="button"
                   onClick={() => {
-                    setMenuOpen(false);
+                    setMoreMenuOpen(false);
                     onToggleBlock();
                   }}
                   className={`w-full px-3 py-2.5 rounded-xl flex items-center gap-2.5 font-semibold text-left ${
@@ -374,20 +493,6 @@ export function ProfileActionButtons({
                   <span>{isBlocked ? 'Bỏ chặn tài khoản này' : 'Chặn tài khoản này'}</span>
                 </button>
               </>
-            )}
-
-            {isOwner && isAuthenticated && (
-              <button
-                type="button"
-                onClick={() => {
-                  setMenuOpen(false);
-                  onLogout();
-                }}
-                className="w-full px-3 py-2.5 rounded-xl hover:bg-red-500/10 text-red-400 flex items-center gap-2.5 font-semibold text-left border-t border-[var(--tami-divider)] mt-1 pt-2.5"
-              >
-                <LogOut strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4" />
-                <span>Đăng xuất</span>
-              </button>
             )}
           </div>
         )}
