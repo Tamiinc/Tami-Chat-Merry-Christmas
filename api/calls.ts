@@ -19,7 +19,12 @@ type CallApiAction =
   | 'ice-config'
   | 'push-config'
   | 'push-subscribe'
-  | 'push-unsubscribe';
+  | 'push-unsubscribe'
+  | 'sfu-config'
+  | 'sfu-session'
+  | 'sfu-tracks-new'
+  | 'sfu-renegotiate'
+  | 'sfu-tracks-close';
 
 function resolveCallAction(req: VercelRequest): CallApiAction {
   const raw = req.query?.action || req.query?.target || req.query?.endpoint;
@@ -33,7 +38,12 @@ function resolveCallAction(req: VercelRequest): CallApiAction {
     action === 'ice-config' ||
     action === 'push-config' ||
     action === 'push-subscribe' ||
-    action === 'push-unsubscribe'
+    action === 'push-unsubscribe' ||
+    action === 'sfu-config' ||
+    action === 'sfu-session' ||
+    action === 'sfu-tracks-new' ||
+    action === 'sfu-renegotiate' ||
+    action === 'sfu-tracks-close'
   ) {
     return action;
   }

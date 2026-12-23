@@ -746,6 +746,52 @@ export function initCallSignalingServer(httpServer: HttpServer): SocketIOServer 
     );
 
     socket.on(
+      'webrtc:sfu-tracks',
+      async (payload: {
+        callId?: string;
+        toUid?: string;
+        provider?: string;
+        sessionId?: string;
+        tracks?: Array<{ trackName?: string; kind?: string }>;
+      }) => {
+        const callId = typeof payload?.callId === 'string' ? payload.callId.trim() : '';
+        const toUid = typeof payload?.toUid === 'string' ? payload.toUid.trim() : '';
+        const sessionId = typeof payload?.sessionId === 'string' ? payload.sessionId.trim() : '';
+        if (!callId || !toUid || !sessionId || !Array.isArray(payload?.tracks)) return;
+        if (!/^[a-zA-Z0-9_-]{6,160}$/.test(sessionId)) return;
+
+        const call = await resolveCallAndMembership(callId, uid, socket.data.idToken);
+        if (!call || TERMINAL_STATUSES.has(call.status)) return;
+        const isTargetMember =
+          call.callerId === toUid ||
+          call.calleeId === toUid ||
+          call.participantIds.includes(toUid);
+        if (!isTargetMember || toUid === uid) return;
+
+        const sanitizedTracks = payload.tracks
+          .slice(0, 12)
+          .filter(
+            (t) =>
+              t &&
+              typeof t.trackName === 'string' &&
+              /^[a-zA-Z0-9._:-]{1,128}$/.test(t.trackName) &&
+              (t.kind === 'audio' || t.kind === 'video')
+          )
+          .map((t) => ({ trackName: String(t.trackName), kind: t.kind as 'audio' | 'video' }));
+
+        if (sanitizedTracks.length === 0) return;
+
+        io.to(`user:${toUid}`).emit('webrtc:sfu-tracks', {
+          callId,
+          fromUid: uid,
+          provider: 'cloudflare_realtime',
+          sessionId,
+          tracks: sanitizedTracks,
+        });
+      }
+    );
+
+    socket.on(
       'call:media-state',
       async (payload: { callId?: string; micMuted?: boolean; camOff?: boolean; screenSharing?: boolean }) => {
         const callId = typeof payload?.callId === 'string' ? payload.callId.trim() : '';

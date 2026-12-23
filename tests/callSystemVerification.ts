@@ -548,6 +548,84 @@ async function runTestSuite() {
     );
   }
 
+  // Scenario 19: Cloudflare Realtime SFU Security Validation, Ownership & HD/64kbps Profile
+  {
+    const {
+      getCloudflareCallsConfig,
+      registerSfuSessionMapping,
+      resetSfuSessionsForTesting,
+      sanitizeSfuCloseTracksPayload,
+      sanitizeSfuSessionDescription,
+      sanitizeSfuTracksPayload,
+      verifySfuSessionOwnership,
+    } = await import('../lib/server/cloudflareRealtimeSfu.js');
+    const { buildAdaptiveVideoTierProfile, tuneSfuCallSdp } = await import(
+      '../src/lib/call/webrtcManager.js'
+    );
+
+    const prevAppId = process.env.CLOUDFLARE_CALLS_APP_ID;
+    const prevToken = process.env.CLOUDFLARE_CALLS_API_TOKEN;
+    delete process.env.CLOUDFLARE_CALLS_APP_ID;
+    delete process.env.CLOUDFLARE_CALLS_API_TOKEN;
+    const unconfiguredCfg = getCloudflareCallsConfig();
+    if (prevAppId !== undefined) process.env.CLOUDFLARE_CALLS_APP_ID = prevAppId;
+    if (prevToken !== undefined) process.env.CLOUDFLARE_CALLS_API_TOKEN = prevToken;
+
+    resetSfuSessionsForTesting();
+    registerSfuSessionMapping('call_cf_1', 'uid_alice', 'sess_alice_12345678');
+    const ownerOk = verifySfuSessionOwnership('call_cf_1', 'uid_alice', 'sess_alice_12345678');
+    const hijackBlocked = !verifySfuSessionOwnership('call_cf_1', 'uid_eve', 'sess_alice_12345678');
+    const crossCallBlocked = !verifySfuSessionOwnership('call_other', 'uid_alice', 'sess_alice_12345678');
+
+    const validLocal = sanitizeSfuTracksPayload([
+      { location: 'local', mid: '0', trackName: 'tami-audio-abc123' },
+    ]);
+    const validRemote = sanitizeSfuTracksPayload([
+      { location: 'remote', sessionId: 'sess_bob_12345678', trackName: 'tami-video-xyz789' },
+    ]);
+    const invalidBadTrack = sanitizeSfuTracksPayload([
+      { location: 'remote', sessionId: '../evil', trackName: 'bad/name' },
+    ]);
+    const validSdp = sanitizeSfuSessionDescription({ type: 'offer', sdp: 'v=0\r\n' });
+    const invalidSdp = sanitizeSfuSessionDescription({ type: 'bogus', sdp: '' });
+    const validClose = sanitizeSfuCloseTracksPayload([{ mid: '0' }]);
+
+    const sfuHd = buildAdaptiveVideoTierProfile('hd', true);
+    const tunedSfu = tuneSfuCallSdp(
+      [
+        'v=0',
+        'm=audio 9 UDP/TLS/RTP/SAVPF 111',
+        'a=rtpmap:111 opus/48000/2',
+        'a=fmtp:111 minptime=10;useinbandfec=1',
+        'm=video 9 UDP/TLS/RTP/SAVPF 96',
+        'a=rtpmap:96 VP9/90000',
+      ].join('\r\n')
+    );
+
+    assert(
+      unconfiguredCfg === null &&
+        ownerOk &&
+        hijackBlocked &&
+        crossCallBlocked &&
+        Array.isArray(validLocal) &&
+        validLocal.length === 1 &&
+        Array.isArray(validRemote) &&
+        validRemote.length === 1 &&
+        invalidBadTrack === null &&
+        validSdp !== null &&
+        invalidSdp === null &&
+        Array.isArray(validClose) &&
+        sfuHd.maxBitrateBps === 4_000_000 &&
+        sfuHd.maxFramerate === 60 &&
+        /maxaveragebitrate=64000/.test(tunedSfu) &&
+        /x-google-start-bitrate=2200/.test(tunedSfu) &&
+        /x-google-max-bitrate=4500/.test(tunedSfu),
+      19,
+      'Cloudflare Realtime SFU - Security, Ownership & Full HD/64kbps Profile',
+      'Blocks unconfigured leaks, hijacked sessions, and malformed payloads while tuning 4 Mbps / 60fps video and 64kbps Opus audio.'
+    );
+  }
+
   console.log('-----------------------------------------------------------------');
   let passCount = 0;
   for (const r of results) {

@@ -28,6 +28,17 @@ import {
   saveUserPushSubscription,
   sendIncomingCallPushNotifications,
 } from './turnAndPushService.js';
+import {
+  createCloudflareSfuSession,
+  isCloudflareRealtimeConfigured,
+  proxyCloudflareSfuRenegotiate,
+  proxyCloudflareSfuTracksClose,
+  proxyCloudflareSfuTracksNew,
+  sanitizeSfuCloseTracksPayload,
+  sanitizeSfuSessionDescription,
+  sanitizeSfuTracksPayload,
+  verifyCallMemberActive,
+} from './cloudflareRealtimeSfu.js';
 
 const SAFE_UID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
 const PRESENCE_STALE_MS = 65_000;
@@ -52,7 +63,19 @@ export async function handleCallManagementRequest(
   event: ServerFunctionRequest & {
     bodyObj?: unknown;
     query?: Record<string, string | string[] | undefined>;
-    action: 'create' | 'status' | 'state' | 'ice-config' | 'push-config' | 'push-subscribe' | 'push-unsubscribe';
+    action:
+      | 'create'
+      | 'status'
+      | 'state'
+      | 'ice-config'
+      | 'push-config'
+      | 'push-subscribe'
+      | 'push-unsubscribe'
+      | 'sfu-config'
+      | 'sfu-session'
+      | 'sfu-tracks-new'
+      | 'sfu-renegotiate'
+      | 'sfu-tracks-close';
   }
 ): Promise<ServerFunctionResponse> {
   if (event.httpMethod === 'OPTIONS') {
@@ -134,6 +157,113 @@ export async function handleCallManagementRequest(
         ok: true,
         ...iceConfig,
       });
+    }
+
+    if (event.action === 'sfu-config') {
+      return createJsonResponse(200, {
+        ok: true,
+        enabled: isCloudflareRealtimeConfigured(),
+        provider: isCloudflareRealtimeConfigured() ? 'cloudflare_realtime' : null,
+      });
+    }
+
+    if (
+      event.action === 'sfu-session' ||
+      event.action === 'sfu-tracks-new' ||
+      event.action === 'sfu-renegotiate' ||
+      event.action === 'sfu-tracks-close'
+    ) {
+      if (event.httpMethod !== 'POST') {
+        return createJsonResponse(405, { error: 'METHOD_NOT_ALLOWED', requestId });
+      }
+      const callId = typeof parsedBody.callId === 'string' ? parsedBody.callId.trim() : '';
+      const membership = await verifyCallMemberActive(callId, caller.uid, dbToken);
+      if (!membership.ok) {
+        return createJsonResponse(membership.status, { error: membership.error, requestId });
+      }
+
+      if (event.action === 'sfu-session') {
+        const created = await createCloudflareSfuSession({ callId, uid: caller.uid });
+        if (!created.ok) {
+          return createJsonResponse(created.status, { ok: false, error: created.error, requestId });
+        }
+        return createJsonResponse(200, {
+          ok: true,
+          provider: 'cloudflare_realtime',
+          sessionId: created.sessionId,
+        });
+      }
+
+      const sessionId =
+        typeof parsedBody.sessionId === 'string' ? parsedBody.sessionId.trim() : '';
+      if (!sessionId) {
+        return createJsonResponse(400, { error: 'MISSING_SESSION_ID', requestId });
+      }
+
+      if (event.action === 'sfu-tracks-new') {
+        const tracks = sanitizeSfuTracksPayload(parsedBody.tracks);
+        if (!tracks) {
+          return createJsonResponse(400, { error: 'INVALID_TRACKS_PAYLOAD', requestId });
+        }
+        const sessionDescription = parsedBody.sessionDescription
+          ? sanitizeSfuSessionDescription(parsedBody.sessionDescription)
+          : null;
+        if (parsedBody.sessionDescription && !sessionDescription) {
+          return createJsonResponse(400, { error: 'INVALID_SESSION_DESCRIPTION', requestId });
+        }
+        const res = await proxyCloudflareSfuTracksNew({
+          callId,
+          uid: caller.uid,
+          sessionId,
+          sessionDescription,
+          tracks,
+        });
+        if (!res.ok) {
+          return createJsonResponse(res.status, { ok: false, error: res.error, requestId });
+        }
+        return createJsonResponse(200, { ok: true, ...res.data });
+      }
+
+      if (event.action === 'sfu-renegotiate') {
+        const sessionDescription = sanitizeSfuSessionDescription(parsedBody.sessionDescription);
+        if (!sessionDescription) {
+          return createJsonResponse(400, { error: 'INVALID_SESSION_DESCRIPTION', requestId });
+        }
+        const res = await proxyCloudflareSfuRenegotiate({
+          callId,
+          uid: caller.uid,
+          sessionId,
+          sessionDescription,
+        });
+        if (!res.ok) {
+          return createJsonResponse(res.status, { ok: false, error: res.error, requestId });
+        }
+        return createJsonResponse(200, { ok: true, ...res.data });
+      }
+
+      // sfu-tracks-close
+      const tracks = sanitizeSfuCloseTracksPayload(parsedBody.tracks);
+      if (!tracks) {
+        return createJsonResponse(400, { error: 'INVALID_TRACKS_PAYLOAD', requestId });
+      }
+      const sessionDescription = parsedBody.sessionDescription
+        ? sanitizeSfuSessionDescription(parsedBody.sessionDescription)
+        : null;
+      if (parsedBody.sessionDescription && !sessionDescription) {
+        return createJsonResponse(400, { error: 'INVALID_SESSION_DESCRIPTION', requestId });
+      }
+      const res = await proxyCloudflareSfuTracksClose({
+        callId,
+        uid: caller.uid,
+        sessionId,
+        tracks,
+        sessionDescription,
+        force: Boolean(parsedBody.force),
+      });
+      if (!res.ok) {
+        return createJsonResponse(res.status, { ok: false, error: res.error, requestId });
+      }
+      return createJsonResponse(200, { ok: true, ...res.data });
     }
 
     if (event.action === 'push-subscribe') {

@@ -13,8 +13,18 @@ import {
   type CallNetworkHealth,
   type NetworkEvaluationResult,
 } from '@/src/lib/call/networkMonitor';
+import {
+  CloudflareRealtimeSession,
+  fetchSfuConfig,
+  type SfuPublishedTrack,
+} from '@/src/lib/call/cloudflareRealtimeClient';
 
-export type WebRtcRouteKind = 'checking' | 'p2p_host' | 'p2p_srflx' | 'turn_relay';
+export type WebRtcRouteKind =
+  | 'checking'
+  | 'p2p_host'
+  | 'p2p_srflx'
+  | 'turn_relay'
+  | 'cloudflare_sfu';
 export type AdaptiveVideoTier = 'hd' | 'sd' | 'low';
 
 export interface AdaptiveVideoTierProfile {
@@ -38,20 +48,29 @@ export const VIDEO_CALL_CONSTRAINTS = {
   frameRate: { ideal: 30, max: 30 },
 } as const;
 
-export function buildAdaptiveVideoTierProfile(tier: AdaptiveVideoTier): AdaptiveVideoTierProfile {
+export const SFU_VIDEO_CALL_CONSTRAINTS = {
+  width: { ideal: 1920, max: 1920 },
+  height: { ideal: 1080, max: 1080 },
+  frameRate: { ideal: 30, max: 60 },
+} as const;
+
+export function buildAdaptiveVideoTierProfile(
+  tier: AdaptiveVideoTier,
+  highSpeedSfu = false
+): AdaptiveVideoTierProfile {
   switch (tier) {
     case 'hd':
       return {
         tier: 'hd',
-        maxBitrateBps: 2_500_000,
-        maxFramerate: 30,
+        maxBitrateBps: highSpeedSfu ? 4_000_000 : 2_800_000,
+        maxFramerate: highSpeedSfu ? 60 : 30,
         scaleResolutionDownBy: 1,
       };
     case 'sd':
       return {
         tier: 'sd',
-        maxBitrateBps: 1_200_000,
-        maxFramerate: 24,
+        maxBitrateBps: highSpeedSfu ? 1_600_000 : 1_200_000,
+        maxFramerate: 30,
         scaleResolutionDownBy: 1.5,
       };
     case 'low':
@@ -182,6 +201,119 @@ export function tuneCallSdp(sdp: string): string {
         seenFmtp.add(m[1]);
         output.push(
           `a=fmtp:${m[1]} x-google-min-bitrate=350;x-google-start-bitrate=1200;x-google-max-bitrate=2800`
+        );
+      }
+    }
+  }
+
+  return output.join(lineSep);
+}
+
+/**
+ * High-speed SDP tuning specifically for Cloudflare Realtime SFU edge connections.
+ * Targets 64kbps studio-clarity Opus voice (10ms low packetization delay + FEC)
+ * and fast Full HD video ramp-up (2.2 Mbps start, 4.5 Mbps peak).
+ */
+export function tuneSfuCallSdp(sdp: string): string {
+  if (!sdp || typeof sdp !== 'string') return sdp;
+  const lineSep = sdp.includes('\r\n') ? '\r\n' : '\n';
+  const lines = sdp.split(/\r?\n/);
+
+  const opusPayloadTypes = new Set<string>();
+  const videoPayloadTypes = new Set<string>();
+  let inVideoSection = false;
+  let inAudioSection = false;
+
+  for (const line of lines) {
+    if (line.startsWith('m=audio ')) {
+      inAudioSection = true;
+      inVideoSection = false;
+      continue;
+    }
+    if (line.startsWith('m=video ')) {
+      inAudioSection = false;
+      inVideoSection = true;
+      continue;
+    }
+    if (line.startsWith('m=')) {
+      inAudioSection = false;
+      inVideoSection = false;
+      continue;
+    }
+    if (inAudioSection && line.startsWith('a=rtpmap:')) {
+      const m = /^a=rtpmap:(\d+)\s+opus\/48000/i.exec(line);
+      if (m?.[1]) opusPayloadTypes.add(m[1]);
+    }
+    if (inVideoSection && line.startsWith('a=rtpmap:')) {
+      const m = /^a=rtpmap:(\d+)\s+(VP8|VP9|H264|AV1)\/90000/i.exec(line);
+      if (m?.[1]) videoPayloadTypes.add(m[1]);
+    }
+  }
+
+  const output: string[] = [];
+  const seenFmtp = new Set<string>();
+
+  for (const line of lines) {
+    if (line.startsWith('a=fmtp:')) {
+      const m = /^a=fmtp:(\d+)\s+(.*)$/.exec(line);
+      if (m) {
+        const pt = m[1];
+        const paramsStr = m[2];
+        seenFmtp.add(pt);
+        if (opusPayloadTypes.has(pt)) {
+          let updated = paramsStr;
+          const desiredOpus: Record<string, string> = {
+            stereo: '0',
+            'sprop-stereo': '0',
+            minptime: '10',
+            useinbandfec: '1',
+            usedtx: '0',
+            maxplaybackrate: '48000',
+            maxaveragebitrate: '64000',
+          };
+          for (const [k, v] of Object.entries(desiredOpus)) {
+            const re = new RegExp(`(?:^|;\\s*)${k}=[^;]*`, 'i');
+            if (re.test(updated)) {
+              updated = updated.replace(re, (match) =>
+                match.startsWith(';') ? `;${k}=${v}` : `${k}=${v}`
+              );
+            } else {
+              updated = updated ? `${updated};${k}=${v}` : `${k}=${v}`;
+            }
+          }
+          output.push(`a=fmtp:${pt} ${updated}`);
+          continue;
+        }
+        if (videoPayloadTypes.has(pt)) {
+          let updated = paramsStr;
+          const desiredVideo: Record<string, string> = {
+            'x-google-min-bitrate': '500',
+            'x-google-start-bitrate': '2200',
+            'x-google-max-bitrate': '4500',
+          };
+          for (const [k, v] of Object.entries(desiredVideo)) {
+            const re = new RegExp(`(?:^|;\\s*)${k}=[^;]*`, 'i');
+            if (re.test(updated)) {
+              updated = updated.replace(re, (match) =>
+                match.startsWith(';') ? `;${k}=${v}` : `${k}=${v}`
+              );
+            } else {
+              updated = updated ? `${updated};${k}=${v}` : `${k}=${v}`;
+            }
+          }
+          output.push(`a=fmtp:${pt} ${updated}`);
+          continue;
+        }
+      }
+    }
+    output.push(line);
+
+    if (line.startsWith('a=rtpmap:')) {
+      const m = /^a=rtpmap:(\d+)\s+(VP8|VP9|H264|AV1)\/90000/i.exec(line);
+      if (m?.[1] && !seenFmtp.has(m[1]) && !lines.some((l) => l.startsWith(`a=fmtp:${m[1]} `))) {
+        seenFmtp.add(m[1]);
+        output.push(
+          `a=fmtp:${m[1]} x-google-min-bitrate=500;x-google-start-bitrate=2200;x-google-max-bitrate=4500`
         );
       }
     }
@@ -445,6 +577,13 @@ export class WebRtcCallSession {
   private turnConfigured = false;
   private iceServers: RTCIceServer[] = DEFAULT_FALLBACK_ICE;
   private switchedToRelayFallback = false;
+  private cfSfu: CloudflareRealtimeSession | null = null;
+  private sfuActive = false;
+  private bufferedRemoteSfuAnnouncements: Array<{
+    sessionId: string;
+    tracks: SfuPublishedTrack[];
+  }> = [];
+  private processedSfuAnnouncementKeys = new Set<string>();
 
   constructor(params: {
     callId: string;
@@ -489,8 +628,9 @@ export class WebRtcCallSession {
       return;
     }
 
-    const [{ iceServers, turnConfigured, forceRelay }] = await Promise.all([
+    const [{ iceServers, turnConfigured, forceRelay }, sfuConfig] = await Promise.all([
       fetchCallIceConfig(this.callId),
+      fetchSfuConfig(),
       callSignalingClient.joinCall(this.callId),
     ]);
     this.turnConfigured = turnConfigured;
@@ -501,8 +641,10 @@ export class WebRtcCallSession {
 
     const pc = new RTCPeerConnection({
       iceServers,
-      iceTransportPolicy: forceRelay && turnConfigured ? 'relay' : 'all',
-      iceCandidatePoolSize: 8,
+      iceTransportPolicy: !sfuConfig.enabled && forceRelay && turnConfigured ? 'relay' : 'all',
+      bundlePolicy: 'max-bundle',
+      rtcpMuxPolicy: 'require',
+      iceCandidatePoolSize: sfuConfig.enabled ? 10 : 8,
     });
     this.pc = pc;
 
@@ -528,7 +670,7 @@ export class WebRtcCallSession {
     };
 
     pc.onsignalingstatechange = () => {
-      if (this.destroyed) return;
+      if (this.destroyed || this.sfuActive) return;
       if (pc.signalingState === 'stable' && this.negotiationQueued && !this.makingOffer) {
         this.negotiationQueued = false;
         void this.negotiateOffer(false);
@@ -536,12 +678,12 @@ export class WebRtcCallSession {
     };
 
     pc.onnegotiationneeded = async () => {
-      if (!this.initialMediaReady) return;
+      if (!this.initialMediaReady || this.sfuActive) return;
       await this.negotiateOffer(false);
     };
 
     pc.onicecandidate = ({ candidate }) => {
-      if (!candidate || this.destroyed) return;
+      if (!candidate || this.destroyed || this.sfuActive) return;
       const candidateInit = candidate.toJSON();
       void this.sendSignal('ice-candidate', { candidate: candidateInit });
     };
@@ -552,10 +694,12 @@ export class WebRtcCallSession {
       this.callbacks.onIceConnectionStateChange(state);
 
       if (state === 'checking') {
-        this.scheduleIceCheckStallWatch();
+        if (!this.sfuActive) this.scheduleIceCheckStallWatch();
       } else if (state === 'disconnected' || state === 'failed') {
         this.clearIceCheckStallWatch();
-        this.scheduleIceRestart(state === 'failed' ? 600 : 2500);
+        if (!this.sfuActive) {
+          this.scheduleIceRestart(state === 'failed' ? 600 : 2500);
+        }
       } else if (state === 'connected' || state === 'completed') {
         this.clearIceCheckStallWatch();
         this.clearIceRestartTimer();
@@ -567,7 +711,7 @@ export class WebRtcCallSession {
       if (this.destroyed) return;
       const state = pc.connectionState;
       this.callbacks.onConnectionStateChange(state);
-      if (state === 'failed' && this.iceRestartCount >= 6) {
+      if (state === 'failed' && !this.sfuActive && this.iceRestartCount >= 6) {
         this.callbacks.onError(
           this.turnConfigured
             ? 'Kết nối WebRTC bị gián đoạn do mạng hoặc tường lửa không ổn định.'
@@ -577,12 +721,15 @@ export class WebRtcCallSession {
       }
     };
 
-    // Bind signaling listeners BEFORE awaiting getUserMedia so early caller offers/ICE are captured and buffered
+    // Bind signaling listeners BEFORE awaiting getUserMedia so early offers/ICE/SFU announcements are captured and buffered
     this.bindSignalingListeners();
     this.startStatsPolling();
 
-    // Acquire microphone + optional camera BEFORE sending offer/answer
-    await this.acquireInitialMedia(options);
+    // Acquire microphone + optional camera (prefer Full HD 1080p when Cloudflare Realtime SFU is active)
+    await this.acquireInitialMedia({
+      ...options,
+      preferFullHd: sfuConfig.enabled,
+    });
     if (this.destroyed) {
       options.existingPreviewStream?.getTracks().forEach((t) => {
         try {
@@ -598,10 +745,55 @@ export class WebRtcCallSession {
           track.contentHint = 'motion';
         } catch {}
       }
+    }
+
+    // Attempt Cloudflare Realtime SFU first when configured on server; falls back seamlessly to P2P/TURN on error
+    if (sfuConfig.enabled) {
+      try {
+        const sfu = new CloudflareRealtimeSession({
+          callId: this.callId,
+          pc,
+          applyLocalSdp: (desc) => this.applyLocalSdpSafely(pc, desc, true),
+          preferCodecs: () => this.preferVideoCodecs(),
+        });
+        const initRes = await sfu.initSession();
+        if (this.destroyed) {
+          sfu.destroy();
+          return;
+        }
+        if (initRes.ok) {
+          this.cfSfu = sfu;
+          this.sfuActive = true;
+          this.initialMediaReady = true;
+
+          const published = await sfu.pushTracks(this.localStream.getTracks());
+          void this.applyVideoEncodingProfile(buildAdaptiveVideoTierProfile('hd', true));
+          if (published.length > 0) {
+            this.announceSfuTracks(initRes.sessionId, published);
+          }
+
+          if (this.bufferedRemoteSfuAnnouncements.length > 0) {
+            const pending = [...this.bufferedRemoteSfuAnnouncements];
+            this.bufferedRemoteSfuAnnouncements = [];
+            for (const ann of pending) {
+              await sfu.pullRemoteTracks(ann.sessionId, ann.tracks);
+            }
+          }
+          return;
+        }
+      } catch (err) {
+        console.warn('[Cloudflare Realtime SFU Fallback -> WebRTC P2P]:', err);
+        this.cfSfu?.destroy();
+        this.cfSfu = null;
+        this.sfuActive = false;
+      }
+    }
+
+    for (const track of this.localStream.getTracks()) {
       pc.addTrack(track, this.localStream);
     }
     this.preferVideoCodecs();
-    void this.applyVideoEncodingProfile(buildAdaptiveVideoTierProfile('hd'));
+    void this.applyVideoEncodingProfile(buildAdaptiveVideoTierProfile('hd', false));
 
     // Guarantee non-empty m= lines in SDP even when microphone or camera failed/missing
     if (this.localStream.getAudioTracks().length === 0) {
@@ -639,12 +831,17 @@ export class WebRtcCallSession {
     initialVideo: boolean;
     initialMicMuted?: boolean;
     existingPreviewStream?: MediaStream | null;
+    preferFullHd?: boolean;
   }): Promise<void> {
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
       options.existingPreviewStream?.getTracks().forEach((t) => t.stop());
       this.callbacks.onError('Trình duyệt không hỗ trợ truy cập Micro/Camera.', true);
       return;
     }
+
+    const activeVideoConstraints = options.preferFullHd
+      ? SFU_VIDEO_CALL_CONSTRAINTS
+      : VIDEO_CALL_CONSTRAINTS;
 
     const audioConstraints: MediaTrackConstraints = {
       echoCancellation: true,
@@ -698,9 +895,9 @@ export class WebRtcCallSession {
         video: options.initialVideo
           ? {
               facingMode: { ideal: this.currentFacingMode },
-              width: VIDEO_CALL_CONSTRAINTS.width,
-              height: VIDEO_CALL_CONSTRAINTS.height,
-              frameRate: VIDEO_CALL_CONSTRAINTS.frameRate,
+              width: activeVideoConstraints.width,
+              height: activeVideoConstraints.height,
+              frameRate: activeVideoConstraints.frameRate,
             }
           : false,
       });
@@ -851,7 +1048,9 @@ export class WebRtcCallSession {
           maxFramerate: profile.maxFramerate,
           scaleResolutionDownBy: this.screenStream ? 1 : profile.scaleResolutionDownBy,
         };
-        (params as any).degradationPreference = 'maintain-framerate';
+        (params as any).degradationPreference = this.screenStream
+          ? 'maintain-resolution'
+          : 'maintain-framerate';
         await sender.setParameters(params);
       } catch {
         // Ignore if sender parameters cannot be updated on this platform
@@ -861,10 +1060,11 @@ export class WebRtcCallSession {
 
   private async applyLocalSdpSafely(
     pc: RTCPeerConnection,
-    desc: RTCSessionDescriptionInit
+    desc: RTCSessionDescriptionInit,
+    useSfuProfile = false
   ): Promise<void> {
     if (desc.sdp) {
-      const tunedSdp = tuneCallSdp(desc.sdp);
+      const tunedSdp = useSfuProfile ? tuneSfuCallSdp(desc.sdp) : tuneCallSdp(desc.sdp);
       try {
         await pc.setLocalDescription({ type: desc.type, sdp: tunedSdp });
         return;
@@ -873,6 +1073,40 @@ export class WebRtcCallSession {
       }
     }
     await pc.setLocalDescription(desc);
+  }
+
+  private announceSfuTracks(sessionId: string, tracks: SfuPublishedTrack[]) {
+    const clean = tracks.map((t) => ({ trackName: t.trackName, kind: t.kind }));
+    callSignalingClient.sendSfuTracks(this.callId, this.peerUid, sessionId, clean);
+    void this.writeFirestoreSignal('renegotiate', {
+      sfu: 'cloudflare_realtime',
+      cfSessionId: sessionId,
+      tracks: clean,
+    });
+  }
+
+  private async handleRemoteSfuAnnouncement(
+    sessionId: string,
+    tracks: SfuPublishedTrack[]
+  ): Promise<void> {
+    if (!sessionId || !Array.isArray(tracks) || tracks.length === 0 || this.destroyed) return;
+    const dedupeKey = `${sessionId}:${tracks
+      .map((t) => t.trackName)
+      .sort()
+      .join(',')}`;
+    if (this.processedSfuAnnouncementKeys.has(dedupeKey)) return;
+    this.processedSfuAnnouncementKeys.add(dedupeKey);
+
+    if (!this.cfSfu || !this.sfuActive) {
+      this.bufferedRemoteSfuAnnouncements.push({ sessionId, tracks });
+      return;
+    }
+
+    try {
+      await this.cfSfu.pullRemoteTracks(sessionId, tracks);
+    } catch (err) {
+      console.warn('[Cloudflare Realtime SFU Pull Warning]:', err);
+    }
   }
 
   private async negotiateOffer(iceRestart: boolean): Promise<void> {
@@ -915,6 +1149,10 @@ export class WebRtcCallSession {
         if (payload.callId !== this.callId || payload.fromUid !== this.peerUid) return;
         void this.handleRemoteIceCandidate(payload.candidate);
       }),
+      callSignalingClient.on('webrtc:sfu-tracks', (payload) => {
+        if (payload.callId !== this.callId || payload.fromUid !== this.peerUid) return;
+        void this.handleRemoteSfuAnnouncement(payload.sessionId, payload.tracks);
+      }),
       callSignalingClient.on('call:media-state', (payload) => {
         if (payload.callId !== this.callId || payload.fromUid !== this.peerUid) return;
         this.callbacks.onPeerMediaState?.({
@@ -925,7 +1163,7 @@ export class WebRtcCallSession {
       })
     );
 
-    // Resilient Firestore signaling listener (delivers SDP/ICE/media-state on serverless Vercel AND if Socket.IO drops/races)
+    // Resilient Firestore signaling listener (delivers SDP/ICE/SFU/media-state on serverless Vercel AND if Socket.IO drops/races)
     try {
       const q = query(
         collection(db, 'active_calls', this.callId, 'signals'),
@@ -947,13 +1185,23 @@ export class WebRtcCallSession {
               if (sdp) void this.handleRemoteDescription(sdp);
             } else if ((data.type === 'ice' || data.type === 'ice-candidate') && candidate) {
               void this.handleRemoteIceCandidate(candidate);
+            } else if (
+              data.type === 'renegotiate' &&
+              data.payload?.sfu === 'cloudflare_realtime' &&
+              typeof data.payload?.cfSessionId === 'string' &&
+              Array.isArray(data.payload?.tracks)
+            ) {
+              void this.handleRemoteSfuAnnouncement(
+                data.payload.cfSessionId,
+                data.payload.tracks
+              );
             } else if (data.type === 'media_state' && data.payload) {
               this.callbacks.onPeerMediaState?.({
                 micMuted: Boolean(data.payload.micMuted),
                 camOff: Boolean(data.payload.camOff),
                 screenSharing: Boolean(data.payload.screenSharing),
               });
-            } else if (data.type === 'ice_restart_request' && !this.polite) {
+            } else if (data.type === 'ice_restart_request' && !this.polite && !this.sfuActive) {
               void this.negotiateOffer(true);
             }
           }
@@ -968,7 +1216,7 @@ export class WebRtcCallSession {
   }
 
   private async writeFirestoreSignal(
-    type: 'offer' | 'answer' | 'ice' | 'media_state' | 'ice_restart_request',
+    type: 'offer' | 'answer' | 'ice' | 'media_state' | 'ice_restart_request' | 'renegotiate',
     payload: Record<string, unknown>
   ) {
     if (this.destroyed) return;
@@ -1179,7 +1427,7 @@ export class WebRtcCallSession {
           codec,
           isHdVerified,
         } = computed.sample;
-        const route = computed.route;
+        const route: WebRtcRouteKind = this.sfuActive ? 'cloudflare_sfu' : computed.route;
 
         const targetTier = selectAdaptiveVideoTier({
           rttMs,
@@ -1188,7 +1436,9 @@ export class WebRtcCallSession {
           currentTier: this.currentVideoTier,
         });
         if (targetTier.tier !== this.currentVideoTier) {
-          void this.applyVideoEncodingProfile(targetTier);
+          void this.applyVideoEncodingProfile(
+            buildAdaptiveVideoTierProfile(targetTier.tier, this.sfuActive)
+          );
         }
 
         let health: CallNetworkHealth = 'good';
@@ -1242,7 +1492,18 @@ export class WebRtcCallSession {
         const track = s.getAudioTracks()[0];
         if (track) {
           this.localStream.addTrack(track);
-          this.pc?.addTrack(track, this.localStream);
+          if (this.sfuActive && this.cfSfu) {
+            const sid = this.cfSfu.getSessionId();
+            const existingTr = this.cfSfu.getPushedTransceiver('audio');
+            if (existingTr?.sender) {
+              await existingTr.sender.replaceTrack(track).catch(() => {});
+            } else if (sid) {
+              const published = await this.cfSfu.pushTracks([track]).catch(() => []);
+              if (published.length > 0) this.announceSfuTracks(sid, published);
+            }
+          } else {
+            this.pc?.addTrack(track, this.localStream);
+          }
           this.callbacks.onLocalStream(new MediaStream(this.localStream.getTracks()));
           audioTracks = [track];
         }
@@ -1292,14 +1553,15 @@ export class WebRtcCallSession {
 
     if (!navigator.mediaDevices?.getUserMedia) return false;
 
+    const activeConstraints = this.sfuActive ? SFU_VIDEO_CALL_CONSTRAINTS : VIDEO_CALL_CONSTRAINTS;
     let camStream: MediaStream;
     try {
       camStream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: { ideal: this.currentFacingMode },
-          width: VIDEO_CALL_CONSTRAINTS.width,
-          height: VIDEO_CALL_CONSTRAINTS.height,
-          frameRate: VIDEO_CALL_CONSTRAINTS.frameRate,
+          width: activeConstraints.width,
+          height: activeConstraints.height,
+          frameRate: activeConstraints.frameRate,
         },
         audio: false,
       });
@@ -1333,47 +1595,66 @@ export class WebRtcCallSession {
     }
     this.localStream.addTrack(newTrack);
 
-    const videoTransceiver = pc
-      ?.getTransceivers()
-      .find(
-        (tr) =>
-          tr.sender?.track?.kind === 'video' ||
-          tr.receiver?.track?.kind === 'video'
-      );
-    const videoSender =
-      videoTransceiver?.sender ||
-      pc?.getSenders().find((s) => s.track?.kind === 'video');
+    if ('contentHint' in newTrack) {
+      try {
+        newTrack.contentHint = 'motion';
+      } catch {}
+    }
 
-    if (videoSender) {
-      if (videoTransceiver && videoTransceiver.direction !== 'sendrecv') {
-        try {
-          videoTransceiver.direction = 'sendrecv';
-        } catch {
-          // Non-fatal
+    if (this.sfuActive && this.cfSfu) {
+      const existingTr = this.cfSfu.getPushedTransceiver('video');
+      if (existingTr?.sender) {
+        await existingTr.sender.replaceTrack(newTrack);
+        void this.applyVideoEncodingProfile(
+          buildAdaptiveVideoTierProfile(this.currentVideoTier, true)
+        );
+      } else {
+        const sid = this.cfSfu.getSessionId();
+        const published = await this.cfSfu.pushTracks([newTrack]).catch(() => []);
+        void this.applyVideoEncodingProfile(
+          buildAdaptiveVideoTierProfile(this.currentVideoTier, true)
+        );
+        if (sid && published.length > 0) {
+          this.announceSfuTracks(sid, published);
         }
       }
-      if ('contentHint' in newTrack) {
-        try {
-          newTrack.contentHint = 'motion';
-        } catch {}
-      }
-      await videoSender.replaceTrack(newTrack);
-      this.preferVideoCodecs();
-      void this.applyVideoEncodingProfile(buildAdaptiveVideoTierProfile(this.currentVideoTier));
-      // Force renegotiation if the m=video line didn't previously carry send capabilities
-      if (pc && !this.makingOffer && pc.signalingState === 'stable') {
+    } else {
+      const videoTransceiver = pc
+        ?.getTransceivers()
+        .find(
+          (tr) =>
+            tr.sender?.track?.kind === 'video' ||
+            tr.receiver?.track?.kind === 'video'
+        );
+      const videoSender =
+        videoTransceiver?.sender ||
+        pc?.getSenders().find((s) => s.track?.kind === 'video');
+
+      if (videoSender) {
+        if (videoTransceiver && videoTransceiver.direction !== 'sendrecv') {
+          try {
+            videoTransceiver.direction = 'sendrecv';
+          } catch {
+            // Non-fatal
+          }
+        }
+        await videoSender.replaceTrack(newTrack);
+        this.preferVideoCodecs();
+        void this.applyVideoEncodingProfile(
+          buildAdaptiveVideoTierProfile(this.currentVideoTier, false)
+        );
+        // Force renegotiation if the m=video line didn't previously carry send capabilities
+        if (pc && !this.makingOffer && pc.signalingState === 'stable') {
+          void this.negotiateOffer(false);
+        }
+      } else if (pc) {
+        pc.addTrack(newTrack, this.localStream);
+        this.preferVideoCodecs();
+        void this.applyVideoEncodingProfile(
+          buildAdaptiveVideoTierProfile(this.currentVideoTier, false)
+        );
         void this.negotiateOffer(false);
       }
-    } else if (pc) {
-      if ('contentHint' in newTrack) {
-        try {
-          newTrack.contentHint = 'motion';
-        } catch {}
-      }
-      pc.addTrack(newTrack, this.localStream);
-      this.preferVideoCodecs();
-      void this.applyVideoEncodingProfile(buildAdaptiveVideoTierProfile(this.currentVideoTier));
-      void this.negotiateOffer(false);
     }
 
     this.callbacks.onLocalStream(new MediaStream(this.localStream.getTracks()));
@@ -1418,7 +1699,11 @@ export class WebRtcCallSession {
     const sender = this.pc.getSenders().find((s) => s.track?.kind === 'video');
     if (sender) {
       await sender.replaceTrack(screenTrack);
-      void this.applyVideoEncodingProfile(buildAdaptiveVideoTierProfile('hd'));
+      void this.applyVideoEncodingProfile(buildAdaptiveVideoTierProfile('hd', this.sfuActive));
+    } else if (this.sfuActive && this.cfSfu) {
+      const sid = this.cfSfu.getSessionId();
+      const published = await this.cfSfu.pushTracks([screenTrack]).catch(() => []);
+      if (sid && published.length > 0) this.announceSfuTracks(sid, published);
     } else {
       this.pc.addTrack(screenTrack, screen);
     }
@@ -1438,6 +1723,12 @@ export class WebRtcCallSession {
     this.destroyed = true;
     this.clearIceRestartTimer();
     this.clearIceCheckStallWatch();
+    if (this.cfSfu) {
+      this.cfSfu.destroy();
+      this.cfSfu = null;
+    }
+    this.sfuActive = false;
+    this.bufferedRemoteSfuAnnouncements = [];
     if (this.statsTimer !== null) {
       window.clearInterval(this.statsTimer);
       this.statsTimer = null;

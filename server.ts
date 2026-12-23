@@ -91,7 +91,12 @@ async function startServer() {
       action === 'ice-config' ||
       action === 'push-config' ||
       action === 'push-subscribe' ||
-      action === 'push-unsubscribe'
+      action === 'push-unsubscribe' ||
+      action === 'sfu-config' ||
+      action === 'sfu-session' ||
+      action === 'sfu-tracks-new' ||
+      action === 'sfu-renegotiate' ||
+      action === 'sfu-tracks-close'
     ) {
       result = await handleCallManagementRequest({
         ...requestEvent,

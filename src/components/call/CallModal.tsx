@@ -1717,6 +1717,7 @@ export function CallModal({ call, onClose, diagnosticOverride }: CallModalProps)
   const transportLabel = (() => {
     if (status !== 'connected' && status !== 'reconnecting') return null;
     if (callState.signalingMode === 'livekit') return 'LiveKit SFU';
+    if (webrtcRoute === 'cloudflare_sfu') return 'Cloudflare SFU';
     if (webrtcRoute === 'turn_relay') return 'TURN Relay';
     if (webrtcRoute === 'p2p_srflx' || webrtcRoute === 'p2p_host') return 'WebRTC P2P';
     return 'WebRTC';

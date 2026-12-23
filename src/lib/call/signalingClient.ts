@@ -46,6 +46,13 @@ export type SignalingEventMap = {
     fromUid: string;
     candidate: RTCIceCandidateInit;
   };
+  'webrtc:sfu-tracks': {
+    callId: string;
+    fromUid: string;
+    provider: 'cloudflare_realtime';
+    sessionId: string;
+    tracks: Array<{ trackName: string; kind: 'audio' | 'video' }>;
+  };
   'call:media-state': {
     callId: string;
     fromUid: string;
@@ -225,6 +232,7 @@ class CallSignalingClient {
       'webrtc:offer',
       'webrtc:answer',
       'webrtc:ice-candidate',
+      'webrtc:sfu-tracks',
       'call:media-state',
       'device:updated',
       'device:deleted',
@@ -360,6 +368,23 @@ class CallSignalingClient {
   sendIceCandidate(callId: string, toUid: string, candidate: RTCIceCandidateInit) {
     if (this.socket?.connected && callId && toUid) {
       this.socket.emit('webrtc:ice-candidate', { callId, toUid, candidate });
+    }
+  }
+
+  sendSfuTracks(
+    callId: string,
+    toUid: string,
+    sessionId: string,
+    tracks: Array<{ trackName: string; kind: 'audio' | 'video' }>
+  ) {
+    if (this.socket?.connected && callId && toUid && sessionId && tracks.length > 0) {
+      this.socket.emit('webrtc:sfu-tracks', {
+        callId,
+        toUid,
+        provider: 'cloudflare_realtime',
+        sessionId,
+        tracks,
+      });
     }
   }
 
