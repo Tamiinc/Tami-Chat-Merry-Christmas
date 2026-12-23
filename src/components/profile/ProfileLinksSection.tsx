@@ -1,6 +1,5 @@
 import React from 'react';
 import { Briefcase, ExternalLink, Globe, Link2, Share2 } from 'lucide-react';
-import { GlassCard } from '@/src/components/ui/GlassCard';
 import { TAMI_ICON_STROKE } from '@/src/components/ui/TamiIcons';
 import { sanitizeProfileHttpUrl } from '@/src/lib/firebase/authService';
 import type { ProfileLinkItem, ProfileLinkKind, UserProfile } from '@/src/types/tami';
@@ -47,13 +46,13 @@ export function ProfileLinksSection({ profile }: ProfileLinksSectionProps) {
   if (normalizedLinks.length === 0) return null;
 
   return (
-    <GlassCard padding="md" className="space-y-3">
+    <section className="p-4 rounded-2xl bg-[#121212] border border-white/[0.08] space-y-3">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Link2 strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#16A34A] dark:text-[#4ADE80]" />
-          <h2 className="text-sm font-bold text-[var(--tami-text-primary)]">Liên kết công khai</h2>
+          <Link2 strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#FB923C]" />
+          <h2 className="text-sm font-bold text-white">Liên kết công khai</h2>
         </div>
-        <span className="text-[11px] font-semibold text-[var(--tami-text-muted)] tabular-nums">
+        <span className="text-[11px] font-semibold text-[#9ca3af] tabular-nums">
           {normalizedLinks.length} liên kết
         </span>
       </div>
@@ -72,29 +71,29 @@ export function ProfileLinksSection({ profile }: ProfileLinksSectionProps) {
               href={item.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="p-3 rounded-2xl tami-glass-subtle border border-[var(--tami-glass-border)] hover:border-[#22C55E]/45 transition-colors flex items-center justify-between gap-3 group"
+              className="p-3 rounded-2xl bg-[#181818] border border-white/[0.08] hover:border-[#FB923C]/50 transition-colors flex items-center justify-between gap-3 group"
             >
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-xl tami-gradient-soft flex items-center justify-center text-[#16A34A] dark:text-[#4ADE80] shrink-0">
+                <div className="w-9 h-9 rounded-xl bg-white/[0.07] border border-white/[0.08] flex items-center justify-center text-[#FB923C] shrink-0">
                   <IconComp strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-xs font-bold text-[var(--tami-text-primary)] group-hover:text-[var(--tami-accent-text)] truncate transition-colors">
+                  <p className="text-xs font-bold text-white group-hover:text-[#FB923C] truncate transition-colors">
                     {item.label}
                   </p>
-                  <p className="text-[11px] text-[var(--tami-text-muted)] truncate">
+                  <p className="text-[11px] text-[#9ca3af] truncate">
                     {KIND_LABELS[item.kind]} · {item.url.replace(/^https?:\/\//i, '')}
                   </p>
                 </div>
               </div>
               <ExternalLink
                 strokeWidth={TAMI_ICON_STROKE}
-                className="w-3.5 h-3.5 text-[var(--tami-text-muted)] group-hover:text-[var(--tami-accent-text)] shrink-0"
+                className="w-3.5 h-3.5 text-[#9ca3af] group-hover:text-[#FB923C] shrink-0"
               />
             </a>
           );
         })}
       </div>
-    </GlassCard>
+    </section>
   );
 }

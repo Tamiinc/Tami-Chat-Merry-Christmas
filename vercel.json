@@ -214,6 +214,30 @@
       "destination": "/api/account?action=cron_delete"
     },
     {
+      "source": "/api/auth/qr/create",
+      "destination": "/api/account?action=qr_create"
+    },
+    {
+      "source": "/api/auth/qr/inspect",
+      "destination": "/api/account?action=qr_inspect"
+    },
+    {
+      "source": "/api/auth/qr/approve",
+      "destination": "/api/account?action=qr_approve"
+    },
+    {
+      "source": "/api/auth/qr/reject",
+      "destination": "/api/account?action=qr_reject"
+    },
+    {
+      "source": "/api/auth/qr/status",
+      "destination": "/api/account?action=qr_status"
+    },
+    {
+      "source": "/api/auth/qr",
+      "destination": "/api/account?action=qr_status"
+    },
+    {
       "source": "/((?!api/|.*\\..*).*)",
       "destination": "/index.html"
     }

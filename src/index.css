@@ -2196,6 +2196,17 @@ html:not(.dark) .tami-ios-toggle.is-off {
   border-color: rgba(255, 255, 255, 0.09);
 }
 
+.tami-profile-dark .tami-post-pin-badge {
+  color: #fb923c;
+  background-color: rgba(249, 115, 22, 0.14);
+  border-color: rgba(251, 146, 60, 0.34);
+}
+
+.tami-profile-dark .tami-post-pin-btn {
+  color: #fb923c;
+  background-color: rgba(249, 115, 22, 0.16);
+}
+
 .tami-profile-glass {
   background: rgba(24, 24, 24, 0.72);
   backdrop-filter: blur(14px) saturate(150%);

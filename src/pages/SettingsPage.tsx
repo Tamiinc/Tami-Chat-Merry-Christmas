@@ -14,6 +14,7 @@ import {
   MessageSquare,
   Moon,
   Play,
+  QrCode,
   RotateCcw,
   Save,
   Shield,
@@ -74,6 +75,7 @@ export function SettingsPage() {
     requestBrowserNotifications,
     navigate,
     openUserProfile,
+    openQrScanner,
     logoutSession,
     logoutAllDevices,
     updateProfile,
@@ -367,6 +369,14 @@ export function SettingsPage() {
                 >
                   <User className="w-3.5 h-3.5 text-[var(--tami-accent-text)]" />
                   <span>{dict.nav.profile}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={openQrScanner}
+                  className="min-h-[40px] px-4 rounded-full tami-glass-subtle text-xs font-bold text-[var(--tami-text-primary)] hover:bg-[var(--tami-glass)] inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <QrCode className="w-3.5 h-3.5 text-[var(--tami-accent-text)]" />
+                  <span>Quét QR</span>
                 </button>
                 <button
                   type="button"

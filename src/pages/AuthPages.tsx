@@ -1,14 +1,14 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import {
+  ArrowLeft,
   Eye,
   EyeOff,
   Github,
+  Loader2,
   Moon,
   QrCode,
   RefreshCw,
-  ShieldAlert,
-  ShieldCheck,
   Sun,
   User,
 } from 'lucide-react';
@@ -21,17 +21,19 @@ import { useAppState } from '@/src/context/AppStateContext';
 import { useLanguage } from '@/src/context/LanguageContext';
 import { useTheme } from '@/src/context/ThemeContext';
 import {
-  changeUserPassword,
   clampName,
   getAuthErrorMessage,
   normalizeUsername,
 } from '@/src/lib/firebase/authService';
-import { auth } from '@/src/lib/firebase/config';
+import {
+  buildQrLoginUrl,
+  createQrLoginSession,
+  pollQrLoginStatus,
+  type QrCreatedSessionInfo,
+} from '@/src/lib/auth/qrLoginClient';
 
-type AuthPanelMode = 'login' | 'register' | 'forgot' | 'change' | 'activation';
+type AuthPanelMode = 'login' | 'register' | 'forgot';
 type LoginMethod = 'account' | 'qr';
-
-const QR_LIFETIME_SEC = 300;
 
 function GoogleColorIcon() {
   return (
@@ -57,23 +59,21 @@ function GoogleColorIcon() {
 }
 
 function formatCountdown(secs: number): string {
-  const m = Math.floor(secs / 60);
-  const s = secs % 60;
+  const safe = Math.max(0, secs);
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
 function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
   const {
-    isAuthenticated,
-    currentUser,
     loginWithEmail,
     registerWithEmail,
     loginWithGoogle,
     loginWithGithub,
+    loginWithQrCustomToken,
     sendPasswordReset,
-    refreshCurrentUserProfile,
-    pushToast,
-    navigate,
+    pendingQrApprovalSessionId,
   } = useAppState();
   const { language, toggleLanguage, dict } = useLanguage();
   const { theme, toggleTheme } = useTheme();
@@ -82,14 +82,11 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
   const [loginMethod, setLoginMethod] = useState<LoginMethod>('account');
   const [logoSrc, setLogoSrc] = useState(TAMI_OFFICIAL_LOGO_URL);
 
-  // Fields
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [oldPassword, setOldPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
 
   const [showPassword, setShowPassword] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(true);
@@ -97,118 +94,21 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
   const [policyTab, setPolicyTab] = useState<PolicyDocumentId>('terms');
 
   const [isLoading, setIsLoading] = useState(false);
-  const [loadingLabel, setLoadingLabel] = useState('Đang xác thực Tami ID™...');
+  const [loadingLabel, setLoadingLabel] = useState('Đang đăng nhập...');
   const [error, setError] = useState('');
   const [statusMessage, setStatusMessage] = useState('');
 
-  // QR state
-  const [qrSessionId, setQrSessionId] = useState(
-    () => `tami_${Math.random().toString(36).slice(2, 10)}`
-  );
-  const [qrRemainingSec, setQrRemainingSec] = useState(QR_LIFETIME_SEC);
+  // Live QR Login State
+  const [qrSession, setQrSession] = useState<QrCreatedSessionInfo | null>(null);
+  const [qrLoading, setQrLoading] = useState(false);
+  const [qrError, setQrError] = useState('');
+  const [qrStatus, setQrStatus] = useState<
+    'pending' | 'scanned' | 'approved' | 'rejected' | 'expired'
+  >('pending');
+  const [qrUnknownNotice, setQrUnknownNotice] = useState(false);
+  const [qrRemainingSec, setQrRemainingSec] = useState(0);
   const qrCanvasRef = useRef<HTMLCanvasElement | null>(null);
-
-  // Activation state & on-screen QR generator
-  const [activationCodeInput, setActivationCodeInput] = useState('');
-  const [activationTypeInput, setActivationTypeInput] = useState<'personal' | 'enterprise'>('personal');
-  const [generatedActivationCode, setGeneratedActivationCode] = useState('');
-  const [generatedQrPayload, setGeneratedQrPayload] = useState('');
-  const activationCanvasRef = useRef<HTMLCanvasElement | null>(null);
-
-  useEffect(() => {
-    if (mode !== 'activation' || !generatedQrPayload || !activationCanvasRef.current) return;
-    void QRCode.toCanvas(activationCanvasRef.current, generatedQrPayload, {
-      width: 172,
-      margin: 1,
-      color: { dark: '#09090b', light: '#ffffff' },
-      errorCorrectionLevel: 'H',
-    }).catch(() => {});
-  }, [mode, generatedQrPayload]);
-
-  const handleGenerateActivationCode = async () => {
-    setIsLoading(true);
-    setLoadingLabel('Đang tạo mã kích hoạt & QR trên hệ thống...');
-    setError('');
-    setStatusMessage('');
-    try {
-      const idToken = await auth.currentUser?.getIdToken().catch(() => null);
-      if (!idToken) {
-        throw new Error('Vui lòng đăng nhập tài khoản quản trị Tami trước khi tạo mã.');
-      }
-      const res = await fetch('/api/verification/register', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
-        },
-        body: JSON.stringify({
-          verification_type: activationTypeInput === 'enterprise' ? 'business' : 'personal',
-          expires_in_minutes: 60,
-        }),
-      });
-      const data = await res.json().catch(() => null);
-      if (!res.ok || !data || data.ok !== true) {
-        throw new Error(data?.message || data?.error || 'Không thể tạo mã kích hoạt.');
-      }
-      setGeneratedActivationCode(data.activation_code);
-      setActivationCodeInput(data.activation_code);
-      setGeneratedQrPayload(data.qr_payload || JSON.stringify(data));
-      setStatusMessage('Đã tạo mã kích hoạt và mã QR thành công trên hệ thống.');
-    } catch (err: any) {
-      setError(err?.message || 'Lỗi tạo mã kích hoạt.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleVerifyActivation = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!activationCodeInput.trim()) {
-      setError('Vui lòng nhập mã kích hoạt.');
-      return;
-    }
-    setIsLoading(true);
-    setLoadingLabel('Đang xác thực mã kích hoạt trực tiếp...');
-    setError('');
-    setStatusMessage('');
-    try {
-      const idToken = await auth.currentUser?.getIdToken().catch(() => null);
-      if (!idToken) {
-        throw new Error('Vui lòng đăng nhập tài khoản Tami trước khi nhập mã kích hoạt.');
-      }
-      const res = await fetch('/api/verification/activate', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
-        },
-        body: JSON.stringify({
-          activation_code: activationCodeInput.trim().toUpperCase(),
-        }),
-      });
-      const data = await res.json().catch(() => null);
-      if (!res.ok || !data || data.ok !== true) {
-        throw new Error(data?.message || data?.error || 'Xác thực mã kích hoạt thất bại.');
-      }
-      await refreshCurrentUserProfile();
-      setStatusMessage(
-        data.message || 'Xác thực mã kích hoạt thành công! Đang chuyển hướng...'
-      );
-      pushToast(data.message || 'Kích hoạt tài khoản thành công.', 'success');
-      window.setTimeout(() => {
-        navigate('chat');
-      }, 1200);
-    } catch (err: any) {
-      setError(err?.message || 'Xác thực mã kích hoạt thất bại.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  // Mouse-tracking glow orbs
-  const orb1Ref = useRef<HTMLDivElement | null>(null);
-  const orb2Ref = useRef<HTMLDivElement | null>(null);
-  const orb3Ref = useRef<HTMLDivElement | null>(null);
+  const consumingQrTokenRef = useRef(false);
 
   useEffect(() => {
     setMode(initialMode);
@@ -216,84 +116,125 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
     setStatusMessage('');
   }, [initialMode]);
 
-  useEffect(() => {
-    if (isAuthenticated && currentUser.email && mode === 'change') {
-      setEmail(currentUser.email);
+  const initQrSession = useCallback(async () => {
+    setQrLoading(true);
+    setQrError('');
+    setQrStatus('pending');
+    setQrUnknownNotice(false);
+    consumingQrTokenRef.current = false;
+    try {
+      const created = await createQrLoginSession();
+      setQrSession(created);
+      setQrRemainingSec(
+        Math.max(1, Math.ceil((created.expiresAtMs - Date.now()) / 1000))
+      );
+    } catch (err: any) {
+      setQrSession(null);
+      setQrError(err?.message || 'Không thể tạo mã QR đăng nhập.');
+    } finally {
+      setQrLoading(false);
     }
-  }, [isAuthenticated, currentUser.email, mode]);
-
-  // Smooth mouse-tracking radial orbs
-  useEffect(() => {
-    let mouseX = window.innerWidth / 2;
-    let mouseY = window.innerHeight / 2;
-    let o1x = mouseX;
-    let o1y = mouseY;
-    let o2x = mouseX;
-    let o2y = mouseY;
-    let o3x = mouseX;
-    let o3y = mouseY;
-    let raf = 0;
-
-    const onMove = (e: MouseEvent) => {
-      mouseX = e.clientX;
-      mouseY = e.clientY;
-    };
-    window.addEventListener('mousemove', onMove, { passive: true });
-
-    const loop = () => {
-      o1x += (mouseX - o1x) * 0.08;
-      o1y += (mouseY - o1y) * 0.08;
-      o2x += (mouseX - o2x) * 0.05;
-      o2y += (mouseY - o2y) * 0.05;
-      o3x += (mouseX - o3x) * 0.06;
-      o3y += (mouseY - o3y) * 0.06;
-
-      if (orb1Ref.current) {
-        orb1Ref.current.style.transform = `translate3d(${o1x - window.innerWidth * 0.25}px, ${o1y - window.innerHeight * 0.25}px, 0)`;
-      }
-      if (orb2Ref.current) {
-        orb2Ref.current.style.transform = `translate3d(${o2x - window.innerWidth * 0.75}px, ${o2y - window.innerHeight * 0.45}px, 0)`;
-      }
-      if (orb3Ref.current) {
-        orb3Ref.current.style.transform = `translate3d(${o3x - window.innerWidth * 0.5}px, ${o3y - window.innerHeight * 0.75}px, 0)`;
-      }
-      raf = window.requestAnimationFrame(loop);
-    };
-
-    raf = window.requestAnimationFrame(loop);
-    return () => {
-      window.removeEventListener('mousemove', onMove);
-      if (raf) window.cancelAnimationFrame(raf);
-    };
   }, []);
 
-  // Render real QR code onto canvas when QR tab is visible
+  // Automatically create QR session when switching to QR tab
   useEffect(() => {
-    if (mode !== 'login' || loginMethod !== 'qr' || !qrCanvasRef.current) return;
-    const qrUrl = `${window.location.origin}/#/login?session=${encodeURIComponent(qrSessionId)}&logo=tami`;
-    void QRCode.toCanvas(qrCanvasRef.current, qrUrl, {
-      width: 184,
-      margin: 1,
-      color: {
-        dark: '#09090b',
-        light: '#ffffff',
-      },
-      errorCorrectionLevel: 'H',
-    }).catch(() => {});
-  }, [mode, loginMethod, qrSessionId]);
+    if (mode !== 'login' || loginMethod !== 'qr') return;
+    if (!qrSession && !qrLoading) {
+      void initQrSession();
+    }
+  }, [mode, loginMethod, qrSession, qrLoading, initQrSession]);
 
+  // Draw QR canvas whenever qrSession changes
   useEffect(() => {
-    if (mode !== 'login' || loginMethod !== 'qr' || qrRemainingSec <= 0) return;
+    if (mode !== 'login' || loginMethod !== 'qr' || !qrSession || !qrCanvasRef.current) {
+      return;
+    }
+    const qrUrl = buildQrLoginUrl(qrSession.sessionId);
+    void QRCode.toCanvas(qrCanvasRef.current, qrUrl, {
+      width: 196,
+      margin: 1,
+      color: { dark: '#09090b', light: '#ffffff' },
+      errorCorrectionLevel: 'M',
+    }).catch(() => {});
+  }, [mode, loginMethod, qrSession]);
+
+  // Local 1s countdown
+  useEffect(() => {
+    if (
+      mode !== 'login' ||
+      loginMethod !== 'qr' ||
+      !qrSession ||
+      qrStatus === 'rejected' ||
+      qrStatus === 'expired' ||
+      qrStatus === 'approved'
+    ) {
+      return;
+    }
     const timer = window.setInterval(() => {
-      setQrRemainingSec((prev) => Math.max(0, prev - 1));
+      const next = Math.max(0, Math.ceil((qrSession.expiresAtMs - Date.now()) / 1000));
+      setQrRemainingSec(next);
+      if (next <= 0) {
+        setQrStatus('expired');
+      }
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [mode, loginMethod, qrRemainingSec]);
+  }, [mode, loginMethod, qrSession, qrStatus]);
 
-  const refreshQr = () => {
-    setQrSessionId(`tami_${Math.random().toString(36).slice(2, 10)}`);
-    setQrRemainingSec(QR_LIFETIME_SEC);
-  };
+  // Server polling while QR is active
+  useEffect(() => {
+    if (
+      mode !== 'login' ||
+      loginMethod !== 'qr' ||
+      !qrSession ||
+      qrStatus === 'rejected' ||
+      qrStatus === 'expired' ||
+      qrStatus === 'approved'
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    const pollOnce = async () => {
+      if (cancelled || consumingQrTokenRef.current) return;
+      const res = await pollQrLoginStatus(qrSession.sessionId, qrSession.pollSecret);
+      if (cancelled) return;
+
+      if (typeof res.remainingSec === 'number') {
+        setQrRemainingSec(res.remainingSec);
+      }
+
+      if (res.status === 'scanned') {
+        setQrStatus('scanned');
+        setQrUnknownNotice(Boolean(res.isUnknownDevice));
+      } else if (res.status === 'rejected') {
+        setQrStatus('rejected');
+      } else if (res.status === 'expired' || res.status === 'consumed') {
+        setQrStatus('expired');
+      } else if (res.status === 'approved' && res.customToken) {
+        consumingQrTokenRef.current = true;
+        setQrStatus('approved');
+        setLoadingLabel('Đang đăng nhập từ QR...');
+        setIsLoading(true);
+        try {
+          await loginWithQrCustomToken(res.customToken);
+        } catch (err: any) {
+          consumingQrTokenRef.current = false;
+          setIsLoading(false);
+          setQrError(err?.message || 'Đăng nhập bằng QR thất bại. Vui lòng thử mã mới.');
+          setQrStatus('expired');
+        }
+      }
+    };
+
+    const intervalId = window.setInterval(() => {
+      void pollOnce();
+    }, 1500);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+    };
+  }, [mode, loginMethod, qrSession, qrStatus, loginWithQrCustomToken]);
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -301,7 +242,7 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
     setStatusMessage('');
 
     if (!termsAccepted) {
-      setError('Vui lòng đồng ý Điều khoản & Chính sách của Tami ID™.');
+      setError('Vui lòng đồng ý Điều khoản & Bảo mật.');
       return;
     }
     if (!email.includes('@')) {
@@ -313,7 +254,7 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
       return;
     }
 
-    setLoadingLabel('Đang đăng nhập Tami ID™...');
+    setLoadingLabel('Đang đăng nhập Tami ID...');
     setIsLoading(true);
     try {
       await loginWithEmail(email.trim(), password);
@@ -331,7 +272,7 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
     setStatusMessage('');
 
     if (!termsAccepted) {
-      setError('Vui lòng đồng ý Điều khoản & Chính sách của Tami ID™.');
+      setError('Vui lòng đồng ý Điều khoản & Bảo mật.');
       return;
     }
     if (!name.trim()) {
@@ -358,7 +299,7 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
       return;
     }
 
-    setLoadingLabel('Đang khởi tạo tài khoản Tami ID™...');
+    setLoadingLabel('Đang tạo tài khoản Tami ID...');
     setIsLoading(true);
     try {
       await registerWithEmail({
@@ -382,14 +323,14 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
       setError(dict.auth.errInvalidEmail);
       return;
     }
-    setLoadingLabel('Đang gửi email khôi phục mật khẩu...');
+    setLoadingLabel('Đang gửi email khôi phục...');
     setIsLoading(true);
     try {
       await sendPasswordReset(email.trim());
       setStatusMessage(
         language === 'vi'
-          ? 'Đã gửi email đặt lại mật khẩu. Vui lòng kiểm tra hộp thư (kể cả Spam).'
-          : 'Password reset email sent. Please check your inbox.'
+          ? 'Đã gửi liên kết đặt lại mật khẩu qua email.'
+          : 'Password reset link sent to your email.'
       );
     } catch (err: any) {
       const code = err?.code || (err instanceof Error ? err.message : '');
@@ -399,50 +340,10 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
     }
   };
 
-  const handleChangePasswordSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-    setStatusMessage('');
-
-    if (!isAuthenticated) {
-      setError(
-        'Bạn cần đăng nhập phiên hiện tại để đổi mật khẩu trực tiếp, hoặc sử dụng mục Quên mật khẩu.'
-      );
-      return;
-    }
-    if (!oldPassword) {
-      setError('Vui lòng nhập mật khẩu hiện tại.');
-      return;
-    }
-    if (newPassword.length < 6) {
-      setError(dict.auth.errPasswordLength);
-      return;
-    }
-
-    setLoadingLabel('Đang cập nhật mật khẩu bảo mật...');
-    setIsLoading(true);
-    try {
-      await changeUserPassword(oldPassword, newPassword);
-      setOldPassword('');
-      setNewPassword('');
-      setStatusMessage('Đã đổi mật khẩu thành công.');
-      pushToast('Đã cập nhật mật khẩu Tami ID™.', 'success');
-    } catch (err: any) {
-      const code = err?.code || (err instanceof Error ? err.message : '');
-      if (code === 'NO_EMAIL_SESSION') {
-        setError('Tài khoản đăng nhập bằng Google/GitHub quản lý mật khẩu trực tiếp qua nhà cung cấp.');
-      } else {
-        setError(getAuthErrorMessage(code, language));
-      }
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   const handleGoogle = async () => {
     setError('');
     setStatusMessage('');
-    setLoadingLabel('Đang kết nối Google Auth...');
+    setLoadingLabel('Đang kết nối Google...');
     setIsLoading(true);
     try {
       await loginWithGoogle();
@@ -457,7 +358,7 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
   const handleGithub = async () => {
     setError('');
     setStatusMessage('');
-    setLoadingLabel('Đang kết nối GitHub Auth...');
+    setLoadingLabel('Đang kết nối GitHub...');
     setIsLoading(true);
     try {
       await loginWithGithub();
@@ -469,74 +370,48 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
     }
   };
 
-  const renderPassCountBadge = (len: number) => (
-    <span
-      className={`text-[11px] font-extrabold tabular-nums ${
-        len >= 12
-          ? 'text-emerald-400'
-          : len >= 6
-            ? 'text-amber-400'
-            : 'text-[var(--tami-text-muted)]'
-      }`}
-    >
-      {len} / 12 ký tự
-    </span>
-  );
+  const inputClass =
+    'w-full min-h-[46px] px-4 rounded-2xl bg-black/30 dark:bg-black/45 border border-white/12 text-sm text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] focus:outline-none focus:border-emerald-400 transition';
 
   return (
-    <div className="relative w-full min-h-[calc(100dvh-3rem)] flex items-center justify-center">
-      {/* 3 Mouse-Tracking Radial Glow Orbs */}
+    <div className="relative w-full min-h-[calc(100dvh-3rem)] flex items-center justify-center px-1">
+      {/* Subtle Ambient Background */}
       <div className="fixed inset-0 overflow-hidden pointer-events-none z-0" aria-hidden="true">
         <div
-          ref={orb1Ref}
-          className="absolute w-[480px] h-[480px] -top-24 -left-24 rounded-full blur-[90px] opacity-60"
+          className="absolute w-[420px] h-[420px] -top-28 -left-24 rounded-full blur-[110px] opacity-45"
           style={{
-            background:
-              'radial-gradient(circle, rgba(22, 163, 74, 0.42) 0%, rgba(22, 163, 74, 0.12) 50%, transparent 80%)',
+            background: 'radial-gradient(circle, rgba(22, 163, 74, 0.36) 0%, transparent 72%)',
           }}
         />
         <div
-          ref={orb2Ref}
-          className="absolute w-[430px] h-[430px] top-1/2 -right-24 rounded-full blur-[90px] opacity-55"
+          className="absolute w-[420px] h-[420px] -bottom-28 -right-24 rounded-full blur-[110px] opacity-40"
           style={{
-            background:
-              'radial-gradient(circle, rgba(220, 38, 38, 0.38) 0%, rgba(220, 38, 38, 0.1) 50%, transparent 80%)',
-          }}
-        />
-        <div
-          ref={orb3Ref}
-          className="absolute w-[390px] h-[390px] -bottom-24 left-1/4 rounded-full blur-[90px] opacity-50"
-          style={{
-            background:
-              'radial-gradient(circle, rgba(34, 197, 94, 0.34) 0%, rgba(239, 68, 68, 0.1) 50%, transparent 80%)',
+            background: 'radial-gradient(circle, rgba(220, 38, 38, 0.32) 0%, transparent 72%)',
           }}
         />
       </div>
 
-      {/* Main 3D Liquid Glass Floating Card */}
       <motion.div
-        initial={{ opacity: 0, y: 12 }}
+        initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-        className="relative z-10 w-full max-w-[490px] rounded-[36px] tami-glass-strong border border-white/25 border-t-white/45 border-l-emerald-500/40 shadow-[0_32px_70px_-15px_rgba(0,0,0,0.65),0_0_40px_rgba(22,163,74,0.16)] backdrop-blur-2xl p-6 sm:p-8 overflow-hidden"
+        transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+        className="relative z-10 w-full max-w-[420px] rounded-[32px] tami-glass-strong border border-white/20 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.6)] backdrop-blur-2xl p-6 sm:p-7 overflow-hidden"
       >
-        {/* In-Card Liquid Dots Loader Overlay */}
+        {/* Loader Overlay */}
         {isLoading && (
-          <div className="absolute inset-0 z-50 rounded-[36px] bg-black/90 backdrop-blur-xl flex flex-col items-center justify-center gap-2 px-6 text-center">
-            <TamiLiquidDots size={156} transparent={true} />
-            <p className="text-xs font-extrabold bg-gradient-to-r from-[#4ADE80] via-[#22C55E] to-[#EF4444] bg-clip-text text-transparent">
-              {loadingLabel}
-            </p>
+          <div className="absolute inset-0 z-50 rounded-[32px] bg-black/88 backdrop-blur-xl flex flex-col items-center justify-center gap-2 px-6 text-center">
+            <TamiLiquidDots size={140} transparent={true} />
+            <p className="text-xs font-bold text-white/90">{loadingLabel}</p>
           </div>
         )}
 
-        {/* Header: Official Logo + Tami ID™ + TimeSO™ v27.1 + Quick Toggles */}
-        <div className="flex items-center justify-between gap-2 pb-4 mb-5 border-b border-[var(--tami-divider)]">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-black/35 border border-emerald-500/35 p-1.5 flex items-center justify-center shrink-0">
+        {/* Minimal Brand Header */}
+        <div className="flex items-center justify-between gap-2 mb-5">
+          <div className="flex items-center gap-2.5">
+            <div className="w-10 h-10 rounded-2xl bg-black/35 border border-white/15 p-1.5 flex items-center justify-center shrink-0">
               <img
                 src={logoSrc}
-                alt="Tami ID Logo"
+                alt="Tami Chat"
                 referrerPolicy="no-referrer"
                 onError={() => {
                   if (logoSrc !== '/assets/tami-logo.png') {
@@ -547,26 +422,26 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
                 draggable={false}
               />
             </div>
-            <div className="min-w-0">
-              <h1 className="text-lg font-black bg-gradient-to-r from-[#4ADE80] via-[#22C55E] to-[#EF4444] bg-clip-text text-transparent tracking-tight leading-none">
-                Tami ID™
+            <div>
+              <h1 className="text-lg font-black tracking-tight bg-gradient-to-r from-[#4ADE80] via-[#22C55E] to-[#EF4444] bg-clip-text text-transparent leading-tight">
+                Tami ID
               </h1>
-              <span className="text-[10px] font-semibold text-[var(--tami-text-muted)]">
-                E2EE Zero-Knowledge
-              </span>
+              <p className="text-xs text-[var(--tami-text-muted)] font-medium">
+                {mode === 'login'
+                  ? 'Đăng nhập Tami Chat'
+                  : mode === 'register'
+                    ? 'Tạo tài khoản mới'
+                    : 'Khôi phục mật khẩu'}
+              </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            <div className="hidden xs:flex sm:flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/35 border border-emerald-500/35 text-[10px] text-emerald-400 font-extrabold">
-              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-              <span>TimeSO™ v27.1</span>
-            </div>
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={toggleLanguage}
               aria-label={dict.common.languageLabel}
-              className="w-8 h-8 rounded-full tami-glass-subtle text-[11px] font-bold text-[var(--tami-text-secondary)] hover:text-[var(--tami-text-primary)] flex items-center justify-center"
+              className="w-9 h-9 rounded-full tami-glass-subtle text-[11px] font-bold text-[var(--tami-text-secondary)] hover:text-[var(--tami-text-primary)] flex items-center justify-center"
             >
               {language.toUpperCase()}
             </button>
@@ -576,38 +451,38 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
               aria-label={
                 theme === 'dark' ? dict.common.switchToLight : dict.common.switchToDark
               }
-              className="w-8 h-8 rounded-full tami-glass-subtle text-[var(--tami-text-secondary)] hover:text-[var(--tami-text-primary)] flex items-center justify-center"
+              className="w-9 h-9 rounded-full tami-glass-subtle text-[var(--tami-text-secondary)] hover:text-[var(--tami-text-primary)] flex items-center justify-center"
             >
-              {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+              {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
           </div>
         </div>
 
+        {/* Pending QR Notice (when user scanned QR with phone browser while logged out) */}
+        {pendingQrApprovalSessionId && mode === 'login' && (
+          <div className="mb-4 px-3.5 py-2.5 rounded-2xl bg-emerald-500/12 border border-emerald-500/35 text-xs font-semibold text-emerald-300 text-center">
+            Đăng nhập tài khoản để xác nhận mã QR cho thiết bị kia.
+          </div>
+        )}
+
         {/* LOGIN VIEW */}
         {mode === 'login' && (
           <div className="space-y-4">
-            {/* Sliding Method Pill: Account vs QR */}
-            <div className="relative flex p-1 rounded-full bg-black/35 border border-white/10 select-none">
-              <div
-                className="absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-full bg-gradient-to-r from-[#16A34A] to-[#DC2626] shadow-md transition-transform duration-300 ease-out pointer-events-none"
-                style={{
-                  transform:
-                    loginMethod === 'qr'
-                      ? 'translate3d(100%, 0, 0)'
-                      : 'translate3d(0, 0, 0)',
-                }}
-              />
+            {/* Clean 2-tab Selector: TamiID Account vs QR */}
+            <div className="grid grid-cols-2 p-1 rounded-2xl bg-black/30 border border-white/10 gap-1">
               <button
                 type="button"
                 onClick={() => {
                   setLoginMethod('account');
                   setError('');
                 }}
-                className={`relative z-10 w-1/2 py-2 px-2 rounded-full font-extrabold text-xs flex items-center justify-center gap-1.5 transition-colors ${
-                  loginMethod === 'account' ? 'text-white' : 'text-[var(--tami-text-muted)]'
+                className={`min-h-[40px] rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all ${
+                  loginMethod === 'account'
+                    ? 'bg-gradient-to-r from-[#16A34A] to-[#DC2626] text-white shadow-sm'
+                    : 'text-[var(--tami-text-secondary)] hover:text-[var(--tami-text-primary)]'
                 }`}
               >
-                <User className="w-3.5 h-3.5 shrink-0" />
+                <User className="w-3.5 h-3.5" />
                 <span>Tài khoản</span>
               </button>
               <button
@@ -616,167 +491,174 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
                   setLoginMethod('qr');
                   setError('');
                 }}
-                className={`relative z-10 w-1/2 py-2 px-2 rounded-full font-extrabold text-xs flex items-center justify-center gap-1.5 transition-colors ${
-                  loginMethod === 'qr' ? 'text-white' : 'text-[var(--tami-text-muted)]'
+                className={`min-h-[40px] rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all ${
+                  loginMethod === 'qr'
+                    ? 'bg-gradient-to-r from-[#16A34A] to-[#DC2626] text-white shadow-sm'
+                    : 'text-[var(--tami-text-secondary)] hover:text-[var(--tami-text-primary)]'
                 }`}
               >
-                <QrCode className="w-3.5 h-3.5 shrink-0" />
-                <span>Mã QR Tami ID™</span>
+                <QrCode className="w-3.5 h-3.5" />
+                <span>Mã QR</span>
               </button>
             </div>
 
             {loginMethod === 'qr' ? (
-              <div className="flex flex-col items-center text-center py-1 space-y-3">
-                <div>
-                  <h2 className="text-lg font-black text-[var(--tami-text-primary)]">
-                    Đăng Nhập QR Tami ID™
-                  </h2>
-                  <p className="text-xs text-[var(--tami-text-secondary)] mt-0.5">
-                    Mã phiên định danh an toàn kết hợp TimeSO™ E2EE
-                  </p>
-                </div>
-
-                <div className="p-4 rounded-[28px] bg-black/30 border border-emerald-500/30 flex flex-col items-center gap-3 w-full max-w-[300px]">
-                  <div className="relative p-3 rounded-3xl bg-white border-2 border-emerald-500/70 shadow-xl">
-                    <canvas ref={qrCanvasRef} className="block rounded-xl" />
-                    <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                      <div className="w-9 h-9 rounded-xl bg-white/95 p-1 shadow-md flex items-center justify-center">
-                        <img
-                          src={logoSrc}
-                          alt="Tami"
-                          referrerPolicy="no-referrer"
-                          className="w-full h-full object-contain"
-                        />
+              <div className="flex flex-col items-center text-center space-y-3.5 py-1">
+                <div className="relative p-3.5 rounded-3xl bg-white shadow-xl border border-white/30">
+                  {qrLoading ? (
+                    <div className="w-[196px] h-[196px] flex flex-col items-center justify-center gap-2 text-slate-600">
+                      <Loader2 className="w-7 h-7 animate-spin text-emerald-600" />
+                      <span className="text-xs font-semibold">Đang tạo mã QR...</span>
+                    </div>
+                  ) : qrSession ? (
+                    <div className="relative">
+                      <canvas ref={qrCanvasRef} className="block rounded-xl" />
+                      <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                        <div className="w-9 h-9 rounded-xl bg-white p-1 shadow-md flex items-center justify-center">
+                          <img
+                            src={logoSrc}
+                            alt="Tami"
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-contain"
+                          />
+                        </div>
                       </div>
                     </div>
-                    {qrRemainingSec <= 0 && (
-                      <div className="absolute inset-0 bg-black/85 rounded-3xl flex flex-col items-center justify-center p-3 gap-2">
-                        <p className="text-xs font-bold text-white">Mã QR đã hết hạn</p>
-                        <button
-                          type="button"
-                          onClick={refreshQr}
-                          className="px-4 py-1.5 rounded-full bg-gradient-to-r from-[#16A34A] to-[#DC2626] text-white text-xs font-bold"
-                        >
-                          Tạo mã mới
-                        </button>
-                      </div>
-                    )}
-                  </div>
+                  ) : (
+                    <div className="w-[196px] h-[196px] flex flex-col items-center justify-center gap-2 text-slate-600 px-3">
+                      <p className="text-xs font-semibold text-red-600">
+                        {qrError || 'Không thể tải mã QR.'}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => void initQrSession()}
+                        className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold"
+                      >
+                        Thử lại
+                      </button>
+                    </div>
+                  )}
 
-                  <div className="flex items-center justify-between w-full text-[11px] text-[var(--tami-text-muted)] pt-2 border-t border-white/10">
-                    <span>
-                      Phiên:{' '}
-                      <code className="text-emerald-400 font-bold">
-                        {qrSessionId.slice(-6).toUpperCase()}
-                      </code>
-                    </span>
-                    <span className="font-black text-emerald-400 tabular-nums">
-                      {formatCountdown(qrRemainingSec)}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={refreshQr}
-                      className="font-bold text-emerald-400 hover:underline inline-flex items-center gap-1"
-                    >
-                      <RefreshCw className="w-3 h-3" />
-                      <span>Đổi mã</span>
-                    </button>
-                  </div>
+                  {(qrStatus === 'expired' || qrStatus === 'rejected') && qrSession && (
+                    <div className="absolute inset-0 bg-black/88 rounded-3xl flex flex-col items-center justify-center p-4 gap-2.5 text-white">
+                      <p className="text-xs font-extrabold">
+                        {qrStatus === 'rejected' ? 'Yêu cầu bị từ chối' : 'Mã QR đã hết hạn'}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => void initQrSession()}
+                        className="min-h-[40px] px-4 rounded-xl bg-gradient-to-r from-[#16A34A] to-[#DC2626] text-white text-xs font-bold inline-flex items-center gap-1.5"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        <span>Tạo mã mới</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
 
-                <p className="text-[11px] text-[var(--tami-text-muted)] max-w-xs leading-relaxed">
-                  Tính năng ghép phiên QR liên thiết bị cần máy chủ phiên QR trực tuyến. Vui lòng dùng tab{' '}
-                  <button
-                    type="button"
-                    onClick={() => setLoginMethod('account')}
-                    className="text-emerald-400 font-bold hover:underline"
-                  >
-                    Tài khoản
-                  </button>{' '}
-                  hoặc Google / GitHub để đăng nhập ngay.
-                </p>
+                {/* Concise status & countdown */}
+                {qrSession && (
+                  <div className="w-full space-y-2">
+                    <div className="flex items-center justify-between px-3 py-2 rounded-2xl bg-black/25 border border-white/10 text-xs">
+                      <span className="text-[var(--tami-text-secondary)] truncate">
+                        {qrSession.requestingDevice.deviceName}
+                      </span>
+                      <span className="font-bold text-emerald-400 tabular-nums shrink-0 ml-2">
+                        {formatCountdown(qrRemainingSec)}
+                      </span>
+                    </div>
+
+                    {qrStatus === 'scanned' ? (
+                      <div className="flex items-center justify-center gap-2 text-xs font-bold text-amber-300 py-1">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                        <span>
+                          {qrUnknownNotice
+                            ? 'Đã quét trên thiết bị khác · chờ xác thực 5s...'
+                            : 'Đã quét mã · xác nhận trên điện thoại'}
+                        </span>
+                      </div>
+                    ) : qrStatus === 'pending' ? (
+                      <p className="text-xs text-[var(--tami-text-muted)]">
+                        Quét bằng camera điện thoại hoặc trong Tami Chat
+                      </p>
+                    ) : null}
+
+                    {qrError && <AuthAlert tone="error" text={qrError} />}
+                  </div>
+                )}
               </div>
             ) : (
               <>
-                {/* Social Buttons */}
-                <div className="flex flex-col items-center gap-2.5">
+                {/* Google & GitHub */}
+                <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
                     disabled={isLoading}
                     onClick={handleGoogle}
-                    className="w-full max-w-[300px] h-[42px] rounded-full bg-white hover:bg-slate-100 text-black font-extrabold text-xs flex items-center justify-center gap-2.5 transition active:scale-95 shadow-md disabled:opacity-50"
+                    className="min-h-[44px] rounded-2xl bg-white hover:bg-slate-100 text-slate-900 font-bold text-xs flex items-center justify-center gap-2 transition active:scale-[0.98] shadow-sm disabled:opacity-50"
                   >
                     <GoogleColorIcon />
-                    <span>{dict.auth.loginWithGoogle}</span>
+                    <span>Google</span>
                   </button>
                   <button
                     type="button"
                     disabled={isLoading}
                     onClick={handleGithub}
-                    className="w-full max-w-[300px] h-[42px] rounded-full bg-[#161b22] hover:bg-[#21262d] border border-white/20 hover:border-emerald-500/50 text-white font-extrabold text-xs flex items-center justify-center gap-2.5 transition active:scale-95 shadow-md disabled:opacity-50"
+                    className="min-h-[44px] rounded-2xl bg-[#161b22] hover:bg-[#21262d] border border-white/18 text-white font-bold text-xs flex items-center justify-center gap-2 transition active:scale-[0.98] shadow-sm disabled:opacity-50"
                   >
                     <Github className="w-4 h-4 shrink-0" />
-                    <span>{dict.auth.loginWithGithub}</span>
+                    <span>GitHub</span>
                   </button>
                 </div>
 
-                <div className="relative flex py-1 items-center">
+                <div className="relative flex items-center py-0.5">
                   <div className="flex-grow border-t border-[var(--tami-divider)]" />
-                  <span className="shrink mx-3 text-[10px] font-bold uppercase tracking-wider text-[var(--tami-text-muted)]">
-                    {dict.auth.orDivider}
+                  <span className="shrink mx-3 text-[11px] font-semibold text-[var(--tami-text-muted)]">
+                    hoặc Tami ID
                   </span>
                   <div className="flex-grow border-t border-[var(--tami-divider)]" />
                 </div>
 
-                <form onSubmit={handleLoginSubmit} className="space-y-3.5" noValidate>
-                  <div>
-                    <label
-                      htmlFor="tamiLoginEmail"
-                      className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400 mb-1.5"
-                    >
-                      {dict.auth.emailLabel}
-                    </label>
+                <form onSubmit={handleLoginSubmit} className="space-y-3" noValidate>
+                  <input
+                    id="tamiLoginEmail"
+                    type="email"
+                    aria-label={dict.auth.emailLabel}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder={dict.auth.emailPlaceholder}
+                    className={inputClass}
+                  />
+
+                  <div className="relative">
                     <input
-                      id="tamiLoginEmail"
-                      type="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder={dict.auth.emailPlaceholder}
-                      className="w-full px-4 py-2.5 rounded-full bg-black/35 dark:bg-black/45 border border-[var(--tami-glass-border)] text-sm text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] focus:outline-none focus:border-emerald-400 transition"
+                      id="tamiLoginPassword"
+                      type={showPassword ? 'text' : 'password'}
+                      aria-label={dict.auth.passwordLabel}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder={dict.auth.passwordPlaceholder}
+                      className={`${inputClass} pr-11`}
                     />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((p) => !p)}
+                      aria-label="Hiện hoặc ẩn mật khẩu"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full flex items-center justify-center text-[var(--tami-text-muted)] hover:text-emerald-400"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
                   </div>
 
-                  <div>
-                    <div className="flex items-center justify-between mb-1.5">
-                      <label
-                        htmlFor="tamiLoginPassword"
-                        className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400"
-                      >
-                        {dict.auth.passwordLabel}
-                      </label>
-                      {renderPassCountBadge(password.length)}
-                    </div>
-                    <div className="relative">
-                      <input
-                        id="tamiLoginPassword"
-                        type={showPassword ? 'text' : 'password'}
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder={dict.auth.passwordPlaceholder}
-                        className="w-full pl-4 pr-11 py-2.5 rounded-full bg-black/35 dark:bg-black/45 border border-[var(--tami-glass-border)] text-sm text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] focus:outline-none focus:border-emerald-400 transition"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword((p) => !p)}
-                        aria-label="Hiện/Ẩn mật khẩu"
-                        className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full flex items-center justify-center text-[var(--tami-text-muted)] hover:text-emerald-300"
-                      >
-                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between text-xs pt-0.5">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <TermsCheckbox
+                      checked={termsAccepted}
+                      onChange={setTermsAccepted}
+                      onOpenTerms={(tab) => {
+                        setPolicyTab(tab);
+                        setTermsModalOpen(true);
+                      }}
+                    />
                     <button
                       type="button"
                       onClick={() => {
@@ -784,31 +666,11 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
                         setError('');
                         setStatusMessage('');
                       }}
-                      className="text-emerald-400 hover:underline font-bold"
+                      className="text-emerald-400 hover:underline font-bold shrink-0"
                     >
                       Quên mật khẩu?
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMode('change');
-                        setError('');
-                        setStatusMessage('');
-                      }}
-                      className="text-emerald-400 hover:underline font-bold"
-                    >
-                      Đổi mật khẩu?
-                    </button>
                   </div>
-
-                  <TermsCheckbox
-                    checked={termsAccepted}
-                    onChange={setTermsAccepted}
-                    onOpenTerms={(tab) => {
-                      setPolicyTab(tab);
-                      setTermsModalOpen(true);
-                    }}
-                  />
 
                   {error && <AuthAlert tone="error" text={error} />}
                   {statusMessage && <AuthAlert tone="success" text={statusMessage} />}
@@ -816,7 +678,7 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
                   <button
                     type="submit"
                     disabled={isLoading}
-                    className="w-full py-3 rounded-full bg-gradient-to-r from-[#16A34A] via-[#22C55E] to-[#DC2626] hover:brightness-110 text-white font-black text-sm shadow-xl shadow-emerald-600/25 transition active:scale-[0.99] disabled:opacity-50"
+                    className="w-full min-h-[48px] rounded-2xl bg-gradient-to-r from-[#16A34A] via-[#22C55E] to-[#DC2626] hover:brightness-110 text-white font-extrabold text-sm shadow-lg shadow-emerald-600/25 transition active:scale-[0.99] disabled:opacity-50"
                   >
                     {dict.auth.loginBtn}
                   </button>
@@ -824,152 +686,87 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
               </>
             )}
 
-            <div className="pt-3 border-t border-[var(--tami-divider)] text-center text-xs text-[var(--tami-text-secondary)] space-y-2.5">
-              <div>
-                {dict.auth.noAccount}{' '}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode('register');
-                    setError('');
-                    setStatusMessage('');
-                  }}
-                  className="text-emerald-400 hover:text-emerald-300 font-extrabold underline ml-1"
-                >
-                  {dict.auth.switchToRegister}
-                </button>
-              </div>
-              <div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode('activation');
-                    setError('');
-                    setStatusMessage('');
-                  }}
-                  className="text-emerald-400 font-extrabold hover:underline"
-                >
-                  Kích hoạt tài khoản bằng mã QR / Mã kích hoạt
-                </button>
-              </div>
-              <p className="text-[11px] text-[var(--tami-text-muted)] leading-relaxed px-2">
-                Tài khoản đã vô hiệu hóa hoặc đang trong thời hạn 30 ngày chờ xóa có thể đăng nhập lại tại đây để xác thực OTP email và kích hoạt/khôi phục.
-              </p>
+            <div className="pt-3 border-t border-[var(--tami-divider)] text-center text-xs text-[var(--tami-text-secondary)]">
+              {dict.auth.noAccount}{' '}
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('register');
+                  setError('');
+                  setStatusMessage('');
+                }}
+                className="text-emerald-400 hover:text-emerald-300 font-extrabold underline ml-1"
+              >
+                {dict.auth.switchToRegister}
+              </button>
             </div>
           </div>
         )}
 
         {/* REGISTER VIEW */}
         {mode === 'register' && (
-          <div className="space-y-4">
-            <div className="text-center">
-              <h2 className="text-xl font-black text-[var(--tami-text-primary)] tracking-tight">
-                Đăng Ký Tami ID™
-              </h2>
-              <p className="text-xs text-[var(--tami-text-secondary)] mt-1">
-                Tạo tài khoản Firebase Auth & Firestore E2EE
-              </p>
-            </div>
-
+          <div className="space-y-3.5">
             <form onSubmit={handleRegisterSubmit} className="space-y-3" noValidate>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label
-                    htmlFor="tamiRegName"
-                    className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400 mb-1"
-                  >
-                    {dict.auth.nameLabel}
-                  </label>
-                  <input
-                    id="tamiRegName"
-                    type="text"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder={dict.auth.namePlaceholder}
-                    className="w-full px-4 py-2.5 rounded-full bg-black/35 dark:bg-black/45 border border-[var(--tami-glass-border)] text-sm text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] focus:outline-none focus:border-emerald-400 transition"
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="tamiRegUsername"
-                    className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400 mb-1"
-                  >
-                    {dict.auth.usernameLabel}
-                  </label>
-                  <input
-                    id="tamiRegUsername"
-                    type="text"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    placeholder={dict.auth.usernamePlaceholder}
-                    className="w-full px-4 py-2.5 rounded-full bg-black/35 dark:bg-black/45 border border-[var(--tami-glass-border)] text-sm text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] focus:outline-none focus:border-emerald-400 transition"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="tamiRegEmail"
-                  className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400 mb-1"
-                >
-                  {dict.auth.emailLabel}
-                </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <input
-                  id="tamiRegEmail"
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder={dict.auth.emailPlaceholder}
-                  className="w-full px-4 py-2.5 rounded-full bg-black/35 dark:bg-black/45 border border-[var(--tami-glass-border)] text-sm text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] focus:outline-none focus:border-emerald-400 transition"
+                  id="tamiRegName"
+                  type="text"
+                  aria-label={dict.auth.nameLabel}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder={dict.auth.namePlaceholder}
+                  className={inputClass}
+                />
+                <input
+                  id="tamiRegUsername"
+                  type="text"
+                  aria-label={dict.auth.usernameLabel}
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder={dict.auth.usernamePlaceholder}
+                  className={inputClass}
                 />
               </div>
 
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label
-                    htmlFor="tamiRegPassword"
-                    className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400"
-                  >
-                    {dict.auth.passwordLabel}
-                  </label>
-                  {renderPassCountBadge(password.length)}
-                </div>
-                <div className="relative">
-                  <input
-                    id="tamiRegPassword"
-                    type={showPassword ? 'text' : 'password'}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder={dict.auth.passwordPlaceholder}
-                    className="w-full pl-4 pr-11 py-2.5 rounded-full bg-black/35 dark:bg-black/45 border border-[var(--tami-glass-border)] text-sm text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] focus:outline-none focus:border-emerald-400 transition"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((p) => !p)}
-                    aria-label="Hiện/Ẩn mật khẩu"
-                    className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full flex items-center justify-center text-[var(--tami-text-muted)] hover:text-emerald-300"
-                  >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
+              <input
+                id="tamiRegEmail"
+                type="email"
+                aria-label={dict.auth.emailLabel}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder={dict.auth.emailPlaceholder}
+                className={inputClass}
+              />
 
-              <div>
-                <label
-                  htmlFor="tamiRegConfirmPassword"
-                  className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400 mb-1"
-                >
-                  {dict.auth.confirmPasswordLabel}
-                </label>
+              <div className="relative">
                 <input
-                  id="tamiRegConfirmPassword"
+                  id="tamiRegPassword"
                   type={showPassword ? 'text' : 'password'}
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  aria-label={dict.auth.passwordLabel}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
                   placeholder={dict.auth.passwordPlaceholder}
-                  className="w-full px-4 py-2.5 rounded-full bg-black/35 dark:bg-black/45 border border-[var(--tami-glass-border)] text-sm text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] focus:outline-none focus:border-emerald-400 transition"
+                  className={`${inputClass} pr-11`}
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((p) => !p)}
+                  aria-label="Hiện hoặc ẩn mật khẩu"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full flex items-center justify-center text-[var(--tami-text-muted)] hover:text-emerald-400"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
+
+              <input
+                id="tamiRegConfirmPassword"
+                type={showPassword ? 'text' : 'password'}
+                aria-label={dict.auth.confirmPasswordLabel}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder={dict.auth.confirmPasswordLabel}
+                className={inputClass}
+              />
 
               <TermsCheckbox
                 checked={termsAccepted}
@@ -985,27 +782,25 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full py-3 rounded-full bg-gradient-to-r from-[#16A34A] via-[#22C55E] to-[#DC2626] hover:brightness-110 text-white font-black text-sm shadow-xl shadow-emerald-600/25 transition active:scale-[0.99] disabled:opacity-50"
+                className="w-full min-h-[48px] rounded-2xl bg-gradient-to-r from-[#16A34A] via-[#22C55E] to-[#DC2626] hover:brightness-110 text-white font-extrabold text-sm shadow-lg shadow-emerald-600/25 transition active:scale-[0.99] disabled:opacity-50"
               >
                 {dict.auth.registerBtn}
               </button>
             </form>
 
-            <div className="pt-3 border-t border-[var(--tami-divider)] text-center text-xs text-[var(--tami-text-secondary)] space-y-2.5">
-              <div>
-                {dict.auth.hasAccount}{' '}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode('login');
-                    setError('');
-                    setStatusMessage('');
-                  }}
-                  className="text-emerald-400 hover:text-emerald-300 font-extrabold underline ml-1"
-                >
-                  {dict.auth.switchToLogin}
-                </button>
-              </div>
+            <div className="pt-3 border-t border-[var(--tami-divider)] text-center text-xs text-[var(--tami-text-secondary)]">
+              {dict.auth.hasAccount}{' '}
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('login');
+                  setError('');
+                  setStatusMessage('');
+                }}
+                className="text-emerald-400 hover:text-emerald-300 font-extrabold underline ml-1"
+              >
+                {dict.auth.switchToLogin}
+              </button>
             </div>
           </div>
         )}
@@ -1013,32 +808,16 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
         {/* FORGOT PASSWORD VIEW */}
         {mode === 'forgot' && (
           <div className="space-y-4">
-            <div className="text-center">
-              <h2 className="text-xl font-black text-[var(--tami-text-primary)]">
-                Khôi Phục Mật Khẩu
-              </h2>
-              <p className="text-xs text-[var(--tami-text-secondary)] mt-1">
-                Gửi email đặt lại mật khẩu qua Firebase Auth
-              </p>
-            </div>
-
-            <form onSubmit={handleForgotSubmit} className="space-y-3.5" noValidate>
-              <div>
-                <label
-                  htmlFor="tamiForgotEmail"
-                  className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400 mb-1.5"
-                >
-                  Email tài khoản
-                </label>
-                <input
-                  id="tamiForgotEmail"
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="email@cuaban.com"
-                  className="w-full px-4 py-2.5 rounded-full bg-black/35 dark:bg-black/45 border border-[var(--tami-glass-border)] text-sm text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] focus:outline-none focus:border-emerald-400 transition"
-                />
-              </div>
+            <form onSubmit={handleForgotSubmit} className="space-y-3" noValidate>
+              <input
+                id="tamiForgotEmail"
+                type="email"
+                aria-label="Email tài khoản"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="email@cuaban.com"
+                className={inputClass}
+              />
 
               {error && <AuthAlert tone="error" text={error} />}
               {statusMessage && <AuthAlert tone="success" text={statusMessage} />}
@@ -1046,231 +825,28 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full py-3 rounded-full bg-gradient-to-r from-[#16A34A] via-[#22C55E] to-[#DC2626] hover:brightness-110 text-white font-black text-sm shadow-xl shadow-emerald-600/25 transition"
+                className="w-full min-h-[48px] rounded-2xl bg-gradient-to-r from-[#16A34A] via-[#22C55E] to-[#DC2626] hover:brightness-110 text-white font-extrabold text-sm shadow-lg shadow-emerald-600/25 transition"
               >
-                Gửi Email Khôi Phục
+                Gửi liên kết đặt lại mật khẩu
               </button>
             </form>
 
-            <div className="pt-3 border-t border-[var(--tami-divider)] text-center text-xs text-[var(--tami-text-secondary)]">
-              Đã nhớ mật khẩu?{' '}
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('login');
-                  setError('');
-                  setStatusMessage('');
-                }}
-                className="text-emerald-400 font-extrabold underline ml-1"
-              >
-                Quay lại đăng nhập
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* CHANGE PASSWORD VIEW */}
-        {mode === 'change' && (
-          <div className="space-y-4">
-            <div className="text-center">
-              <h2 className="text-xl font-black text-[var(--tami-text-primary)]">
-                Đổi Mật Khẩu
-              </h2>
-              <p className="text-xs text-[var(--tami-text-secondary)] mt-1">
-                Cập nhật mật khẩu bảo mật mới cho Tami ID™
-              </p>
-            </div>
-
-            <form onSubmit={handleChangePasswordSubmit} className="space-y-3.5" noValidate>
-              <div>
-                <label
-                  htmlFor="tamiOldPassword"
-                  className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400 mb-1.5"
-                >
-                  Mật khẩu hiện tại
-                </label>
-                <input
-                  id="tamiOldPassword"
-                  type="password"
-                  value={oldPassword}
-                  onChange={(e) => setOldPassword(e.target.value)}
-                  placeholder="Nhập mật khẩu cũ..."
-                  className="w-full px-4 py-2.5 rounded-full bg-black/35 dark:bg-black/45 border border-[var(--tami-glass-border)] text-sm text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] focus:outline-none focus:border-emerald-400 transition"
-                />
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label
-                    htmlFor="tamiNewPassword"
-                    className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400"
-                  >
-                    Mật khẩu mới
-                  </label>
-                  {renderPassCountBadge(newPassword.length)}
-                </div>
-                <div className="relative">
-                  <input
-                    id="tamiNewPassword"
-                    type={showPassword ? 'text' : 'password'}
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Nhập mật khẩu mới..."
-                    className="w-full pl-4 pr-11 py-2.5 rounded-full bg-black/35 dark:bg-black/45 border border-[var(--tami-glass-border)] text-sm text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] focus:outline-none focus:border-emerald-400 transition"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((p) => !p)}
-                    aria-label="Hiện/Ẩn mật khẩu"
-                    className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full flex items-center justify-center text-[var(--tami-text-muted)] hover:text-emerald-300"
-                  >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-
-              {error && <AuthAlert tone="error" text={error} />}
-              {statusMessage && <AuthAlert tone="success" text={statusMessage} />}
-
-              <button
-                type="submit"
-                disabled={isLoading}
-                className="w-full py-3 rounded-full bg-gradient-to-r from-[#16A34A] via-[#22C55E] to-[#DC2626] hover:brightness-110 text-white font-black text-sm shadow-xl shadow-emerald-600/25 transition"
-              >
-                Cập Nhật Mật Khẩu Mới
-              </button>
-            </form>
-
-            <div className="pt-3 border-t border-[var(--tami-divider)] text-center text-xs text-[var(--tami-text-secondary)]">
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('login');
-                  setError('');
-                  setStatusMessage('');
-                }}
-                className="text-emerald-400 font-extrabold underline"
-              >
-                Trở về đăng nhập
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* ACTIVATION & QR GENERATOR VIEW */}
-        {mode === 'activation' && (
-          <div className="space-y-4">
-            <div className="text-center">
-              <h2 className="text-xl font-black text-[var(--tami-text-primary)]">
-                Trình Kích Hoạt & Tạo Mã QR
-              </h2>
-              <p className="text-xs text-[var(--tami-text-secondary)] mt-1">
-                Đăng ký kích hoạt tài khoản trực tiếp & tạo mã QR TimeSO™ trên hệ thống
-              </p>
-            </div>
-
-            <div className="space-y-3.5">
-              <div>
-                <label className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400 mb-1.5">
-                  Loại tài khoản kích hoạt
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setActivationTypeInput('personal')}
-                    className={`py-2 px-3 rounded-2xl text-xs font-bold border transition ${
-                      activationTypeInput === 'personal'
-                        ? 'bg-gradient-to-r from-[#16A34A] to-[#DC2626] text-white border-emerald-400 shadow-md'
-                        : 'bg-black/35 text-[var(--tami-text-secondary)] border-white/10'
-                    }`}
-                  >
-                    Cá Nhân (Personal)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActivationTypeInput('enterprise')}
-                    className={`py-2 px-3 rounded-2xl text-xs font-bold border transition ${
-                      activationTypeInput === 'enterprise'
-                        ? 'bg-gradient-to-r from-[#16A34A] to-[#DC2626] text-white border-emerald-400 shadow-md'
-                        : 'bg-black/35 text-[var(--tami-text-secondary)] border-white/10'
-                    }`}
-                  >
-                    Doanh Nghiệp (Enterprise)
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  disabled={isLoading}
-                  onClick={handleGenerateActivationCode}
-                  className="flex-1 py-2.5 rounded-full bg-black/45 border border-emerald-500/40 hover:bg-black/60 text-emerald-400 font-extrabold text-xs transition shadow-md"
-                >
-                  Tạo Mã & QR Mới
-                </button>
-              </div>
-
-              {generatedQrPayload && (
-                <div className="flex flex-col items-center justify-center p-4 rounded-3xl bg-black/30 border border-emerald-500/30 gap-3">
-                  <div className="p-3 rounded-2xl bg-white border border-emerald-500/50 shadow-lg">
-                    <canvas ref={activationCanvasRef} className="block rounded-lg" />
-                  </div>
-                  <div className="text-center">
-                    <span className="text-[10px] text-[var(--tami-text-muted)] block">Mã kích hoạt hệ thống:</span>
-                    <code className="text-sm font-black font-mono text-emerald-400 tracking-wider">
-                      {generatedActivationCode}
-                    </code>
-                  </div>
-                </div>
-              )}
-
-              <form onSubmit={handleVerifyActivation} className="space-y-3">
-                <div>
-                  <label htmlFor="tamiActivationCode" className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400 mb-1.5">
-                    Nhập mã kích hoạt xác thực
-                  </label>
-                  <input
-                    id="tamiActivationCode"
-                    type="text"
-                    value={activationCodeInput}
-                    onChange={(e) => setActivationCodeInput(e.target.value.toUpperCase())}
-                    placeholder="VD: TAMI-XXXX-XXXX-XXXX-XXXX"
-                    className="w-full px-4 py-2.5 rounded-full bg-black/35 dark:bg-black/45 border border-[var(--tami-glass-border)] text-sm font-mono text-emerald-400 font-bold placeholder:text-[var(--tami-text-muted)] focus:outline-none focus:border-emerald-400 transition"
-                  />
-                </div>
-
-                {error && <AuthAlert tone="error" text={error} />}
-                {statusMessage && <AuthAlert tone="success" text={statusMessage} />}
-
-                <button
-                  type="submit"
-                  disabled={isLoading || !activationCodeInput.trim()}
-                  className="w-full py-3 rounded-full bg-gradient-to-r from-[#16A34A] via-[#22C55E] to-[#DC2626] hover:brightness-110 text-white font-black text-sm shadow-xl shadow-emerald-600/25 transition disabled:opacity-50"
-                >
-                  Xác Thực & Kích Hoạt Ngay
-                </button>
-              </form>
-            </div>
-
-            <div className="pt-3 border-t border-[var(--tami-divider)] text-center text-xs text-[var(--tami-text-secondary)]">
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('login');
-                  setError('');
-                  setStatusMessage('');
-                }}
-                className="text-emerald-400 font-extrabold underline"
-              >
-                Trở về đăng nhập
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setMode('login');
+                setError('');
+                setStatusMessage('');
+              }}
+              className="w-full min-h-[40px] rounded-2xl tami-glass-subtle text-xs font-bold text-[var(--tami-text-secondary)] hover:text-[var(--tami-text-primary)] inline-flex items-center justify-center gap-1.5"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Quay lại đăng nhập</span>
+            </button>
           </div>
         )}
       </motion.div>
 
-      {/* Full Official Terms & Privacy Policy Modal */}
       <PolicyModal
         open={termsModalOpen}
         initialTab={policyTab}
@@ -1291,43 +867,43 @@ function TermsCheckbox({
   onOpenTerms: (tab: PolicyDocumentId) => void;
 }) {
   return (
-    <div className="flex items-center gap-3 pt-1">
+    <div className="flex items-center gap-2">
       <button
         type="button"
         role="switch"
         aria-checked={checked}
+        aria-label="Đồng ý Điều khoản và Bảo mật"
         onClick={() => onChange(!checked)}
-        className={`relative w-10 h-[22px] rounded-full transition-all shrink-0 border ${
+        className={`relative w-8 h-[18px] rounded-full transition-all shrink-0 border ${
           checked
-            ? 'bg-gradient-to-r from-[#16A34A] via-[#22C55E] to-[#DC2626] border-emerald-300/70 shadow-sm shadow-emerald-500/40'
+            ? 'bg-gradient-to-r from-[#16A34A] to-[#DC2626] border-emerald-300/70'
             : 'bg-black/50 border-white/20'
         }`}
       >
         <span
-          className={`block w-3.5 h-3.5 rounded-full transition-transform ${
-            checked ? 'translate-x-[20px] bg-white' : 'translate-x-[3px] bg-slate-400'
+          className={`block w-3 h-3 rounded-full transition-transform ${
+            checked ? 'translate-x-[15px] bg-white' : 'translate-x-[2px] bg-slate-400'
           }`}
         />
       </button>
-      <div className="text-[11px] text-[var(--tami-text-secondary)] leading-relaxed">
-        Tôi đồng ý với{' '}
+      <span className="text-[11px] text-[var(--tami-text-muted)]">
+        Đồng ý{' '}
         <button
           type="button"
           onClick={() => onOpenTerms('terms')}
-          className="text-emerald-400 font-bold underline hover:text-emerald-300"
+          className="text-emerald-400 font-bold hover:underline"
         >
-          Điều khoản dịch vụ
-        </button>{' '}
-        và{' '}
+          Điều khoản
+        </button>
+        {' & '}
         <button
           type="button"
           onClick={() => onOpenTerms('privacy')}
-          className="text-emerald-400 font-bold underline hover:text-emerald-300"
+          className="text-emerald-400 font-bold hover:underline"
         >
-          Chính sách quyền riêng tư
-        </button>{' '}
-        của Tami Chat (v27.1).
-      </div>
+          Bảo mật
+        </button>
+      </span>
     </div>
   );
 }
@@ -1336,7 +912,7 @@ function AuthAlert({ tone, text }: { tone: 'error' | 'success'; text: string }) 
   return (
     <p
       role={tone === 'error' ? 'alert' : 'status'}
-      className={`text-xs font-bold px-3.5 py-2 rounded-2xl border text-center ${
+      className={`text-xs font-bold px-3.5 py-2.5 rounded-2xl border text-center ${
         tone === 'error'
           ? 'text-red-300 bg-red-500/15 border-red-500/40'
           : 'text-emerald-300 bg-emerald-500/15 border-emerald-500/40'

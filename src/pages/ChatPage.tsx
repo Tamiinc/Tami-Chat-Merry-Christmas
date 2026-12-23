@@ -44,6 +44,7 @@ import {
   PinOff,
   Play,
   Plus,
+  QrCode,
   RefreshCw,
   Reply,
   RotateCcw,
@@ -1066,6 +1067,7 @@ export function ChatPage() {
     markConversationAsRead,
     toggleMuteConversation,
     openUserProfile,
+    openQrScanner,
     currentUser,
     verifiedUsersMap,
     followingIds,
@@ -3003,20 +3005,31 @@ export function ChatPage() {
               </div>
               <div className="flex items-center gap-2">
                 {isAuthenticated && (
-                  <button
-                    type="button"
-                    onClick={() => setBlockedListModalOpen(true)}
-                    title="Danh sách người dùng đã chặn"
-                    aria-label="Danh sách người dùng đã chặn"
-                    className="min-h-[34px] px-2.5 rounded-full bg-white/[0.06] hover:bg-white/[0.11] border border-white/[0.08] text-[#B8BFD0] hover:text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
-                  >
-                    <UserX strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5 text-rose-400" />
-                    {blockedUserIds.length > 0 && (
-                      <span className="text-[11px] font-bold tabular-nums text-rose-400">
-                        {blockedUserIds.length}
-                      </span>
-                    )}
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={openQrScanner}
+                      title="Quét mã QR"
+                      aria-label="Quét mã QR"
+                      className="min-h-[34px] w-[34px] rounded-full bg-white/[0.06] hover:bg-white/[0.11] border border-white/[0.08] text-[#B8BFD0] hover:text-[#FB923C] inline-flex items-center justify-center transition-colors"
+                    >
+                      <QrCode strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBlockedListModalOpen(true)}
+                      title="Danh sách người dùng đã chặn"
+                      aria-label="Danh sách người dùng đã chặn"
+                      className="min-h-[34px] px-2.5 rounded-full bg-white/[0.06] hover:bg-white/[0.11] border border-white/[0.08] text-[#B8BFD0] hover:text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                    >
+                      <UserX strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5 text-rose-400" />
+                      {blockedUserIds.length > 0 && (
+                        <span className="text-[11px] font-bold tabular-nums text-rose-400">
+                          {blockedUserIds.length}
+                        </span>
+                      )}
+                    </button>
+                  </>
                 )}
                 {!isAuthenticated && (
                   <button

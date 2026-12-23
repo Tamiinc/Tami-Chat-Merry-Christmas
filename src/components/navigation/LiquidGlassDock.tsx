@@ -63,7 +63,7 @@ export function LiquidGlassDock() {
   } = useAppState();
   const { dict } = useLanguage();
   const { theme } = useTheme();
-  const isDark = theme === 'dark' || theme === 'night' || route === 'chat';
+  const isDark = theme === 'dark' || theme === 'night' || route === 'chat' || route === 'profile';
 
   const rawId = useId();
   const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '');

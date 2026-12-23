@@ -53,10 +53,21 @@ export function Avatar({
     />
   ) : null;
 
+  const hasExplicitSize = /\bw-\[|\bh-\[|\bw-\d+|\bh-\d+/.test(className);
+  const resolvedSizeClass = hasExplicitSize
+    ? size === 'xl'
+      ? 'text-2xl'
+      : size === 'lg'
+        ? 'text-base'
+        : size === 'sm'
+          ? 'text-xs'
+          : 'text-sm'
+    : sizeClasses[size];
+
   if (src && !imgError) {
     return (
       <div
-        className={`relative inline-block rounded-full select-none tami-avatar-protect shrink-0 ${sizeClasses[size]} ${className}`}
+        className={`relative inline-flex items-center justify-center aspect-square rounded-full overflow-hidden select-none tami-avatar-protect shrink-0 ${resolvedSizeClass} ${className}`}
         onContextMenu={(e) => e.preventDefault()}
         onDragStart={(e) => e.preventDefault()}
         style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
@@ -67,7 +78,7 @@ export function Avatar({
           referrerPolicy="no-referrer"
           draggable={false}
           onError={() => setImgError(true)}
-          className="w-full h-full rounded-full object-cover shrink-0 border border-[var(--tami-glass-border)] pointer-events-none select-none"
+          className="block w-full h-full aspect-square rounded-full object-cover object-center shrink-0 border border-[var(--tami-glass-border)] pointer-events-none select-none"
           style={{ WebkitUserDrag: 'none', WebkitTouchCallout: 'none' } as React.CSSProperties}
         />
         {/* Anti-copy shield prevents right-click saving and dragging without affecting UI display */}
@@ -85,7 +96,7 @@ export function Avatar({
   return (
     <div
       aria-label={safeName}
-      className={`relative rounded-full shrink-0 flex items-center justify-center font-bold text-white tami-gradient border border-white/20 select-none ${sizeClasses[size]} ${className}`}
+      className={`relative aspect-square rounded-full overflow-hidden shrink-0 flex items-center justify-center font-bold text-white tami-gradient border border-white/20 select-none ${resolvedSizeClass} ${className}`}
     >
       {getInitials(safeName)}
       {statusDot}

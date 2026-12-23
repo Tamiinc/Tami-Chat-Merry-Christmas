@@ -141,6 +141,8 @@ const REDACTED_KEYS = new Set([
   'otpcode',
   'otpsalt',
   'otp_salt',
+  'pollsecret',
+  'customtoken',
 ]);
 
 export function sanitizeLogValue(value: unknown, depth = 0): unknown {

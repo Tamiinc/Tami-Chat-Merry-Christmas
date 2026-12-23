@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect } from 'react';
 import { MotionConfig } from 'motion/react';
 import { Volume2, VolumeX } from 'lucide-react';
 import { ThemeProvider } from '@/src/context/ThemeContext';
@@ -11,10 +11,11 @@ import { CapabilityNoticeModal } from '@/src/components/ui/CapabilityNoticeModal
 import { TamiScrollbar } from '@/src/components/ui/TamiScrollbar';
 import { OfflineIndicator } from '@/src/components/ui/OfflineIndicator';
 import { TamiGlobalLoader } from '@/src/components/ui/TamiGlobalLoader';
-import { ChristmasSnowfall } from '@/src/components/ui/ChristmasSnowfall';
 import { ErrorBoundary } from '@/src/components/ui/ErrorBoundary';
 import { TamiGradientSpinner } from '@/src/components/ui/TamiGradientSpinner';
 import { AccountLifecycleGateModal } from '@/src/components/auth/AccountLifecycleGateModal';
+import { QrLoginApprovalModal } from '@/src/components/auth/QrLoginApprovalModal';
+import { QrScannerModal } from '@/src/components/auth/QrScannerModal';
 import { DeviceLostLockScreen } from '@/src/components/device/DeviceLostLockScreen';
 import { detectPlatform } from '@/src/lib/platform/platformDetection';
 import { ChatPage } from '@/src/pages/ChatPage';
@@ -163,6 +164,36 @@ function DeviceLockOverlay() {
   );
 }
 
+function QrAuthOverlays() {
+  const {
+    isAuthenticated,
+    isAuthLoading,
+    pendingQrApprovalSessionId,
+    setPendingQrApprovalSessionId,
+    isQrScannerOpen,
+    closeQrScanner,
+  } = useAppState();
+
+  if (isAuthLoading || !isAuthenticated) return null;
+
+  return (
+    <>
+      {isQrScannerOpen && (
+        <QrScannerModal
+          onClose={closeQrScanner}
+          onDetectedSession={(sid) => setPendingQrApprovalSessionId(sid)}
+        />
+      )}
+      {pendingQrApprovalSessionId && (
+        <QrLoginApprovalModal
+          sessionId={pendingQrApprovalSessionId}
+          onClose={() => setPendingQrApprovalSessionId(null)}
+        />
+      )}
+    </>
+  );
+}
+
 function formatAlarmCountdown(totalSec: number): string {
   const safe = Math.max(0, Math.floor(totalSec));
   const mins = Math.floor(safe / 60);
@@ -236,30 +267,21 @@ function RemoteSoundOverlay() {
 }
 
 export default function App() {
-  const [introLoaded, setIntroLoaded] = useState(false);
-  const handleIntroComplete = useCallback(() => {
-    setIntroLoaded(true);
-  }, []);
-
   return (
     <MotionConfig reducedMotion="user">
       <ThemeProvider>
         <LanguageProvider>
           <LiquidGlassProvider>
             <AppStateProvider>
-              <div className="tami-ambient-canvas" aria-hidden="true">
-                <div className="tami-ambient-orb-1" />
-                <div className="tami-ambient-orb-2" />
-              </div>
               <AppShell>
                 <TamiRouter />
               </AppShell>
               <AccountLifecycleOverlay />
               <DeviceLockOverlay />
+              <QrAuthOverlays />
               <RemoteSoundOverlay />
               <TamiScrollbar />
-              <TamiGlobalLoader onComplete={handleIntroComplete} />
-              <ChristmasSnowfall active={introLoaded} />
+              <TamiGlobalLoader />
               <OfflineIndicator />
               <ToastContainer />
               <CapabilityNoticeModal />

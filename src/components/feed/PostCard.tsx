@@ -247,7 +247,7 @@ export function PostCard({
     <GlassCard padding={compact ? 'sm' : 'md'} className="space-y-4">
       <div ref={cardAnchorRef} className="sr-only" aria-hidden="true" />
       {post.isPinned && (
-        <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#15803D] dark:text-[#4ADE80] bg-[#16A34A]/12 border border-[#22C55E]/30 px-2.5 py-1 rounded-lg">
+        <div className="tami-post-pin-badge inline-flex items-center gap-1.5 text-[11px] font-bold text-[#15803D] dark:text-[#4ADE80] bg-[#16A34A]/12 border border-[#22C55E]/30 px-2.5 py-1 rounded-lg">
           <Pin strokeWidth={TAMI_ICON_STROKE} className="w-3 h-3" />
           <span>Bài viết đã ghim</span>
         </div>
@@ -343,7 +343,7 @@ export function PostCard({
                 title={post.isPinned ? 'Bỏ ghim bài viết' : 'Ghim bài viết'}
                 className={`min-w-[36px] min-h-[36px] rounded-xl flex items-center justify-center transition-all active:scale-95 ${
                   post.isPinned
-                    ? 'text-[#15803D] dark:text-[#4ADE80] bg-[#16A34A]/15'
+                    ? 'tami-post-pin-btn text-[#15803D] dark:text-[#4ADE80] bg-[#16A34A]/15'
                     : 'text-[var(--tami-text-muted)] hover:text-[var(--tami-text-primary)] hover:bg-[var(--tami-glass-subtle)]'
                 }`}
               >

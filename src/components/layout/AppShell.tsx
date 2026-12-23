@@ -46,7 +46,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           isFullscreenRoute
             ? 'w-full p-0 overflow-hidden relative flex flex-col'
             : isProfileRoute
-              ? 'w-full pb-28 sm:pb-32 bg-black'
+              ? 'w-full pb-32 sm:pb-36 bg-black'
               : 'pb-32 sm:pb-36'
         }`}
       >

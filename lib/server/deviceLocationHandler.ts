@@ -339,6 +339,39 @@ async function findOrHydrateUserDevice(
   return null;
 }
 
+export async function isKnownActiveUserDevice(
+  uid: string,
+  deviceId: string,
+  callerIdToken?: string
+): Promise<boolean> {
+  if (!uid || !isValidDeviceId(deviceId)) return false;
+  const cleanId = deviceId.trim();
+  const record = await findOrHydrateUserDevice(uid, cleanId, callerIdToken).catch(() => null);
+  if (record && record.uid === uid && record.status === 'active') {
+    return true;
+  }
+  const dbToken = await resolveFirestoreBearerToken(callerIdToken).catch(() => null);
+  if (dbToken) {
+    try {
+      const e2eeSnap = await firestoreGetDoc(
+        `users/${encodeURIComponent(uid)}/devices/${encodeURIComponent(cleanId)}`,
+        dbToken
+      );
+      if (e2eeSnap.exists && e2eeSnap.data) {
+        // Also ensure it is not explicitly restricted in lock cache
+        const lock = lockByDeviceIdMap.get(cleanId);
+        if (lock && lock.uid === uid && isRestrictedStatus(lock.status)) {
+          return false;
+        }
+        return true;
+      }
+    } catch {
+      // Ignore permission or network lookup issues -> fail closed as unknown device
+    }
+  }
+  return false;
+}
+
 async function hydrateUserDevicesFromFirestore(
   uid: string,
   callerIdToken?: string

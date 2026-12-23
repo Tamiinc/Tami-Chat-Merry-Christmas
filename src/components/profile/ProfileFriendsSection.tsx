@@ -145,7 +145,7 @@ export function ProfileFriendsSection({
       aria-label="Danh sách bạn bè"
     >
       <div className="flex items-center justify-between gap-3">
-        <div className="flex items-baseline gap-2">
+        <div className="flex items-baseline gap-2 min-w-0">
           <h2 className="text-[17px] font-bold text-white tracking-tight">Bạn bè</h2>
           {friendsList.length > 0 && (
             <span className="text-xs font-medium text-[#9ca3af] tabular-nums">
@@ -157,7 +157,7 @@ export function ProfileFriendsSection({
           <button
             type="button"
             onClick={() => setInternalModalOpen(true)}
-            className="text-[13px] font-semibold text-[#FB923C] hover:text-[#FACC15] transition-colors"
+            className="text-[13px] font-semibold text-[#FB923C] hover:text-[#FACC15] transition-colors shrink-0"
           >
             Xem tất cả
           </button>
@@ -166,7 +166,7 @@ export function ProfileFriendsSection({
 
       {friendsList.length === 0 ? (
         <div className="p-3.5 rounded-2xl bg-[#121212] border border-white/[0.08] flex items-center gap-3">
-          <span className="w-9 h-9 rounded-full bg-white/[0.06] flex items-center justify-center text-[#9ca3af] shrink-0">
+          <span className="w-10 h-10 aspect-square rounded-full bg-white/[0.06] flex items-center justify-center text-[#9ca3af] shrink-0">
             <Users className="w-4 h-4" />
           </span>
           <div className="min-w-0">
@@ -177,33 +177,31 @@ export function ProfileFriendsSection({
           </div>
         </div>
       ) : (
-        <div className="flex items-start gap-3.5 overflow-x-auto no-scrollbar pb-1">
-          {friendsList.slice(0, 12).map(({ user, relation }) => {
+        <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
+          {friendsList.slice(0, 6).map(({ user, relation }) => {
             const label = resolveDisplayName(user.id, user.name);
             return (
               <button
                 key={user.id}
                 type="button"
                 onClick={() => onSelectUser(user.id)}
-                className="flex flex-col items-center gap-1.5 shrink-0 w-[76px] group"
+                className="flex flex-col items-center gap-1.5 min-w-0 group"
               >
                 <div
-                  className={`rounded-full p-[2px] transition-transform group-hover:scale-[1.03] group-active:scale-95 ${
-                    relation === 'mutual'
-                      ? 'tami-fire-gradient'
-                      : 'bg-white/15'
+                  className={`w-[68px] h-[68px] aspect-square rounded-full p-[2px] transition-transform group-hover:scale-[1.03] group-active:scale-95 ${
+                    relation === 'mutual' ? 'tami-fire-gradient' : 'bg-white/15'
                   }`}
                 >
-                  <div className="rounded-full p-[2px] bg-black">
+                  <div className="w-full h-full aspect-square rounded-full p-[2px] bg-[#000000]">
                     <Avatar
                       src={user.avatarUrl}
                       name={label}
                       size="lg"
-                      className="w-[64px] h-[64px]"
+                      className="w-full h-full"
                     />
                   </div>
                 </div>
-                <span className="text-[11.5px] font-semibold text-[#e4e4e7] group-hover:text-white truncate w-full text-center">
+                <span className="text-xs font-semibold text-[#e4e4e7] group-hover:text-white truncate w-full text-center">
                   {label}
                 </span>
               </button>
@@ -222,14 +220,14 @@ export function ProfileFriendsSection({
       >
         <div className="space-y-3">
           {friendsList.length > 0 && (
-            <div className="relative">
-              <Search className="w-4 h-4 text-[#9ca3af] absolute left-3 top-1/2 -translate-y-1/2" />
+            <div className="flex items-center gap-2 px-3 rounded-xl bg-[#121212] border border-white/10 focus-within:ring-2 focus-within:ring-[#F97316]">
+              <Search className="w-4 h-4 text-[#9ca3af] shrink-0" />
               <input
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Tìm bạn bè theo tên hoặc @username..."
-                className="w-full min-h-[38px] pl-9 pr-3 rounded-xl bg-[#121212] border border-white/10 text-xs text-white placeholder:text-[#9ca3af] focus:outline-none focus:ring-2 focus:ring-[#F97316]"
+                className="w-full min-h-[38px] bg-transparent text-xs text-white placeholder:text-[#9ca3af] focus:outline-none"
               />
             </div>
           )}

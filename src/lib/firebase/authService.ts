@@ -1,6 +1,7 @@
 import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
+  signInWithCustomToken,
   signInWithPopup,
   signOut,
   sendPasswordResetEmail,
@@ -611,6 +612,14 @@ export async function signInWithGoogle(): Promise<{ user: User; profile: UserPro
 
 export async function signInWithGithub(): Promise<{ user: User; profile: UserProfile }> {
   const result = await signInWithPopup(auth, githubProvider);
+  const profile = await upsertUserProfile(result.user);
+  return { user: result.user, profile };
+}
+
+export async function signInWithQrCustomToken(
+  customToken: string
+): Promise<{ user: User; profile: UserProfile }> {
+  const result = await signInWithCustomToken(auth, customToken);
   const profile = await upsertUserProfile(result.user);
   return { user: result.user, profile };
 }

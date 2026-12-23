@@ -6,7 +6,6 @@ import {
   Megaphone,
   Pin,
   PinOff,
-  Sparkles,
 } from 'lucide-react';
 import { GlassCard } from '@/src/components/ui/GlassCard';
 import { TAMI_ICON_STROKE } from '@/src/components/ui/TamiIcons';
@@ -51,19 +50,19 @@ export function ProfileFeaturedSection({
   return (
     <GlassCard padding="md" className="space-y-3">
       <div className="flex items-center gap-2">
-        <Sparkles strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#16A34A] dark:text-[#4ADE80]" />
+        <Pin strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#FB923C]" />
         <h2 className="text-sm font-bold text-[var(--tami-text-primary)]">Nội dung nổi bật</h2>
       </div>
 
       <div className="space-y-2.5">
         {notice && (
-          <div className="p-3.5 rounded-2xl tami-gradient-soft border border-[#22C55E]/25 flex items-start gap-2.5">
+          <div className="p-3.5 rounded-2xl bg-[#181818] border border-[#FB923C]/25 flex items-start gap-2.5">
             <Megaphone
               strokeWidth={TAMI_ICON_STROKE}
-              className="w-4 h-4 text-[#16A34A] dark:text-[#4ADE80] shrink-0 mt-0.5"
+              className="w-4 h-4 text-[#FB923C] shrink-0 mt-0.5"
             />
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-bold uppercase tracking-wide text-[#16A34A] dark:text-[#4ADE80]">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-[#FB923C]">
                 Thông báo quan trọng
               </p>
               <p className="text-xs sm:text-sm text-[var(--tami-text-primary)] mt-0.5 leading-relaxed whitespace-pre-wrap">
@@ -77,7 +76,7 @@ export function ProfileFeaturedSection({
           {pinnedPost && (
             <div className="p-3.5 rounded-2xl tami-glass-subtle border border-[var(--tami-glass-border)] flex flex-col justify-between gap-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-500">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#FB923C]">
                   <Pin strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5" />
                   <span>Bài viết đã ghim</span>
                 </span>
@@ -105,9 +104,9 @@ export function ProfileFeaturedSection({
             <button
               type="button"
               onClick={() => onOpenJournal(featuredJournal)}
-              className="p-3.5 rounded-2xl tami-glass-subtle border border-[var(--tami-glass-border)] hover:border-[#22C55E]/45 transition-colors flex flex-col justify-between gap-2 text-left"
+              className="p-3.5 rounded-2xl tami-glass-subtle border border-[var(--tami-glass-border)] hover:border-[#FB923C]/45 transition-colors flex flex-col justify-between gap-2 text-left"
             >
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#16A34A] dark:text-[#4ADE80]">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#FB923C]">
                 <BookOpenText strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5" />
                 <span>Nhật ký nổi bật</span>
               </span>
@@ -124,9 +123,9 @@ export function ProfileFeaturedSection({
             <button
               type="button"
               onClick={onJumpToEvents}
-              className="p-3.5 rounded-2xl tami-glass-subtle border border-[var(--tami-glass-border)] hover:border-[#22C55E]/45 transition-colors flex flex-col justify-between gap-2 text-left"
+              className="p-3.5 rounded-2xl tami-glass-subtle border border-[var(--tami-glass-border)] hover:border-[#FB923C]/45 transition-colors flex flex-col justify-between gap-2 text-left"
             >
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-500">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#FACC15]">
                 <Calendar strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5" />
                 <span>Sự kiện nổi bật</span>
               </span>
@@ -150,10 +149,10 @@ export function ProfileFeaturedSection({
               href={featuredLink.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="p-3.5 rounded-2xl tami-glass-subtle border border-[var(--tami-glass-border)] hover:border-[#22C55E]/45 transition-colors flex items-center justify-between gap-3"
+              className="p-3.5 rounded-2xl tami-glass-subtle border border-[var(--tami-glass-border)] hover:border-[#FB923C]/45 transition-colors flex items-center justify-between gap-3"
             >
               <div className="min-w-0">
-                <p className="text-[11px] font-bold text-sky-400">Liên kết nổi bật</p>
+                <p className="text-[11px] font-bold text-[#FB923C]">Liên kết nổi bật</p>
                 <p className="text-xs sm:text-sm font-bold text-[var(--tami-text-primary)] truncate mt-0.5">
                   {featuredLink.label}
                 </p>

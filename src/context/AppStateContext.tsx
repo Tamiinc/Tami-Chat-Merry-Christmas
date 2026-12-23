@@ -10,6 +10,7 @@ import {
   signUpWithEmail,
   signInWithGoogle,
   signInWithGithub,
+  signInWithQrCustomToken,
   signOutUser,
   resetUserPassword,
   getUserProfile,
@@ -17,6 +18,10 @@ import {
   updateUserProfile as updateFirebaseUserProfile,
   type MutableProfilePatch,
 } from '@/src/lib/firebase/authService';
+import {
+  capturePendingQrSessionFromWindowUrl,
+  savePendingQrSession,
+} from '@/src/lib/auth/qrLoginClient';
 import {
   fetchAccountLifecycleStatus,
   revokeAllAccountSessions,
@@ -253,6 +258,12 @@ interface AppStateContextValue {
   }) => Promise<void>;
   loginWithGoogle: () => Promise<void>;
   loginWithGithub: () => Promise<void>;
+  loginWithQrCustomToken: (customToken: string) => Promise<void>;
+  pendingQrApprovalSessionId: string | null;
+  setPendingQrApprovalSessionId: (sessionId: string | null) => void;
+  isQrScannerOpen: boolean;
+  openQrScanner: () => void;
+  closeQrScanner: () => void;
   sendPasswordReset: (email: string) => Promise<void>;
   logoutSession: () => Promise<void>;
   logoutAllDevices: () => Promise<void>;
@@ -497,6 +508,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [tamiCloudSettings, setTamiCloudSettings] = useState<TamiCloudSettings | null>(null);
   const [tamiCloudLimits, setTamiCloudLimits] = useState<TamiCloudLimitsInfo | null>(null);
   const [tamiCloudLoading, setTamiCloudLoading] = useState(false);
+  const [pendingQrApprovalSessionId, setPendingQrApprovalSessionIdState] = useState<string | null>(() =>
+    capturePendingQrSessionFromWindowUrl()
+  );
+  const [isQrScannerOpen, setIsQrScannerOpen] = useState(false);
   const gpsPromptedOnceRef = useRef<boolean>(false);
   const lastGeocodePointRef = useRef<{ lat: number; lng: number; atMs: number; address: string }>({
     lat: 0,
@@ -521,6 +536,31 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       setIsChatSidebarCollapsed(false);
     }
   }, [route]);
+
+  const setPendingQrApprovalSessionId = useCallback((sessionId: string | null) => {
+    savePendingQrSession(sessionId);
+    setPendingQrApprovalSessionIdState(sessionId);
+  }, []);
+
+  const openQrScanner = useCallback(() => setIsQrScannerOpen(true), []);
+  const closeQrScanner = useCallback(() => setIsQrScannerOpen(false), []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const syncQrParam = () => {
+      const captured = capturePendingQrSessionFromWindowUrl();
+      if (captured) {
+        setPendingQrApprovalSessionIdState(captured);
+      }
+    };
+    syncQrParam();
+    window.addEventListener('hashchange', syncQrParam);
+    window.addEventListener('popstate', syncQrParam);
+    return () => {
+      window.removeEventListener('hashchange', syncQrParam);
+      window.removeEventListener('popstate', syncQrParam);
+    };
+  }, []);
 
   const applyDeviceRestriction = useCallback(
     async (params: {
@@ -2275,6 +2315,19 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     setCurrentUser(profile);
+    setIsAuthenticated(true);
+    pushToast(dict.auth.loginSuccessToast, 'success');
+    navigate('chat');
+  };
+
+  const loginWithQrCustomToken = async (customToken: string) => {
+    const { user, profile } = await signInWithQrCustomToken(customToken);
+    const gateCheck = await evaluateAccountLifecycle(user, profile);
+    if (!gateCheck.allowed) {
+      return;
+    }
+    setCurrentUser(profile);
+    isAuthenticatedRef.current = true;
     setIsAuthenticated(true);
     pushToast(dict.auth.loginSuccessToast, 'success');
     navigate('chat');
@@ -4623,6 +4676,12 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         registerWithEmail,
         loginWithGoogle,
         loginWithGithub,
+        loginWithQrCustomToken,
+        pendingQrApprovalSessionId,
+        setPendingQrApprovalSessionId,
+        isQrScannerOpen,
+        openQrScanner,
+        closeQrScanner,
         sendPasswordReset,
         logoutSession,
         logoutAllDevices,

@@ -1,11 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Activity,
   ArrowLeft,
   Bookmark,
-  BookOpenText,
-  Calendar,
-  ChevronDown,
   Eye,
   EyeOff,
   MessageSquareText,
@@ -21,7 +17,6 @@ import { LiquidGlassCloseButton } from '@/src/components/ui/LiquidGlassCloseButt
 import { PostCard } from '@/src/components/feed/PostCard';
 import { ImageCropModal } from '@/src/components/media/ImageCropModal';
 import { AccountVerificationSection } from '@/src/components/settings/AccountVerificationSection';
-import { ProfileTopNavBar } from '@/src/components/profile/ProfileTopNavBar';
 import { ProfileHeaderHero } from '@/src/components/profile/ProfileHeaderHero';
 import { ProfileActionButtons } from '@/src/components/profile/ProfileActionButtons';
 import { ProfileQuickIntroSection } from '@/src/components/profile/ProfileQuickIntroSection';
@@ -95,7 +90,6 @@ export function ProfilePage() {
     togglePinPost,
     toggleLikePost,
     conversations,
-    unreadNotificationsCount,
     navigate,
     pushToast,
   } = useAppState();
@@ -159,11 +153,8 @@ export function ProfilePage() {
   }>({ followerIds: [], followingIds: [], followers: [], following: [] });
 
   const [tab, setTab] = useState<ProfileTab>('all');
-  const [moreTabsOpen, setMoreTabsOpen] = useState(false);
-  const moreTabsRef = useRef<HTMLDivElement | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [optionsTriggerSignal, setOptionsTriggerSignal] = useState(0);
   const [viewAsVisitor, setViewAsVisitor] = useState(false);
   const [friendsModalOpen, setFriendsModalOpen] = useState(false);
 
@@ -195,17 +186,6 @@ export function ProfilePage() {
   const [isCallingProfile, setIsCallingProfile] = useState(false);
   const [aliasDraft, setAliasDraft] = useState('');
 
-  useEffect(() => {
-    if (!moreTabsOpen) return;
-    const onDocClick = (e: MouseEvent) => {
-      if (!moreTabsRef.current?.contains(e.target as Node)) {
-        setMoreTabsOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', onDocClick);
-    return () => document.removeEventListener('mousedown', onDocClick);
-  }, [moreTabsOpen]);
-
   const profileObj = isOtherProfile ? viewedUser || currentUser : currentUser;
   const isOwner = !isOtherProfile;
   const effectiveIsViewAs = isOwner && viewAsVisitor;
@@ -223,7 +203,6 @@ export function ProfilePage() {
   );
   const canPublishToProfile = isAuthenticated && ((isOwner && !effectiveIsViewAs) || isBusinessAdmin);
 
-  // Load viewed user profile
   useEffect(() => {
     setTab('all');
     setSearchOpen(false);
@@ -261,13 +240,11 @@ export function ProfilePage() {
     };
   }, [isOtherProfile, viewedProfileId, isBlockedByTarget]);
 
-  // Real-time followers & following counts + user lists
   useEffect(() => {
     if (!targetUid || isBlockedByTarget || targetUid.startsWith('user-')) return;
     return subscribeUserFollowLists(targetUid, setFollowLists);
   }, [targetUid, isBlockedByTarget]);
 
-  // Fetch posts for viewed profile
   const loadViewedPosts = useCallback(async () => {
     if (!isOtherProfile || !viewedProfileId || isBlockedByTarget) return;
     try {
@@ -294,7 +271,6 @@ export function ProfilePage() {
     void loadViewedPosts();
   }, [loadViewedPosts, posts.length]);
 
-  // Fetch real Journals from backend API (/api/journals)
   const loadJournals = useCallback(async () => {
     if (!targetUid || isBlockedByTarget || targetUid.startsWith('user-')) {
       setJournals([]);
@@ -317,7 +293,6 @@ export function ProfilePage() {
     void loadJournals();
   }, [loadJournals]);
 
-  // Fetch real Events from backend API (/api/events)
   const loadEvents = useCallback(async () => {
     if (!targetUid || isBlockedByTarget || targetUid.startsWith('user-')) {
       setEvents([]);
@@ -539,20 +514,9 @@ export function ProfilePage() {
         initial={{ opacity: 0, y: 6 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-        className="tami-profile-dark min-h-screen w-full bg-[#000000] text-white pb-28"
+        className="tami-profile-dark min-h-screen w-full bg-[#000000] text-white pb-32"
       >
-        <ProfileTopNavBar
-          currentUser={currentUser}
-          isOwnProfile={false}
-          activeSection="profile"
-          unreadNotificationsCount={unreadNotificationsCount}
-          onNavigateHome={() => navigate('chat')}
-          onSelectReels={() => navigate('feed')}
-          onSelectFriends={() => openUserProfile(currentUser.id)}
-          onNavigateNotifications={() => navigate('notifications')}
-          onSelectAccount={() => openUserProfile(currentUser.id)}
-        />
-        <div className="px-4 py-10 max-w-md mx-auto text-center space-y-4">
+        <div className="px-4 py-14 max-w-md mx-auto text-center space-y-4">
           <div className="w-16 h-16 rounded-full bg-[#121212] border border-white/10 flex items-center justify-center text-[#9ca3af] mx-auto">
             <UserX strokeWidth={TAMI_ICON_STROKE} className="w-8 h-8" />
           </div>
@@ -565,7 +529,7 @@ export function ProfilePage() {
           <button
             type="button"
             onClick={() => navigate('chat')}
-            className="min-h-[40px] px-5 rounded-xl tami-fire-gradient text-white text-xs font-bold shadow-md"
+            className="min-h-[42px] px-5 rounded-xl tami-fire-gradient text-white text-xs font-bold shadow-md"
           >
             Về Tin nhắn
           </button>
@@ -611,47 +575,24 @@ export function ProfilePage() {
         (ev.id === profileObj.featuredEventId || ev.isFeatured)
     ) || null;
 
-  const topNavSection: 'profile' | 'reels' | 'friends' = friendsModalOpen
-    ? 'friends'
-    : tab === 'reels'
-      ? 'reels'
-      : 'profile';
-
-  const isMoreTabActive = tab === 'journals' || tab === 'events';
-  const moreTabLabel =
-    tab === 'journals' ? 'Nhật ký' : tab === 'events' ? 'Sự kiện' : 'Xem thêm';
+  const categoryItems: Array<{ id: ProfileTab; label: string }> = [
+    { id: 'all', label: 'Tất cả' },
+    { id: 'reels', label: 'Reels' },
+    { id: 'photos', label: 'Ảnh' },
+    { id: 'journals', label: 'Nhật ký' },
+    { id: 'events', label: 'Sự kiện' },
+  ];
 
   return (
     <motion.div
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-      className="tami-profile-dark min-h-screen w-full bg-[#000000] text-white pb-28 sm:pb-32"
+      className="tami-profile-dark min-h-screen w-full bg-[#000000] text-white pb-32 sm:pb-36"
     >
-      {/* 1. Top 5-Icon Navigation Bar */}
-      <ProfileTopNavBar
-        currentUser={currentUser}
-        isOwnProfile={isOwner}
-        activeSection={topNavSection}
-        unreadNotificationsCount={unreadNotificationsCount}
-        onNavigateHome={() => navigate('chat')}
-        onSelectReels={() => setTab('reels')}
-        onSelectFriends={() => setFriendsModalOpen(true)}
-        onNavigateNotifications={() => navigate('notifications')}
-        onSelectAccount={() => {
-          setViewAsVisitor(false);
-          setTab('all');
-          if (!isOwner) {
-            openUserProfile(currentUser.id);
-          } else {
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }
-        }}
-      />
-
-      {/* View-As Preview Mode Banner */}
+      {/* View-As Preview Mode Banner (only when active) */}
       {effectiveIsViewAs && (
-        <div className="px-4 py-2.5 bg-[#181818] border-b border-white/10 flex items-center justify-between gap-3 text-xs">
+        <div className="px-4 py-2.5 bg-[#121212] border-b border-white/10 flex items-center justify-between gap-3 text-xs">
           <span className="inline-flex items-center gap-2 text-[#e4e4e7] font-semibold">
             <Eye className="w-4 h-4 text-[#FB923C] shrink-0" />
             <span>Đang xem dưới góc nhìn người khác</span>
@@ -659,7 +600,7 @@ export function ProfilePage() {
           <button
             type="button"
             onClick={() => setViewAsVisitor(false)}
-            className="min-h-[30px] px-3 rounded-lg tami-fire-gradient text-white font-bold inline-flex items-center gap-1 shrink-0"
+            className="min-h-[32px] px-3 rounded-lg tami-fire-gradient text-white font-bold inline-flex items-center gap-1 shrink-0"
           >
             <EyeOff className="w-3.5 h-3.5" />
             <span>Thoát</span>
@@ -667,13 +608,13 @@ export function ProfilePage() {
         </div>
       )}
 
-      {/* Compact Visitor Return Strip when viewing another user's profile */}
+      {/* Compact Return Strip when viewing another user's profile */}
       {isOtherProfile && (
-        <div className="px-4 py-2 bg-[#000000] border-b border-white/[0.06] flex items-center justify-between gap-2 text-xs">
+        <div className="px-4 py-2.5 bg-[#000000] border-b border-white/[0.08] flex items-center justify-between gap-2 text-xs">
           <button
             type="button"
             onClick={() => navigate('chat')}
-            className="inline-flex items-center gap-1.5 font-bold text-[#d4d4d8] hover:text-white"
+            className="inline-flex items-center gap-1.5 font-bold text-[#d4d4d8] hover:text-white min-h-[32px]"
           >
             <ArrowLeft strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4" />
             <span>{dict.common.backToHome}</span>
@@ -682,7 +623,7 @@ export function ProfilePage() {
             <button
               type="button"
               onClick={() => openUserProfile(currentUser.id)}
-              className="font-bold text-[#FB923C] hover:underline"
+              className="font-bold text-[#FB923C] hover:underline min-h-[32px]"
             >
               Hồ sơ của tôi
             </button>
@@ -690,7 +631,7 @@ export function ProfilePage() {
         </div>
       )}
 
-      {/* 2. Cover + Overlay Controls + Music Bubble + Centered Overlapping Avatar + Identity + Action Row */}
+      {/* 1. Ảnh bìa → 2. Ảnh đại diện → 3. Tên → 4. Tiểu sử → 5. Người theo dõi → 6. Nút chức năng */}
       <ProfileHeaderHero
         profile={profileObj}
         displayName={displayProfileName}
@@ -715,13 +656,6 @@ export function ProfilePage() {
         onOpenMusicEditor={() => setMusicModalOpen(true)}
         onOpenFollowers={() => setFollowModalMode('followers')}
         onOpenFollowing={() => setFollowModalMode('following')}
-        onToggleSearch={() => setSearchOpen((v) => !v)}
-        onOpenMoreMenu={() => setOptionsTriggerSignal((s) => s + 1)}
-        onNavigateFeed={() => navigate('feed')}
-        onToggleViewAs={() => setViewAsVisitor((v) => !v)}
-        onOpenActivityLog={() => setDashboardState({ open: true, view: 'activity' })}
-        onOpenPrivacySettings={() => setEditModalState({ open: true, section: 'privacy' })}
-        onOpenEditProfile={() => setEditModalState({ open: true, section: 'info' })}
         aliasEditOpen={aliasEditOpen}
         aliasDraft={aliasDraft}
         onAliasDraftChange={setAliasDraft}
@@ -757,6 +691,7 @@ export function ProfilePage() {
               setCreateEventSignal((s) => s + 1);
             }}
             onEditProfile={() => setEditModalState({ open: true, section: 'info' })}
+            onOpenMusicEditor={isOwnerInteractive ? () => setMusicModalOpen(true) : undefined}
             onOpenVerification={() => setVerificationOpen(true)}
             onOpenBusinessSettings={() => setEditModalState({ open: true, section: 'business' })}
             onOpenSavedPosts={isOwnerInteractive ? () => setSavedPostsOpen(true) : undefined}
@@ -838,15 +773,57 @@ export function ProfilePage() {
                 void blockUserAccount(profileObj.id);
               }
             }}
-            optionsTriggerSignal={optionsTriggerSignal}
           />
         }
       />
 
-      {/* Inline Search Bar (toggled by cover search button) */}
+      {/* 7. Danh mục */}
+      <div className="px-3.5 sm:px-4 py-2.5 bg-[#000000] border-t border-b border-white/[0.08] flex items-center justify-between gap-1.5 sm:gap-2">
+        <div
+          className="flex items-center flex-wrap gap-1 sm:gap-1.5 min-w-0 flex-1"
+          role="tablist"
+          aria-label="Danh mục trang cá nhân"
+        >
+          {categoryItems.map((item) => {
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setTab(item.id)}
+                className={`min-h-[34px] sm:min-h-[36px] px-2 sm:px-3.5 rounded-full text-[11.5px] sm:text-[13px] font-bold whitespace-nowrap shrink-0 transition-colors ${
+                  active
+                    ? 'tami-fire-gradient text-white shadow-sm'
+                    : 'bg-[#121212] text-[#d4d4d8] hover:text-white border border-white/[0.06]'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setSearchOpen((v) => !v)}
+          aria-label="Tìm kiếm trong hồ sơ"
+          title="Tìm kiếm trong hồ sơ"
+          className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center shrink-0 border transition-colors ${
+            searchOpen || normalizedSearch
+              ? 'tami-fire-gradient border-transparent text-white'
+              : 'bg-[#121212] border-white/10 text-[#d4d4d8] hover:text-white'
+          }`}
+        >
+          <Search strokeWidth={2} className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Inline Search Input (toggled cleanly in flow below Danh mục) */}
       {(searchOpen || normalizedSearch) && (
-        <div className="px-4 py-2.5 bg-[#000000] border-t border-white/[0.08]">
-          <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-[#121212] border border-white/10">
+        <div className="px-4 py-2.5 bg-[#000000] border-b border-white/[0.08]">
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#121212] border border-white/10">
             <Search strokeWidth={2} className="w-4 h-4 text-[#FB923C] shrink-0" />
             <input
               type="text"
@@ -854,7 +831,7 @@ export function ProfilePage() {
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Tìm bài viết, reels, nhật ký, sự kiện..."
               autoFocus={searchOpen}
-              className="flex-1 bg-transparent text-xs text-white placeholder:text-[#71717a] focus:outline-none"
+              className="flex-1 min-h-[32px] bg-transparent text-xs text-white placeholder:text-[#71717a] focus:outline-none"
             />
             <LiquidGlassCloseButton
               size="xs"
@@ -869,134 +846,11 @@ export function ProfilePage() {
         </div>
       )}
 
-      {/* 3. Content Category Tabs: Tất cả · Reels · Ảnh · Xem thêm ▾ */}
-      <div className="px-4 py-2.5 bg-[#000000] border-t border-b border-white/[0.08] flex items-center gap-2 relative z-20">
-        <button
-          type="button"
-          onClick={() => setTab('all')}
-          className={`min-h-[34px] px-4 rounded-full text-[13px] font-bold transition-all ${
-            tab === 'all'
-              ? 'bg-[#FB923C]/18 text-[#FB923C] border border-[#FB923C]/35'
-              : 'text-[#d4d4d8] hover:text-white hover:bg-white/[0.05]'
-          }`}
-        >
-          Tất cả
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setTab('reels')}
-          className={`min-h-[34px] px-4 rounded-full text-[13px] font-bold transition-all ${
-            tab === 'reels'
-              ? 'bg-[#FB923C]/18 text-[#FB923C] border border-[#FB923C]/35'
-              : 'text-[#d4d4d8] hover:text-white hover:bg-white/[0.05]'
-          }`}
-        >
-          Reels
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setTab('photos')}
-          className={`min-h-[34px] px-4 rounded-full text-[13px] font-bold transition-all ${
-            tab === 'photos'
-              ? 'bg-[#FB923C]/18 text-[#FB923C] border border-[#FB923C]/35'
-              : 'text-[#d4d4d8] hover:text-white hover:bg-white/[0.05]'
-          }`}
-        >
-          Ảnh
-        </button>
-
-        <div ref={moreTabsRef} className="relative">
-          <button
-            type="button"
-            onClick={() => setMoreTabsOpen((v) => !v)}
-            aria-expanded={moreTabsOpen}
-            className={`min-h-[34px] px-3.5 rounded-full text-[13px] font-bold inline-flex items-center gap-1 transition-all ${
-              isMoreTabActive
-                ? 'bg-[#FB923C]/18 text-[#FB923C] border border-[#FB923C]/35'
-                : 'text-[#d4d4d8] hover:text-white hover:bg-white/[0.05]'
-            }`}
-          >
-            <span>{moreTabLabel}</span>
-            <ChevronDown className="w-3.5 h-3.5" />
-          </button>
-
-          {moreTabsOpen && (
-            <div className="absolute left-0 mt-2 w-56 rounded-2xl bg-[#181818]/98 backdrop-blur-xl border border-white/12 shadow-2xl p-1.5 z-40 space-y-0.5 text-xs">
-              <button
-                type="button"
-                onClick={() => {
-                  setMoreTabsOpen(false);
-                  setTab('journals');
-                }}
-                className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.07] flex items-center gap-2.5 font-semibold text-left text-white"
-              >
-                <BookOpenText strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#FB923C]" />
-                <span>Nhật ký cá nhân</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setMoreTabsOpen(false);
-                  setTab('events');
-                }}
-                className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.07] flex items-center gap-2.5 font-semibold text-left text-white"
-              >
-                <Calendar strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#FACC15]" />
-                <span>Sự kiện</span>
-              </button>
-
-              {isOwnerInteractive && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMoreTabsOpen(false);
-                      setSavedPostsOpen(true);
-                    }}
-                    className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.07] flex items-center gap-2.5 font-semibold text-left text-white"
-                  >
-                    <Bookmark strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-emerald-400" />
-                    <span>Bài viết đã lưu</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMoreTabsOpen(false);
-                      setDashboardState({ open: true, view: 'activity' });
-                    }}
-                    className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.07] flex items-center gap-2.5 font-semibold text-left text-white"
-                  >
-                    <Activity strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#F97316]" />
-                    <span>Nhật ký hoạt động</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMoreTabsOpen(false);
-                      setViewAsVisitor(true);
-                    }}
-                    className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.07] flex items-center gap-2.5 font-semibold text-left text-white"
-                  >
-                    <Eye strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-zinc-300" />
-                    <span>Xem dưới góc nhìn người khác</span>
-                  </button>
-                </>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* 4. Tab Content Container */}
+      {/* Nội dung các danh mục */}
       <div className="bg-[#000000]">
         {tab === 'all' && (
           <>
-            {/* Quick Intro Section ("Xem nhanh") */}
+            {/* 8. Giới thiệu */}
             <ProfileQuickIntroSection
               profile={profileObj}
               isOwnerInteractive={isOwnerInteractive}
@@ -1004,7 +858,35 @@ export function ProfilePage() {
               onEditPrivacy={() => setEditModalState({ open: true, section: 'privacy' })}
             />
 
-            {/* Friends Horizontal Strip ("Bạn bè") */}
+            {/* Nổi bật & Liên kết thuộc phần Giới thiệu (chỉ hiển thị khi có dữ liệu) */}
+            {(Boolean(
+              (profileObj.importantNotice || '').trim() ||
+                profileObj.featuredLink?.url ||
+                pinnedPost ||
+                featuredJournal ||
+                featuredEvent ||
+                ((isOwnerInteractive || profileObj.profilePrivacy?.showContact !== false) &&
+                  (profileObj.website || (profileObj.links && profileObj.links.length > 0)))
+            )) && (
+              <div className="px-4 py-2 space-y-3 bg-[#000000]">
+                <ProfileFeaturedSection
+                  profile={profileObj}
+                  pinnedPost={pinnedPost}
+                  featuredJournal={featuredJournal}
+                  featuredEvent={featuredEvent}
+                  canManage={canPublishToProfile}
+                  onUnpinPost={(post) => void togglePinPost(post)}
+                  onOpenJournal={(j) => setDetailJournal(j)}
+                  onJumpToEvents={() => setTab('events')}
+                />
+
+                {(isOwnerInteractive || profileObj.profilePrivacy?.showContact !== false) && (
+                  <ProfileLinksSection profile={profileObj} />
+                )}
+              </div>
+            )}
+
+            {/* 9. Bạn bè */}
             <ProfileFriendsSection
               profile={profileObj}
               currentUserId={currentUser.id}
@@ -1024,27 +906,9 @@ export function ProfilePage() {
               onExternalClose={() => setFriendsModalOpen(false)}
             />
 
-            {/* Featured & Links (auto-hidden when empty) */}
-            <div className="px-4 space-y-4">
-              <ProfileFeaturedSection
-                profile={profileObj}
-                pinnedPost={pinnedPost}
-                featuredJournal={featuredJournal}
-                featuredEvent={featuredEvent}
-                canManage={canPublishToProfile}
-                onUnpinPost={(post) => void togglePinPost(post)}
-                onOpenJournal={(j) => setDetailJournal(j)}
-                onJumpToEvents={() => setTab('events')}
-              />
-
-              {(isOwnerInteractive || profileObj.profilePrivacy?.showContact !== false) && (
-                <ProfileLinksSection profile={profileObj} />
-              )}
-            </div>
-
-            {/* Posts Feed Section */}
+            {/* 10. Bài viết */}
             <section
-              className="px-4 py-4 mt-1 border-t border-white/[0.08] space-y-3"
+              className="px-4 py-4 border-t border-white/[0.08] space-y-3 bg-[#000000]"
               aria-label="Bài viết trên hồ sơ"
             >
               <div className="flex items-center justify-between gap-2">
@@ -1059,7 +923,7 @@ export function ProfilePage() {
                   <button
                     type="button"
                     onClick={() => setComposerState({ open: true, mode: 'post' })}
-                    className="min-h-[32px] px-3 rounded-xl bg-[#181818] hover:bg-[#222222] border border-white/10 text-xs font-bold text-white inline-flex items-center gap-1.5"
+                    className="min-h-[34px] px-3 rounded-xl bg-[#181818] hover:bg-[#222222] border border-white/10 text-xs font-bold text-white inline-flex items-center gap-1.5"
                   >
                     <PenSquare className="w-3.5 h-3.5 text-[#FB923C]" />
                     <span>Đăng bài</span>
@@ -1069,6 +933,7 @@ export function ProfilePage() {
 
               {filteredPosts.length === 0 ? (
                 <EmptyState
+                  accent="fire"
                   icon={<MessageSquareText strokeWidth={TAMI_ICON_STROKE} className="w-5 h-5" />}
                   title={normalizedSearch ? 'Không tìm thấy bài viết phù hợp' : dict.profile.emptyPostsTitle}
                   description={
@@ -1179,7 +1044,7 @@ export function ProfilePage() {
         onSaveCropped={handleSaveCroppedImage}
       />
 
-      {/* Music Status Bubble Modal */}
+      {/* Music Status Modal */}
       {isOwner && (
         <ProfileMusicModal
           open={musicModalOpen}
@@ -1343,7 +1208,7 @@ export function ProfilePage() {
                     <button
                       type="button"
                       onClick={() => void toggleFollowUser(person.id)}
-                      className={`min-h-[32px] px-3 rounded-xl text-xs font-bold shrink-0 ${
+                      className={`min-h-[34px] px-3 rounded-xl text-xs font-bold shrink-0 ${
                         isFol
                           ? 'bg-white/[0.08] text-[#d4d4d8]'
                           : 'tami-fire-gradient text-white'

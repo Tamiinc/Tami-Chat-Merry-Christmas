@@ -28,6 +28,7 @@ import {
   handleAccountLifecycleRequest,
   runScheduledAccountDeletions,
 } from './lib/server/accountLifecycleHandler.js';
+import { handleQrAuthRequest } from './lib/server/qrAuthHandler.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -425,6 +426,36 @@ async function startServer() {
   mountAccountRoute('/api/account/logout-all', 'logout_all_devices');
   mountAccountRoute('/api/cron/account-deletions', 'cron_delete');
   mountAccountRoute('/api/account');
+
+  // TamiID QR Login Handshake API
+  const mountQrAuthRoute = (routePath: string, actionHint?: string) => {
+    app.all(routePath, async (req, res) => {
+      const method = req.method.toUpperCase();
+      const result = await handleQrAuthRequest({
+        httpMethod: method,
+        headers: req.headers as Record<string, string | string[] | undefined>,
+        body: method === 'GET' ? null : JSON.stringify(req.body ?? {}),
+        bodyObj: method === 'GET' ? undefined : req.body,
+        query: req.query as Record<string, string | string[] | undefined>,
+        clientIp: req.ip || req.socket?.remoteAddress || null,
+        actionHint,
+      });
+
+      if (result.headers) {
+        for (const [k, v] of Object.entries(result.headers)) {
+          res.setHeader(k, v);
+        }
+      }
+      return res.status(result.statusCode).send(result.body);
+    });
+  };
+
+  mountQrAuthRoute('/api/auth/qr/create', 'create');
+  mountQrAuthRoute('/api/auth/qr/inspect', 'inspect');
+  mountQrAuthRoute('/api/auth/qr/approve', 'approve');
+  mountQrAuthRoute('/api/auth/qr/reject', 'reject');
+  mountQrAuthRoute('/api/auth/qr/status', 'status');
+  mountQrAuthRoute('/api/auth/qr');
 
   // Vercel Cron compatible cleanup endpoint (supports GET & POST with Bearer CRON_SECRET)
   app.all('/api/cron/cleanup-expired', async (req, res) => {
