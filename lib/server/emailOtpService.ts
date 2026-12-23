@@ -181,7 +181,7 @@ export function buildAccountOtpEmailContent(msg: EmailDeliveryMessage): {
                     <table role="presentation" cellspacing="0" cellpadding="0" border="0">
                       <tr>
                         <td valign="middle" style="padding-right:12px;">
-                          <img src="${logoSrc}" alt="Tami Chat" width="42" height="42" style="display:block;width:42px;height:42px;border-radius:12px;background-color:#0F1118;border:2px solid rgba(255,255,255,0.35);object-fit:cover;" />
+                          <img src="${logoSrc}" alt="Tami Chat" width="42" height="42" style="display:block;width:42px;height:42px;background:transparent;border:none;object-fit:contain;" />
                         </td>
                         <td valign="middle">
                           <div style="font-size:18px;font-weight:800;letter-spacing:-0.02em;color:#FFFFFF;line-height:1.2;">Tami Chat</div>

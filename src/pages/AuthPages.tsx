@@ -154,7 +154,7 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
       width: 196,
       margin: 1,
       color: { dark: '#09090b', light: '#ffffff' },
-      errorCorrectionLevel: 'M',
+      errorCorrectionLevel: 'H',
     }).catch(() => {});
   }, [mode, loginMethod, qrSession]);
 
@@ -408,20 +408,18 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
         {/* Minimal Brand Header */}
         <div className="flex items-center justify-between gap-2 mb-5">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-2xl bg-black/35 border border-white/15 p-1.5 flex items-center justify-center shrink-0">
-              <img
-                src={logoSrc}
-                alt="Tami Chat"
-                referrerPolicy="no-referrer"
-                onError={() => {
-                  if (logoSrc !== '/assets/tami-logo.png') {
-                    setLogoSrc('/assets/tami-logo.png');
-                  }
-                }}
-                className="w-full h-full object-contain"
-                draggable={false}
-              />
-            </div>
+            <img
+              src={logoSrc}
+              alt="Tami Chat"
+              referrerPolicy="no-referrer"
+              onError={() => {
+                if (logoSrc !== '/assets/tami-logo.png') {
+                  setLogoSrc('/assets/tami-logo.png');
+                }
+              }}
+              className="w-10 h-10 object-contain shrink-0"
+              draggable={false}
+            />
             <div>
               <h1 className="text-lg font-black tracking-tight bg-gradient-to-r from-[#4ADE80] via-[#22C55E] to-[#EF4444] bg-clip-text text-transparent leading-tight">
                 Tami ID
@@ -514,14 +512,13 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
                     <div className="relative">
                       <canvas ref={qrCanvasRef} className="block rounded-xl" />
                       <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                        <div className="w-9 h-9 rounded-xl bg-white p-1 shadow-md flex items-center justify-center">
-                          <img
-                            src={logoSrc}
-                            alt="Tami"
-                            referrerPolicy="no-referrer"
-                            className="w-full h-full object-contain"
-                          />
-                        </div>
+                        <img
+                          src={logoSrc}
+                          alt="Tami"
+                          referrerPolicy="no-referrer"
+                          className="w-9 h-9 object-contain"
+                          draggable={false}
+                        />
                       </div>
                     </div>
                   ) : (

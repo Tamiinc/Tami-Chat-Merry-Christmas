@@ -270,13 +270,13 @@ export function MyPersonalQrCard({
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 flex items-center justify-center"
             >
-              <div className="w-10 h-10 rounded-xl bg-white p-1 shadow-md border border-black/10 flex items-center justify-center">
-                <img
-                  src={TAMI_OFFICIAL_LOGO_URL}
-                  alt=""
-                  className="w-full h-full object-contain rounded-lg"
-                />
-              </div>
+              <img
+                src={TAMI_OFFICIAL_LOGO_URL}
+                alt=""
+                referrerPolicy="no-referrer"
+                className="w-9 h-9 object-contain"
+                draggable={false}
+              />
             </div>
           </div>
 

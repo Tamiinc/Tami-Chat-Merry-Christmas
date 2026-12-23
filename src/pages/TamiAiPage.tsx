@@ -115,7 +115,6 @@ interface AiScheduleItem {
 
 function TamiAiCircularLogo({
   size = 40,
-  glow = false,
 }: {
   size?: number;
   glow?: boolean;
@@ -125,16 +124,6 @@ function TamiAiCircularLogo({
       className="relative shrink-0 select-none flex items-center justify-center"
       style={{ width: size, height: size }}
     >
-      {glow && (
-        <div
-          aria-hidden="true"
-          className="absolute inset-[-32%] rounded-full blur-2xl opacity-65 pointer-events-none"
-          style={{
-            background:
-              'radial-gradient(circle, rgba(249,115,22,0.7) 0%, rgba(220,38,38,0.4) 55%, rgba(250,204,21,0.16) 80%, transparent 100%)',
-          }}
-        />
-      )}
       <img
         src={TAMI_AI_OTP_LOGO_URL}
         onError={(e) => {
@@ -145,9 +134,7 @@ function TamiAiCircularLogo({
           }
         }}
         alt="Tami AI"
-        className={`relative w-full h-full object-contain ${
-          glow ? 'drop-shadow-[0_4px_18px_rgba(249,115,22,0.45)]' : ''
-        }`}
+        className="w-full h-full object-contain"
         draggable={false}
       />
     </div>
