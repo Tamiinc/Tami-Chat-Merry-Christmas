@@ -1112,10 +1112,18 @@ export async function handleDeviceRequest(req: {
     const nowMs = Date.now();
 
     if (subAction === 'lock' || subAction === 'mark_lost' || subAction === 'remote_logout') {
-      if (!isValidDeviceId(callerDeviceId)) {
-        return createJsonResponse(400, { ok: false, error: 'INVALID_CALLER_DEVICE_ID' });
+      const isRemoteLogout = subAction === 'remote_logout';
+      let cleanCallerId = '';
+
+      if (isValidDeviceId(callerDeviceId)) {
+        cleanCallerId = callerDeviceId.trim();
+      } else if (isRemoteLogout) {
+        // Remote logout initiated by authenticated user (e.g. from web or dashboard session)
+        cleanCallerId = `controller-${uid.slice(0, 8)}`;
+      } else {
+        return createJsonResponse(400, { ok: false, error: 'INVALID_CALLER_DEVICE_ID', vatCode: 'VAT-400' });
       }
-      const cleanCallerId = callerDeviceId.trim();
+
       const callerRecord = deviceMap.get(makeStoreKey(uid, cleanCallerId));
       const callerName =
         sanitizeString(parsedBody.callerDeviceName, 80) ||
@@ -1123,7 +1131,7 @@ export async function handleDeviceRequest(req: {
         'Thiết bị quản trị Tami';
 
       const nextStatus: ServerDeviceStatus =
-        subAction === 'remote_logout'
+        isRemoteLogout
           ? 'logged_out'
           : subAction === 'mark_lost'
             ? 'lost'
@@ -1131,7 +1139,7 @@ export async function handleDeviceRequest(req: {
 
       const customLine =
         sanitizeString(parsedBody.lostMessage, 240) ||
-        (subAction === 'remote_logout'
+        (isRemoteLogout
           ? 'Phiên đăng nhập trên thiết bị này đã bị ngắt kết nối từ xa bởi chủ sở hữu.'
           : 'Vui lòng liên hệ chủ sở hữu tài khoản Tami Chat để trả lại thiết bị.');
 
@@ -1165,14 +1173,25 @@ export async function handleDeviceRequest(req: {
       emitEventToDevice(cleanTargetId, 'device:updated', target);
       emitDeviceEventToUser(uid, 'device:updated', target);
 
+      if (isRemoteLogout) {
+        emitEventToDevice(cleanTargetId, 'auth:session_revoked', {
+          uid,
+          deviceId: cleanTargetId,
+          reason: 'remote_logout',
+          message: customLine,
+          timestamp: nowMs,
+          vatCode: 'VAT-200',
+        });
+      }
+
       await sendDeviceRemotePush({
         uid,
         targetDeviceId: cleanTargetId,
         dbToken: idToken,
         payload: {
-          type: 'TAMI_DEVICE_LOCK_EVENT',
+          type: isRemoteLogout ? 'TAMI_DEVICE_LOGOUT_EVENT' : 'TAMI_DEVICE_LOCK_EVENT',
           ...statusPayload,
-          title: 'Thiết bị này đã bị mất',
+          title: isRemoteLogout ? 'Đã đăng xuất thiết bị từ xa' : 'Thiết bị này đã bị mất',
           body: customLine,
         },
       }).catch(() => null);
@@ -1186,7 +1205,9 @@ export async function handleDeviceRequest(req: {
 
       return createJsonResponse(200, {
         ok: true,
+        vatCode: 'VAT-200',
         device: target,
+        message: isRemoteLogout ? 'Đăng xuất thiết bị từ xa thành công.' : 'Thực hiện bảo mật thiết bị thành công.',
       });
     }
 

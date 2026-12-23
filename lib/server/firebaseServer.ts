@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { httpStatusToVatCode, formatVatMessage } from '../shared/vatErrors.js';
 
 export const FIREBASE_PROJECT_ID =
   process.env.FIREBASE_PROJECT_ID?.trim() ||
@@ -966,12 +967,20 @@ export function createJsonResponse(
   payload: Record<string, unknown>,
   extraHeaders: Record<string, string> = {}
 ) {
+  const vatCode = (payload.vatCode as string) || httpStatusToVatCode(statusCode);
+  const enrichedPayload = {
+    ...payload,
+    vatCode,
+    ...(payload.message && typeof payload.message === 'string'
+      ? { message: formatVatMessage(vatCode, payload.message) }
+      : {}),
+  };
   return {
     statusCode,
     headers: {
       ...NO_STORE_JSON_HEADERS,
       ...extraHeaders,
     },
-    body: JSON.stringify(payload),
+    body: JSON.stringify(enrichedPayload),
   };
 }

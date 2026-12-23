@@ -29,6 +29,7 @@ import {
   runScheduledAccountDeletions,
 } from './lib/server/accountLifecycleHandler.js';
 import { handleQrAuthRequest } from './lib/server/qrAuthHandler.js';
+import { handleHeliumTasksRequest } from './lib/server/ai/heliumTaskHandler.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -153,6 +154,12 @@ async function startServer() {
   mountTamiAiRoute('/api/ai/providers', 'providers');
   mountTamiAiRoute('/api/ai/conversations/rename', 'conversations_rename');
   mountTamiAiRoute('/api/ai/conversations', 'conversations');
+
+  // Helium Server-Side Asynchronous Tasks API (Default for all accounts: free & pro)
+  app.all(['/api/ai/tasks', '/api/ai/tasks/*'], (req, res) => {
+    void handleHeliumTasksRequest(req, res);
+  });
+
   mountTamiAiRoute('/api/ai');
   mountTamiAiRoute('/api/chat');
   mountTamiAiRoute('/api/gemini');

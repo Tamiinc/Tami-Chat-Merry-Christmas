@@ -579,15 +579,27 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
+      if (params.status === 'logged_out') {
+        await clearLocalLockTombstone();
+        setDeviceLockTombstone(null);
+        if (auth.currentUser) {
+          try {
+            await signOutUser();
+          } catch {
+            // Ignore signout race errors
+          }
+        }
+        setRoute('login');
+        return;
+      }
+
       const tombstone: DeviceLockTombstone = {
         deviceId: currentDeviceId,
         uid: params.uid,
         status: params.status,
         lostMessage:
           params.lostMessage ||
-          (params.status === 'logged_out'
-            ? 'Phiên đăng nhập trên thiết bị này đã bị đăng xuất từ xa.'
-            : 'Vui lòng liên hệ chủ sở hữu để trả lại thiết bị.'),
+          'Vui lòng liên hệ chủ sở hữu để trả lại thiết bị.',
         lockedByUid: params.lockedByUid ?? null,
         lockedByDeviceId: params.lockedByDeviceId ?? null,
         lockedByDeviceName: params.lockedByDeviceName ?? null,
@@ -596,16 +608,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       };
       await setLocalLockTombstone(tombstone);
       setDeviceLockTombstone(tombstone);
-
-      if (params.status === 'logged_out' && auth.currentUser) {
-        try {
-          await signOutUser();
-        } catch {
-          // Ignore signout race errors
-        }
-      }
     },
-    [currentDeviceId]
+    [currentDeviceId, setRoute]
   );
 
   const refreshCurrentDeviceLockStatus = useCallback(async () => {
@@ -4068,7 +4072,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       } else if (params.subAction === 'mark_lost' || params.subAction === 'lock') {
         pushToast('Đã khóa thiết bị và hiển thị thông báo mất máy.', 'warning');
       } else if (params.subAction === 'remote_logout') {
-        pushToast('Đã đăng xuất từ xa và khóa màn hình thiết bị.', 'warning');
+        pushToast('Đã đăng xuất thiết bị từ xa thành công. [VAT-200]', 'success');
       } else if (params.subAction === 'rename') {
         pushToast('Đã đổi tên thiết bị.', 'success');
       }

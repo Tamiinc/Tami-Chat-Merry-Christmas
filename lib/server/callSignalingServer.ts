@@ -310,6 +310,10 @@ export function isAllowedSocketOrigin(origin?: string | null): boolean {
   return false;
 }
 
+export function getSocketIoInstance(): SocketIOServer | null {
+  return ioInstance;
+}
+
 export function initCallSignalingServer(httpServer: HttpServer): SocketIOServer {
   if (ioInstance) return ioInstance;
 

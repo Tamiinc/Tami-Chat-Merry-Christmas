@@ -98,6 +98,7 @@ import { useAppState } from '@/src/context/AppStateContext';
 import { Avatar } from '@/src/components/ui/Avatar';
 import { TamiAiMarkdown } from '@/src/components/ai/TamiAiMarkdown';
 import { TamiCloudWorkspace } from '@/src/components/cloud/TamiCloudWorkspace';
+import { HeliumTasksView } from '@/src/components/ai/HeliumTasksView';
 
 // Exact logo used in Tami Chat OTP / account lifecycle emails, with local fallback
 const TAMI_AI_OTP_LOGO_URL =
@@ -738,6 +739,7 @@ export function TamiAiPage() {
 
   // Navigation & overlays
   const [activeView, setActiveView] = useState<'chat' | 'history'>('chat');
+  const [aiSection, setAiSection] = useState<'chat' | 'tasks'>('chat');
   const [historyInnerTab, setHistoryInnerTab] = useState<'conversations' | 'scheduled'>('conversations');
   const [sidebarOpenMobile, setSidebarOpenMobile] = useState(false);
   const [sidebarCollapsedDesktop, setSidebarCollapsedDesktop] = useState(false);
@@ -2369,6 +2371,35 @@ export function TamiAiPage() {
             </div>
           </div>
 
+          {/* Middle: Segmented Switch: Trò chuyện (Chat) vs Nhiệm vụ (Helium Tasks) */}
+          <div className="inline-flex p-0.5 sm:p-1 rounded-full bg-black/60 border border-orange-500/25 backdrop-blur-md shadow-inner shrink-0">
+            <button
+              type="button"
+              onClick={() => setAiSection('chat')}
+              className={`h-7 sm:h-8 px-2.5 sm:px-3.5 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all ${
+                aiSection === 'chat'
+                  ? 'bg-gradient-to-r from-red-600 via-orange-500 to-amber-500 text-white shadow-md shadow-orange-500/25'
+                  : 'text-orange-200/70 hover:text-white'
+              }`}
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Trò chuyện</span>
+              <span className="sm:hidden">Chat</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setAiSection('tasks')}
+              className={`h-7 sm:h-8 px-2.5 sm:px-3.5 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all ${
+                aiSection === 'tasks'
+                  ? 'bg-gradient-to-r from-red-600 via-orange-500 to-amber-500 text-white shadow-md shadow-orange-500/25'
+                  : 'text-orange-200/70 hover:text-white'
+              }`}
+            >
+              <Zap className="w-3.5 h-3.5 text-amber-300" />
+              <span>Nhiệm vụ (Helium)</span>
+            </button>
+          </div>
+
           <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             <button
               type="button"
@@ -2422,7 +2453,14 @@ export function TamiAiPage() {
           </div>
         </header>
 
-        {/* Show lock notice ONLY when globally locked (never for Admin/Business) */}
+        {aiSection === 'tasks' ? (
+          <HeliumTasksView
+            currentUserId={currentUser?.id}
+            onNavigateToChat={() => setAiSection('chat')}
+          />
+        ) : (
+          <>
+            {/* Show lock notice ONLY when globally locked (never for Admin/Business) */}
         {isGloballyLocked && (
           <div className="shrink-0 px-3 sm:px-5 py-2 flex items-center justify-center border-b border-red-400/15 bg-red-950/25">
             <div className="w-full max-w-xl px-3.5 py-1.5 rounded-xl bg-red-600/20 border border-red-400/40 text-red-100 text-xs font-medium flex items-center justify-center gap-2 text-center">
@@ -3185,6 +3223,8 @@ export function TamiAiPage() {
             </p>
           </div>
         </footer>
+          </>
+        )}
       </div>
 
       {/* Hidden File Inputs */}
