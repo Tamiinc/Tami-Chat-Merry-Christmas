@@ -739,7 +739,7 @@ export function TamiAiPage() {
 
   // Navigation & overlays
   const [activeView, setActiveView] = useState<'chat' | 'history'>('chat');
-  const [aiSection, setAiSection] = useState<'chat' | 'tasks'>('chat');
+  const [aiSection, setAiSection] = useState<string>('chat');
   const [historyInnerTab, setHistoryInnerTab] = useState<'conversations' | 'scheduled'>('conversations');
   const [sidebarOpenMobile, setSidebarOpenMobile] = useState(false);
   const [sidebarCollapsedDesktop, setSidebarCollapsedDesktop] = useState(false);
@@ -2371,35 +2371,6 @@ export function TamiAiPage() {
             </div>
           </div>
 
-          {/* Middle: Segmented Switch: Trò chuyện (Chat) vs Nhiệm vụ (Helium Tasks) */}
-          <div className="inline-flex p-0.5 sm:p-1 rounded-full bg-black/60 border border-orange-500/25 backdrop-blur-md shadow-inner shrink-0">
-            <button
-              type="button"
-              onClick={() => setAiSection('chat')}
-              className={`h-7 sm:h-8 px-2.5 sm:px-3.5 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all ${
-                aiSection === 'chat'
-                  ? 'bg-gradient-to-r from-red-600 via-orange-500 to-amber-500 text-white shadow-md shadow-orange-500/25'
-                  : 'text-orange-200/70 hover:text-white'
-              }`}
-            >
-              <MessageSquare className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Trò chuyện</span>
-              <span className="sm:hidden">Chat</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setAiSection('tasks')}
-              className={`h-7 sm:h-8 px-2.5 sm:px-3.5 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all ${
-                aiSection === 'tasks'
-                  ? 'bg-gradient-to-r from-red-600 via-orange-500 to-amber-500 text-white shadow-md shadow-orange-500/25'
-                  : 'text-orange-200/70 hover:text-white'
-              }`}
-            >
-              <Zap className="w-3.5 h-3.5 text-amber-300" />
-              <span>Nhiệm vụ (Helium)</span>
-            </button>
-          </div>
-
           <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             <button
               type="button"
@@ -3052,7 +3023,37 @@ export function TamiAiPage() {
         </main>
 
         {/* Bottom Composer — Normal Flow `shrink-0`, Never Overlaps Messages */}
-        <footer className="relative z-20 shrink-0 px-3 sm:px-6 pt-2 pb-[calc(env(safe-area-inset-bottom,0px)+12px)] bg-[#0c0705]/92 border-t border-orange-200/[0.06]">
+        <footer className="relative z-20 shrink-0 px-3 sm:px-6 pt-2.5 pb-[calc(env(safe-area-inset-bottom,0px)+12px)] bg-[#0c0705]/95 border-t border-orange-200/[0.06] space-y-2">
+          {/* Segmented Switch: Trò chuyện vs Nhiệm vụ (Helium) right above input */}
+          <div className="max-w-3xl mx-auto flex items-center justify-center">
+            <div className="inline-flex p-0.5 sm:p-1 rounded-full bg-black/70 border border-orange-500/25 backdrop-blur-md shadow-inner">
+              <button
+                type="button"
+                onClick={() => setAiSection('chat')}
+                className={`h-7 px-3 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all ${
+                  aiSection === 'chat'
+                    ? 'bg-gradient-to-r from-red-600 via-orange-500 to-amber-500 text-white shadow-md shadow-orange-500/25'
+                    : 'text-orange-200/70 hover:text-white'
+                }`}
+              >
+                <MessageSquare className="w-3.5 h-3.5" />
+                <span>Trò chuyện</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setAiSection('tasks')}
+                className={`h-7 px-3 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all ${
+                  aiSection === 'tasks'
+                    ? 'bg-gradient-to-r from-red-600 via-orange-500 to-amber-500 text-white shadow-md shadow-orange-500/25'
+                    : 'text-orange-200/70 hover:text-white'
+                }`}
+              >
+                <Zap className="w-3.5 h-3.5 text-amber-300" />
+                <span>Nhiệm vụ (Helium)</span>
+              </button>
+            </div>
+          </div>
+
           <div className="max-w-3xl mx-auto space-y-2">
             {(attachments.length > 0 || imageGenMode) && (
               <div className="flex flex-wrap items-center gap-2">
