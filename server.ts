@@ -31,6 +31,10 @@ import {
 import { handleQrAuthRequest } from './lib/server/qrAuthHandler.js';
 import { handleHeliumTasksRequest } from './lib/server/ai/heliumTaskHandler.js';
 import { handleTamiLiveRequest } from './lib/server/ai/tamiLiveHandler.js';
+import {
+  handleRealtimeSessionRequest,
+  initOpenRouterRealtimeProxy,
+} from './lib/server/ai/openRouterRealtimeProxy.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -164,6 +168,11 @@ async function startServer() {
   // Live Voice + Ephemeral Screen/Camera Vision API (store: false, zero image persistence)
   app.all('/api/ai/live', (req, res) => {
     void handleTamiLiveRequest(req, res);
+  });
+
+  // OpenRouter Gemini 4 Live Realtime WebSocket session ticket API (keeps OPENROUTER_API_KEY server-side)
+  app.all('/api/ai/realtime/session', (req, res) => {
+    void handleRealtimeSessionRequest(req, res);
   });
 
   mountTamiAiRoute('/api/ai');
@@ -529,8 +538,11 @@ async function startServer() {
   const port = Number(process.env.PORT || 3000);
   const httpServer = http.createServer(app);
   initCallSignalingServer(httpServer);
+  initOpenRouterRealtimeProxy(httpServer);
   httpServer.listen(port, '0.0.0.0', () => {
-    console.info(`[Tami Chat Server] Running HTTP + Socket.IO Signaling on http://0.0.0.0:${port}`);
+    console.info(
+      `[Tami Chat Server] Running HTTP + Socket.IO Signaling + Gemini Live WS Proxy on http://0.0.0.0:${port}`
+    );
   });
 }
 

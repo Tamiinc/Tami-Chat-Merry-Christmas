@@ -264,3 +264,129 @@ export function TamiTaskSpinnerRing({ size = 16 }: { size?: number }) {
     </motion.svg>
   );
 }
+
+/**
+ * Reactive Liquid Voice Orb & Equalizer Bars for Gemini 4 Live Realtime.
+ * Visually responds to live microphone RMS (`micLevel`) and AI speech RMS (`aiLevel`).
+ */
+export function TamiVoiceOrb({
+  phase,
+  level = 0,
+  size = 136,
+}: {
+  phase: 'idle' | 'connecting' | 'listening' | 'thinking' | 'speaking' | 'reconnecting' | 'error';
+  level?: number;
+  size?: number;
+}) {
+  const clamped = Math.max(0, Math.min(1, level));
+  const scale =
+    phase === 'speaking'
+      ? 1 + clamped * 0.22
+      : phase === 'listening'
+        ? 1 + clamped * 0.16
+        : phase === 'thinking'
+          ? 1.04
+          : 1;
+
+  const isPulsing = phase === 'connecting' || phase === 'reconnecting' || phase === 'thinking';
+  const ringOpacity = phase === 'error' ? 0.3 : phase === 'idle' ? 0.35 : 0.72 + clamped * 0.28;
+  const barMultipliers = [0.45, 0.78, 1.0, 0.78, 0.45];
+
+  return (
+    <div
+      className="relative flex items-center justify-center select-none"
+      style={{ width: size * 1.45, height: size * 1.45 }}
+      aria-hidden="true"
+    >
+      {/* Soft outer halo */}
+      <motion.div
+        className="absolute rounded-full pointer-events-none"
+        style={{
+          width: size * 1.38,
+          height: size * 1.38,
+          background:
+            phase === 'error'
+              ? 'radial-gradient(circle, rgba(239,68,68,0.34), transparent 70%)'
+              : 'radial-gradient(circle, rgba(249,115,22,0.42), rgba(239,68,68,0.22) 45%, transparent 72%)',
+        }}
+        animate={
+          isPulsing
+            ? { scale: [0.95, 1.15, 0.95], opacity: [0.45, 0.9, 0.45] }
+            : { scale: 0.96 + clamped * 0.32, opacity: ringOpacity }
+        }
+        transition={
+          isPulsing
+            ? { duration: 1.8, repeat: Infinity, ease: 'easeInOut' }
+            : { type: 'spring', stiffness: 280, damping: 22 }
+        }
+      />
+
+      {/* Core gradient sphere */}
+      <motion.div
+        className="relative rounded-full flex items-center justify-center shadow-[0_0_52px_rgba(249,115,22,0.48)]"
+        style={{
+          width: size,
+          height: size,
+          background:
+            phase === 'error'
+              ? 'radial-gradient(circle at 30% 25%, #fca5a5, #dc2626 52%, #7f1d1d)'
+              : phase === 'thinking'
+                ? 'conic-gradient(from 0deg, #ef4444, #f97316, #facc15, #f97316, #ef4444)'
+                : 'radial-gradient(circle at 30% 25%, #fef08a 0%, #fb923c 38%, #ea580c 68%, #b91c1c 100%)',
+        }}
+        animate={
+          phase === 'thinking'
+            ? { rotate: 360, scale: [1, 1.06, 1] }
+            : { rotate: 0, scale }
+        }
+        transition={
+          phase === 'thinking'
+            ? {
+                rotate: { duration: 3.6, repeat: Infinity, ease: 'linear' },
+                scale: { duration: 1.6, repeat: Infinity, ease: 'easeInOut' },
+              }
+            : { type: 'spring', stiffness: 320, damping: 20 }
+        }
+      >
+        <div
+          className="absolute inset-[10%] rounded-full bg-[#1a0a06]/28 backdrop-blur-[2px] flex items-center justify-center gap-1.5"
+        >
+          {phase === 'connecting' || phase === 'reconnecting' ? (
+            <div className="w-8 h-8 rounded-full border-2 border-amber-200/35 border-t-white animate-spin" />
+          ) : (
+            barMultipliers.map((mult, idx) => {
+              const dynamicHeight =
+                phase === 'listening' || phase === 'speaking'
+                  ? Math.max(10, Math.round((12 + clamped * 46) * mult))
+                  : phase === 'thinking'
+                    ? 14
+                    : 8;
+              return (
+                <motion.span
+                  key={idx}
+                  className="w-1.5 rounded-full bg-white/95 shadow-[0_0_10px_rgba(255,255,255,0.65)]"
+                  animate={
+                    phase === 'thinking'
+                      ? { height: [10, 28 * mult + 8, 10] }
+                      : { height: dynamicHeight }
+                  }
+                  transition={
+                    phase === 'thinking'
+                      ? {
+                          duration: 0.9,
+                          repeat: Infinity,
+                          delay: idx * 0.12,
+                          ease: 'easeInOut',
+                        }
+                      : { duration: 0.08, ease: 'easeOut' }
+                  }
+                />
+              );
+            })
+          )}
+        </div>
+      </motion.div>
+    </div>
+  );
+}
+
