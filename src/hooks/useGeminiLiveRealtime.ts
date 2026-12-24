@@ -29,6 +29,7 @@ export interface UseGeminiLiveRealtimeOptions {
   firstName?: string;
   initialVoice?: string;
   onToast?: (msg: string, tone?: 'info' | 'success' | 'error' | 'warning') => void;
+  onFallbackNeeded?: () => void;
 }
 
 /** Encodes a Uint8Array / Int16Array buffer to base64 safely in small chunks. */
@@ -89,7 +90,12 @@ export function downsampleFloat32ToInt16(
 const MAX_RECONNECT_ATTEMPTS = 5;
 
 export function useGeminiLiveRealtime(options: UseGeminiLiveRealtimeOptions = {}) {
-  const { firstName, initialVoice = DEFAULT_GEMINI_LIVE_VOICE, onToast } = options;
+  const {
+    firstName,
+    initialVoice = DEFAULT_GEMINI_LIVE_VOICE,
+    onToast,
+    onFallbackNeeded,
+  } = options;
 
   const [state, setState] = useState<GeminiRealtimeState>('idle');
   const [configured, setConfigured] = useState<boolean | null>(null);
@@ -125,12 +131,14 @@ export function useGeminiLiveRealtime(options: UseGeminiLiveRealtimeOptions = {}
   const assistantTextAccumRef = useRef('');
   const aiLevelDecayTimerRef = useRef<number | null>(null);
   const onToastRef = useRef(onToast);
+  const onFallbackNeededRef = useRef(onFallbackNeeded);
 
   isMutedRef.current = isMuted;
   voiceRef.current = voice;
   firstNameRef.current = firstName;
   stateRef.current = state;
   onToastRef.current = onToast;
+  onFallbackNeededRef.current = onFallbackNeeded;
 
   const setSafeState = useCallback((next: GeminiRealtimeState) => {
     stateRef.current = next;
@@ -614,9 +622,28 @@ export function useGeminiLiveRealtime(options: UseGeminiLiveRealtimeOptions = {}
           firstName: firstNameRef.current,
         }),
       });
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        // Serverless / rewrite missing -> gracefully fall back to standard HTTP Live
+        if (onFallbackNeededRef.current) {
+          manualStopRef.current = true;
+          activeSessionRef.current = false;
+          setSafeState('idle');
+          onFallbackNeededRef.current();
+          return;
+        }
+        throw new Error('non_json_session_response');
+      }
       ticketRes = (await res.json()) as RealtimeSessionTicketResponse;
     } catch {
       if (!activeSessionRef.current) return;
+      if (onFallbackNeededRef.current) {
+        manualStopRef.current = true;
+        activeSessionRef.current = false;
+        setSafeState('idle');
+        onFallbackNeededRef.current();
+        return;
+      }
       setError('Không thể tạo phiên kết nối tới máy chủ Tami.');
       setErrorCode('VAT-502');
       setSafeState('error');
@@ -630,7 +657,25 @@ export function useGeminiLiveRealtime(options: UseGeminiLiveRealtimeOptions = {}
     if (ticketRes.inputSampleRate) inputRateRef.current = ticketRes.inputSampleRate;
     if (ticketRes.outputSampleRate) outputRateRef.current = ticketRes.outputSampleRate;
 
+    // On Vercel serverless (no persistent WebSocket upgrade), silently fall back to fast HTTP Live
+    if (ticketRes.wsAvailable === false) {
+      if (onFallbackNeededRef.current) {
+        manualStopRef.current = true;
+        activeSessionRef.current = false;
+        setSafeState('idle');
+        onFallbackNeededRef.current();
+        return;
+      }
+    }
+
     if (!ticketRes.ok || !ticketRes.ticket) {
+      if (onFallbackNeededRef.current && ticketRes.vatCode !== 'VAT-503') {
+        manualStopRef.current = true;
+        activeSessionRef.current = false;
+        setSafeState('idle');
+        onFallbackNeededRef.current();
+        return;
+      }
       setError(
         ticketRes.message || 'Chưa cấu hình OPENROUTER_API_KEY để sử dụng Gemini 4 Live Realtime.'
       );
@@ -641,7 +686,9 @@ export function useGeminiLiveRealtime(options: UseGeminiLiveRealtimeOptions = {}
     }
 
     const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = `${wsProtocol}//${window.location.host}${ticketRes.wsPath}?ticket=${encodeURIComponent(ticketRes.ticket)}`;
+    const baseWsUrl =
+      ticketRes.wsUrl || `${wsProtocol}//${window.location.host}${ticketRes.wsPath}`;
+    const wsUrl = `${baseWsUrl}${baseWsUrl.includes('?') ? '&' : '?'}ticket=${encodeURIComponent(ticketRes.ticket)}`;
     const ws = new WebSocket(wsUrl);
     wsRef.current = ws;
 

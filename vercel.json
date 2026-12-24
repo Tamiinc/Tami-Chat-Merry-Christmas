@@ -70,6 +70,22 @@
       "destination": "/api/chat?action=conversations"
     },
     {
+      "source": "/api/ai/realtime/session",
+      "destination": "/api/chat?action=realtime_session"
+    },
+    {
+      "source": "/api/ai/live",
+      "destination": "/api/chat?action=live"
+    },
+    {
+      "source": "/api/ai/tasks/:taskId",
+      "destination": "/api/chat?action=tasks&taskId=:taskId"
+    },
+    {
+      "source": "/api/ai/tasks",
+      "destination": "/api/chat?action=tasks"
+    },
+    {
       "source": "/api/ai",
       "destination": "/api/chat"
     },

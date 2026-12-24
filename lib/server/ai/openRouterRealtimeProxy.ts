@@ -221,21 +221,47 @@ export async function handleRealtimeSessionRequest(req: Request, res: Response):
 
   const cfg = resolveRealtimeConfig();
   const apiKey = await getOpenRouterApiKey();
+  const externalWsProxy = process.env.OPENROUTER_REALTIME_PROXY_URL?.trim() || '';
+  const isVercelServerless = Boolean(process.env.VERCEL) && !externalWsProxy;
+  const wsAvailable = !isVercelServerless;
 
   if (method === 'GET') {
     const payload: RealtimeSessionTicketResponse = {
       ok: true,
       vatCode: apiKey ? 'VAT-200' : 'VAT-503',
       configured: Boolean(apiKey),
+      wsAvailable,
+      ...(externalWsProxy ? { wsUrl: externalWsProxy } : {}),
       wsPath: GEMINI_LIVE_WS_PATH,
       model: cfg.model,
       defaultVoice: cfg.defaultVoice,
       inputSampleRate: cfg.inputSampleRate,
       outputSampleRate: cfg.outputSampleRate,
       voices: GEMINI_LIVE_VOICE_PRESETS,
-      message: apiKey
-        ? undefined
-        : 'Chưa cấu hình OPENROUTER_API_KEY trên máy chủ. Bạn có thể chuyển sang chế độ Live tiêu chuẩn hoặc thêm khóa OpenRouter.',
+      message: isVercelServerless
+        ? 'Đang dùng chế độ Live tối ưu trên Vercel.'
+        : apiKey
+          ? undefined
+          : 'Chưa cấu hình OPENROUTER_API_KEY trên máy chủ. Bạn có thể chuyển sang chế độ Live tiêu chuẩn hoặc thêm khóa OpenRouter.',
+    };
+    const resp = createJsonResponse(200, { ...payload });
+    res.status(resp.statusCode).send(resp.body);
+    return;
+  }
+
+  if (isVercelServerless) {
+    const payload: RealtimeSessionTicketResponse = {
+      ok: true,
+      vatCode: 'VAT-200',
+      configured: Boolean(apiKey),
+      wsAvailable: false,
+      wsPath: GEMINI_LIVE_WS_PATH,
+      model: cfg.model,
+      defaultVoice: cfg.defaultVoice,
+      inputSampleRate: cfg.inputSampleRate,
+      outputSampleRate: cfg.outputSampleRate,
+      voices: GEMINI_LIVE_VOICE_PRESETS,
+      message: 'Đang tự động chuyển sang chế độ Live giọng nói tối ưu cho Vercel.',
     };
     const resp = createJsonResponse(200, { ...payload });
     res.status(resp.statusCode).send(resp.body);
@@ -247,6 +273,7 @@ export async function handleRealtimeSessionRequest(req: Request, res: Response):
       ok: false,
       vatCode: 'VAT-503',
       configured: false,
+      wsAvailable,
       wsPath: GEMINI_LIVE_WS_PATH,
       model: cfg.model,
       defaultVoice: cfg.defaultVoice,

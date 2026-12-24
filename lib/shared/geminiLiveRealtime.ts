@@ -118,6 +118,8 @@ export interface RealtimeSessionTicketResponse {
   ok: boolean;
   vatCode: string;
   configured: boolean;
+  wsAvailable?: boolean;
+  wsUrl?: string;
   ticket?: string;
   expiresAtMs?: number;
   wsPath: string;

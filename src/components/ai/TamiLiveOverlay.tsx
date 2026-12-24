@@ -92,10 +92,15 @@ export function TamiLiveOverlay({
   stdPhaseRef.current = stdPhase;
   stdTurnsRef.current = stdTurns;
 
+  const handleAutoFallback = useCallback(() => {
+    setEngineMode('standard');
+  }, []);
+
   const rt = useGeminiLiveRealtime({
     firstName,
     initialVoice: DEFAULT_GEMINI_LIVE_VOICE,
     onToast,
+    onFallbackNeeded: handleAutoFallback,
   });
 
   const stopStandardAudio = useCallback(() => {
@@ -284,7 +289,7 @@ export function TamiLiveOverlay({
         if (!isOpenRef.current) return;
 
         if (!res.ok || !data?.ok || !data?.reply) {
-          const errMsg = data?.message || 'Không thể xử lý câu nói lúc này.';
+          const errMsg = data?.message || 'Tami chưa thể trả lời lúc này. Bạn nói lại nhé.';
           onToast?.(errMsg, 'error');
           setStdTurns((prev) => [
             ...prev.slice(-10),

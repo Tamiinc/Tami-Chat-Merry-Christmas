@@ -38,10 +38,18 @@ export async function handleHeliumTasksRequest(req: Request, res: Response): Pro
   const urlPath = req.path || '';
   const user = await resolveUserFromRequest(req);
 
-  // Extract ID if URL has format /api/ai/tasks/:id
+  // Extract ID if URL has format /api/ai/tasks/:id or Vercel rewrite query ?taskId=:id
   const pathParts = urlPath.split('/').filter(Boolean);
   const tasksIndex = pathParts.indexOf('tasks');
-  const taskId = tasksIndex !== -1 && pathParts[tasksIndex + 1] ? pathParts[tasksIndex + 1] : undefined;
+  const queryTaskId = Array.isArray(req.query?.taskId)
+    ? String(req.query.taskId[0] || '')
+    : typeof req.query?.taskId === 'string'
+      ? req.query.taskId
+      : undefined;
+  const taskId =
+    (tasksIndex !== -1 && pathParts[tasksIndex + 1] ? pathParts[tasksIndex + 1] : undefined) ||
+    queryTaskId ||
+    undefined;
 
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
