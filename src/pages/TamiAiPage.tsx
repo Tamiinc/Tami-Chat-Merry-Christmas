@@ -93,12 +93,20 @@ import {
   type TamiAiConversationMessage,
   type TamiTtsVoiceId,
 } from '@/src/lib/ai/tamiAiClient';
-import { db } from '@/src/lib/firebase/config';
+import { db, auth } from '@/src/lib/firebase/config';
 import { useAppState } from '@/src/context/AppStateContext';
 import { Avatar } from '@/src/components/ui/Avatar';
 import { TamiAiMarkdown } from '@/src/components/ai/TamiAiMarkdown';
 import { TamiCloudWorkspace } from '@/src/components/cloud/TamiCloudWorkspace';
-import { HeliumTasksView } from '@/src/components/ai/HeliumTasksView';
+import type { HeliumServerTask } from '@/src/components/ai/HeliumTasksView';
+import { InlineTaskBubble } from '@/src/components/ai/InlineTaskBubble';
+import { TamiLiveOverlay } from '@/src/components/ai/TamiLiveOverlay';
+import {
+  TamiAmbientGlow,
+  TamiLiveWaveIcon,
+  TamiSparkIcon,
+  TamiTaskSpinnerRing,
+} from '@/src/components/ai/TamiMotionIcons';
 
 // Exact logo used in Tami Chat OTP / account lifecycle emails, with local fallback
 const TAMI_AI_OTP_LOGO_URL =
@@ -739,7 +747,11 @@ export function TamiAiPage() {
 
   // Navigation & overlays
   const [activeView, setActiveView] = useState<'chat' | 'history'>('chat');
-  const [aiSection, setAiSection] = useState<string>('chat');
+  const [aiSection, setAiSection] = useState<'chat' | 'tasks'>('chat');
+  const [liveOpen, setLiveOpen] = useState(false);
+  const [tasks, setTasks] = useState<HeliumServerTask[]>([]);
+  const [taskSubmitting, setTaskSubmitting] = useState(false);
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [historyInnerTab, setHistoryInnerTab] = useState<'conversations' | 'scheduled'>('conversations');
   const [sidebarOpenMobile, setSidebarOpenMobile] = useState(false);
   const [sidebarCollapsedDesktop, setSidebarCollapsedDesktop] = useState(false);
@@ -1823,10 +1835,102 @@ export function TamiAiPage() {
     };
   }, [stopTts]);
 
+  const buildTaskHeaders = useCallback(async (): Promise<Record<string, string>> => {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (auth.currentUser) {
+      try {
+        const token = await auth.currentUser.getIdToken();
+        if (token) headers.Authorization = `Bearer ${token}`;
+      } catch {
+        // fallback to x-user-id
+      }
+    }
+    if (currentUser?.id) {
+      headers['x-user-id'] = currentUser.id;
+    }
+    return headers;
+  }, [currentUser?.id]);
+
+  const fetchServerTasks = useCallback(async () => {
+    try {
+      const headers = await buildTaskHeaders();
+      const res = await fetch('/api/ai/tasks', { headers });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data?.ok && Array.isArray(data.tasks)) {
+        setTasks(data.tasks);
+      }
+    } catch {
+      // silent background sync
+    }
+  }, [buildTaskHeaders]);
+
+  useEffect(() => {
+    void fetchServerTasks();
+  }, [fetchServerTasks]);
+
+  const isAnyTaskRunning = useMemo(
+    () => tasks.some((t) => t.status === 'queued' || t.status === 'running'),
+    [tasks]
+  );
+
+  // Continuously poll while any server task is running (keeps updating even after returning from background)
+  useEffect(() => {
+    if (!isAnyTaskRunning) return;
+    const timer = window.setInterval(() => {
+      void fetchServerTasks();
+    }, 1400);
+    return () => window.clearInterval(timer);
+  }, [isAnyTaskRunning, fetchServerTasks]);
+
+  const handleSendTask = useCallback(
+    async (customPrompt?: string) => {
+      const promptToSend = (customPrompt ?? inputText).trim();
+      if (!promptToSend || taskSubmitting) return;
+      setInputText('');
+      setTaskSubmitting(true);
+      setActiveView('chat');
+      setAiSection('tasks');
+      try {
+        const headers = await buildTaskHeaders();
+        const res = await fetch('/api/ai/tasks', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ prompt: promptToSend }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (data?.ok && data?.task) {
+          setTasks((prev) => [data.task, ...prev.filter((t) => t.id !== data.task.id)]);
+          setSelectedTaskId(data.task.id);
+          window.requestAnimationFrame(() => {
+            scrollEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+          });
+        } else {
+          pushToast(data?.message || 'Không thể gửi nhiệm vụ lúc này.', 'error');
+        }
+      } catch {
+        pushToast('Không thể kết nối máy chủ để tạo nhiệm vụ.', 'error');
+      } finally {
+        setTaskSubmitting(false);
+      }
+    },
+    [buildTaskHeaders, inputText, pushToast, taskSubmitting]
+  );
+
+  const displayedTasks = useMemo(() => {
+    // Chronological order inside the chat stream (oldest top, newest bottom like normal chat)
+    const filtered = selectedTaskId
+      ? tasks.filter((t) => t.id === selectedTaskId)
+      : tasks;
+    return [...filtered].sort((a, b) => a.createdAtMs - b.createdAtMs);
+  }, [selectedTaskId, tasks]);
+
   const canSend =
-    (inputText.trim().length > 0 || attachments.length > 0) &&
-    !isGloballyLocked &&
-    uploadingCount === 0;
+    aiSection === 'tasks'
+      ? inputText.trim().length > 0 && !taskSubmitting
+      : (inputText.trim().length > 0 || attachments.length > 0) &&
+        !isGloballyLocked &&
+        uploadingCount === 0;
 
   const sidebarContent = (
     <div className="flex flex-col h-full bg-[#120b08] text-orange-50 border-r border-orange-200/10">
@@ -1961,6 +2065,59 @@ export function TamiAiPage() {
         </div>
       </div>
 
+      {/* Running & Recent Tasks inside History Sidebar (Video 01:00 - 01:03) */}
+      {tasks.length > 0 && (
+        <div className="shrink-0 px-3 pt-1 pb-2 space-y-1">
+          <div className="flex items-center justify-between px-1.5">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-orange-200/45">
+              Nhiệm vụ
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedTaskId(null);
+                setActiveView('chat');
+                setAiSection('tasks');
+                setSidebarOpenMobile(false);
+              }}
+              className="text-[10.5px] font-medium text-amber-300/90 hover:text-amber-200"
+            >
+              Xem tất cả
+            </button>
+          </div>
+          <div className="space-y-0.5 max-h-36 overflow-y-auto pr-0.5">
+            {tasks.slice(0, 5).map((task) => {
+              const running = task.status === 'queued' || task.status === 'running';
+              const active = aiSection === 'tasks' && selectedTaskId === task.id;
+              return (
+                <button
+                  key={task.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedTaskId(task.id);
+                    setActiveView('chat');
+                    setAiSection('tasks');
+                    setSidebarOpenMobile(false);
+                  }}
+                  className={`w-full px-2.5 py-2 rounded-xl flex items-center justify-between gap-2 text-left transition-colors ${
+                    active
+                      ? 'bg-gradient-to-r from-red-500/20 via-orange-500/20 to-amber-400/15 text-white border border-orange-400/30'
+                      : 'text-orange-100/75 hover:bg-white/[0.05] border border-transparent'
+                  }`}
+                >
+                  <span className="text-xs font-medium truncate">{task.title}</span>
+                  {running ? (
+                    <TamiTaskSpinnerRing size={15} />
+                  ) : (
+                    <CheckCircle2 className="w-3.5 h-3.5 text-amber-300/80 shrink-0" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* History List */}
       <div className="flex-1 min-h-0 flex flex-col px-3 pt-2">
         <p className="text-[10px] font-semibold uppercase tracking-wider text-orange-200/45 px-1.5 mb-1.5">
@@ -2054,18 +2211,18 @@ export function TamiAiPage() {
 
   return (
     <div className="relative h-[100dvh] w-full flex overflow-hidden bg-[#0c0705] text-orange-50 isolate">
-      {/* Subtle Non-Overlapping Warm Background Glow */}
-      <div className="pointer-events-none absolute inset-0 overflow-hidden z-0" aria-hidden="true">
-        <div
-          className="absolute -bottom-28 left-1/2 -translate-x-1/2 w-[110vw] max-w-[920px] h-[44vh] rounded-full blur-[120px] opacity-40 transition-opacity duration-500"
-          style={{
-            background: isGloballyLocked
-              ? 'radial-gradient(ellipse at center, rgba(220,38,38,0.55), transparent 72%)'
-              : 'radial-gradient(ellipse at center, rgba(249,115,22,0.5), rgba(220,38,38,0.34), rgba(250,204,21,0.16), transparent 75%)',
-          }}
-        />
-        <div className="absolute -top-16 right-1/4 w-[380px] h-[220px] rounded-full bg-amber-500/12 blur-[100px]" />
-      </div>
+      {/* Dynamic Red-Orange-Yellow Gradient Ambient Aura matching Video */}
+      <TamiAmbientGlow
+        mode={
+          isGloballyLocked
+            ? 'locked'
+            : isAnyTaskRunning || isStreaming
+              ? 'thinking'
+              : isListening
+                ? 'listening'
+                : 'idle'
+        }
+      />
 
       {/* Desktop Sidebar */}
       <aside
@@ -2424,14 +2581,7 @@ export function TamiAiPage() {
           </div>
         </header>
 
-        {aiSection === 'tasks' ? (
-          <HeliumTasksView
-            currentUserId={currentUser?.id}
-            onNavigateToChat={() => setAiSection('chat')}
-          />
-        ) : (
-          <>
-            {/* Show lock notice ONLY when globally locked (never for Admin/Business) */}
+        {/* Show lock notice ONLY when globally locked (never for Admin/Business) */}
         {isGloballyLocked && (
           <div className="shrink-0 px-3 sm:px-5 py-2 flex items-center justify-center border-b border-red-400/15 bg-red-950/25">
             <div className="w-full max-w-xl px-3.5 py-1.5 rounded-xl bg-red-600/20 border border-red-400/40 text-red-100 text-xs font-medium flex items-center justify-center gap-2 text-center">
@@ -2613,15 +2763,57 @@ export function TamiAiPage() {
                 </div>
               )}
             </div>
+          ) : aiSection === 'tasks' ? (
+            /* Nhiệm vụ rendered inside the exact same chat window (Video 00:30 - 01:12) */
+            displayedTasks.length === 0 ? (
+              <div className="min-h-full max-w-xl mx-auto flex flex-col items-center justify-center text-center py-6 gap-4">
+                <TamiSparkIcon size={58} animated />
+                <div className="space-y-1.5">
+                  <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+                    {firstName} ơi, tôi có thể giúp gì?
+                  </h1>
+                  <p className="text-[13.5px] text-orange-100/60 max-w-md mx-auto leading-relaxed">
+                    Giao việc để máy chủ xử lý tự động và hiển thị từng bước lập luận dọc.
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div className="max-w-3xl mx-auto py-4 space-y-6">
+                {selectedTaskId && (
+                  <div className="flex justify-start">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedTaskId(null)}
+                      className="text-xs font-medium text-amber-300/90 hover:text-amber-200 inline-flex items-center gap-1"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      <span>Tất cả nhiệm vụ</span>
+                    </button>
+                  </div>
+                )}
+                {displayedTasks.map((task) => (
+                  <InlineTaskBubble
+                    key={task.id}
+                    task={task}
+                    onCopy={handleCopyMessage}
+                    copiedId={copiedMsgId}
+                    onSpeak={(id, text) => void handleToggleSpeak(id, text)}
+                    ttsActiveId={ttsActiveId}
+                    ttsStatus={ttsStatus}
+                  />
+                ))}
+                <div ref={scrollEndRef} />
+              </div>
+            )
           ) : messages.length === 0 ? (
-            /* Clean Warm Hero Empty State */
+            /* Clean Video-Matched Empty State */
             <div className="min-h-full max-w-xl mx-auto flex flex-col items-center justify-center text-center py-6 gap-5">
               <motion.div
                 initial={{ opacity: 0, scale: 0.9 }}
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ duration: 0.35 }}
               >
-                <TamiAiCircularLogo size={76} glow />
+                <TamiSparkIcon size={62} animated />
               </motion.div>
 
               <motion.div
@@ -2630,13 +2822,13 @@ export function TamiAiPage() {
                 transition={{ duration: 0.3, delay: 0.06 }}
                 className="space-y-1.5"
               >
-                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
-                  <span className="text-white">Chào {firstName}, </span>
+                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+                  Bắt đầu thôi,{' '}
                   <span className="bg-gradient-to-r from-red-400 via-orange-400 to-amber-300 bg-clip-text text-transparent">
-                    Tami AI sẵn sàng
+                    {firstName}
                   </span>
                 </h1>
-                <p className="text-[13.5px] text-orange-100/65 max-w-md mx-auto leading-relaxed">
+                <p className="text-[13.5px] text-orange-100/60 max-w-md mx-auto leading-relaxed">
                   {currentModeDef.description}
                 </p>
               </motion.div>
@@ -3022,34 +3214,38 @@ export function TamiAiPage() {
           )}
         </main>
 
-        {/* Bottom Composer — Normal Flow `shrink-0`, Never Overlaps Messages */}
-        <footer className="relative z-20 shrink-0 px-3 sm:px-6 pt-2.5 pb-[calc(env(safe-area-inset-bottom,0px)+12px)] bg-[#0c0705]/95 border-t border-orange-200/[0.06] space-y-2">
-          {/* Segmented Switch: Trò chuyện vs Nhiệm vụ (Helium) right above input */}
+        {/* Bottom Composer — Strictly Sequential Above-Input Toggle (`Chat` | `Nhiệm vụ`) */}
+        <footer className="relative z-20 shrink-0 px-3 sm:px-6 pt-2 pb-[calc(env(safe-area-inset-bottom,0px)+12px)] bg-gradient-to-t from-[#0c0705] via-[#0c0705]/92 to-transparent space-y-2.5">
+          {/* Clean Two-Word Toggle strictly ABOVE the input pill (never overlapping it) */}
           <div className="max-w-3xl mx-auto flex items-center justify-center">
-            <div className="inline-flex p-0.5 sm:p-1 rounded-full bg-black/70 border border-orange-500/25 backdrop-blur-md shadow-inner">
+            <div className="inline-flex items-center gap-1 p-1 rounded-full bg-white/[0.06] border border-orange-300/18 backdrop-blur-md">
               <button
                 type="button"
-                onClick={() => setAiSection('chat')}
-                className={`h-7 px-3 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all ${
+                onClick={() => {
+                  setActiveView('chat');
+                  setAiSection('chat');
+                }}
+                className={`h-8 px-4 rounded-full text-[13px] font-semibold whitespace-nowrap transition-all ${
                   aiSection === 'chat'
-                    ? 'bg-gradient-to-r from-red-600 via-orange-500 to-amber-500 text-white shadow-md shadow-orange-500/25'
-                    : 'text-orange-200/70 hover:text-white'
+                    ? 'bg-gradient-to-r from-red-500 via-orange-500 to-amber-400 text-[#1a0905] shadow-[0_0_16px_rgba(249,115,22,0.38)]'
+                    : 'text-orange-100/75 hover:text-white'
                 }`}
               >
-                <MessageSquare className="w-3.5 h-3.5" />
-                <span>Trò chuyện</span>
+                Chat
               </button>
               <button
                 type="button"
-                onClick={() => setAiSection('tasks')}
-                className={`h-7 px-3 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all ${
+                onClick={() => {
+                  setActiveView('chat');
+                  setAiSection('tasks');
+                }}
+                className={`h-8 px-4 rounded-full text-[13px] font-semibold whitespace-nowrap transition-all ${
                   aiSection === 'tasks'
-                    ? 'bg-gradient-to-r from-red-600 via-orange-500 to-amber-500 text-white shadow-md shadow-orange-500/25'
-                    : 'text-orange-200/70 hover:text-white'
+                    ? 'bg-gradient-to-r from-red-500 via-orange-500 to-amber-400 text-[#1a0905] shadow-[0_0_16px_rgba(249,115,22,0.38)]'
+                    : 'text-orange-100/75 hover:text-white'
                 }`}
               >
-                <Zap className="w-3.5 h-3.5 text-amber-300" />
-                <span>Nhiệm vụ (Helium)</span>
+                Nhiệm vụ
               </button>
             </div>
           </div>
@@ -3158,7 +3354,7 @@ export function TamiAiPage() {
               <textarea
                 ref={textareaRef}
                 rows={1}
-                disabled={isGloballyLocked}
+                disabled={aiSection === 'chat' && isGloballyLocked}
                 value={inputText}
                 onFocus={() => setInputFocused(true)}
                 onBlur={() => setInputFocused(false)}
@@ -3166,55 +3362,74 @@ export function TamiAiPage() {
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault();
-                    void handleSend();
+                    if (aiSection === 'tasks') {
+                      void handleSendTask();
+                    } else {
+                      void handleSend();
+                    }
                   }
                 }}
                 placeholder={
-                  isGloballyLocked
-                    ? `Tạm khóa (${formatCountdownHhMmSs(effectiveRemainingLockMs)})`
-                    : imageGenMode
-                      ? 'Mô tả hình ảnh bạn muốn tạo...'
-                      : `Hỏi ${currentModeDef.displayName}...`
+                  aiSection === 'tasks'
+                    ? displayedTasks.length > 0
+                      ? 'Tiếp theo ...'
+                      : 'Mô tả nhiệm vụ'
+                    : isGloballyLocked
+                      ? `Tạm khóa (${formatCountdownHhMmSs(effectiveRemainingLockMs)})`
+                      : imageGenMode
+                        ? 'Mô tả hình ảnh bạn muốn tạo...'
+                        : 'Hỏi Tami'
                 }
-                className="flex-1 min-w-0 max-h-32 resize-none bg-transparent py-1.5 px-1 text-[14.5px] leading-snug text-white placeholder:text-orange-200/40 focus:outline-none disabled:opacity-60"
+                className="flex-1 min-w-0 max-h-32 resize-none bg-transparent py-1.5 px-1 text-[14.5px] leading-snug text-white placeholder:text-orange-200/45 focus:outline-none disabled:opacity-60"
               />
 
               <button
                 type="button"
-                disabled={isGloballyLocked}
+                disabled={aiSection === 'chat' && isGloballyLocked}
                 onClick={toggleVoiceInput}
                 aria-label={isListening ? 'Dừng ghi âm' : 'Nhập bằng giọng nói'}
-                className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors disabled:opacity-40 ${
+                className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-all disabled:opacity-40 ${
                   isListening
-                    ? 'bg-red-500/25 text-red-200 ring-2 ring-red-400/50 animate-pulse'
+                    ? 'bg-gradient-to-br from-red-500/35 via-orange-500/35 to-amber-400/30 text-amber-200 ring-2 ring-orange-400/55 animate-pulse'
                     : 'text-orange-200/75 hover:bg-white/[0.08] hover:text-white'
                 }`}
               >
                 {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
               </button>
 
-              {isStreaming ? (
+              {isStreaming || taskSubmitting ? (
                 <button
                   type="button"
                   onClick={handleStopStream}
                   aria-label="Dừng phản hồi"
-                  className="w-9 h-9 rounded-full bg-white text-[#1a0905] flex items-center justify-center shrink-0 shadow-md"
+                  className="w-9 h-9 rounded-full bg-gradient-to-br from-red-500 via-orange-500 to-amber-400 text-[#1a0905] flex items-center justify-center shrink-0 shadow-[0_0_16px_rgba(249,115,22,0.45)]"
                 >
                   <Square className="w-3.5 h-3.5 fill-current" />
+                </button>
+              ) : canSend ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (aiSection === 'tasks') {
+                      void handleSendTask();
+                    } else {
+                      void handleSend();
+                    }
+                  }}
+                  aria-label={aiSection === 'tasks' ? 'Gửi nhiệm vụ' : 'Gửi tin nhắn'}
+                  className="w-9 h-9 rounded-full bg-gradient-to-br from-red-600 via-orange-500 to-amber-400 text-[#1a0905] flex items-center justify-center shrink-0 shadow-[0_0_18px_rgba(249,115,22,0.45)] active:scale-95 transition-all"
+                >
+                  <ArrowUp className="w-5 h-5" />
                 </button>
               ) : (
                 <button
                   type="button"
-                  disabled={!canSend}
-                  onClick={() => void handleSend()}
-                  aria-label="Gửi tin nhắn"
-                  className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-all ${
-                    canSend
-                      ? 'bg-gradient-to-br from-red-600 via-orange-500 to-amber-400 text-[#1a0905] shadow-lg shadow-orange-600/35 active:scale-95'
-                      : 'bg-white/[0.08] text-orange-200/35 cursor-not-allowed'
-                  }`}
+                  onClick={() => setLiveOpen(true)}
+                  aria-label="Trò chuyện Live bằng giọng nói"
+                  title="Tami Live"
+                  className="w-10 h-9 rounded-full bg-gradient-to-br from-red-500 via-orange-500 to-amber-400 text-[#1a0905] flex items-center justify-center shrink-0 shadow-[0_0_20px_rgba(249,115,22,0.5)] hover:brightness-110 active:scale-95 transition-all"
                 >
-                  <ArrowUp className="w-5 h-5" />
+                  <TamiLiveWaveIcon size={19} />
                 </button>
               )}
             </div>
@@ -3224,8 +3439,6 @@ export function TamiAiPage() {
             </p>
           </div>
         </footer>
-          </>
-        )}
       </div>
 
       {/* Hidden File Inputs */}
@@ -3926,6 +4139,14 @@ export function TamiAiPage() {
           </div>
         )}
       </AnimatePresence>
+      {/* Tami Live Full-Screen Voice + Ephemeral Screen/Camera Vision Overlay */}
+      <TamiLiveOverlay
+        open={liveOpen}
+        firstName={firstName}
+        voice={ttsVoice}
+        onClose={() => setLiveOpen(false)}
+        onToast={pushToast}
+      />
     </div>
   );
 }

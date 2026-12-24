@@ -30,6 +30,7 @@ import {
 } from './lib/server/accountLifecycleHandler.js';
 import { handleQrAuthRequest } from './lib/server/qrAuthHandler.js';
 import { handleHeliumTasksRequest } from './lib/server/ai/heliumTaskHandler.js';
+import { handleTamiLiveRequest } from './lib/server/ai/tamiLiveHandler.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -158,6 +159,11 @@ async function startServer() {
   // Helium Server-Side Asynchronous Tasks API (Default for all accounts: free & pro)
   app.all(['/api/ai/tasks', '/api/ai/tasks/*'], (req, res) => {
     void handleHeliumTasksRequest(req, res);
+  });
+
+  // Live Voice + Ephemeral Screen/Camera Vision API (store: false, zero image persistence)
+  app.all('/api/ai/live', (req, res) => {
+    void handleTamiLiveRequest(req, res);
   });
 
   mountTamiAiRoute('/api/ai');
