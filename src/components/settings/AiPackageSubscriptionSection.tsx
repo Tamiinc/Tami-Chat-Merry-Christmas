@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import jsQR from 'jsqr';
 import {
   Ban,
   Building2,
@@ -42,6 +41,7 @@ import { GlassCard } from '@/src/components/ui/GlassCard';
 import { GradientButton } from '@/src/components/ui/GradientButton';
 import { TamiGradientSpinner } from '@/src/components/ui/TamiGradientSpinner';
 import { useAppState } from '@/src/context/AppStateContext';
+import { decodeQrImageFileRobust, useStableQrCamera } from '@/src/hooks/useStableQrCamera';
 import { auth } from '@/src/lib/firebase/config';
 
 function formatDateTimeVi(ms?: number | null): string {
@@ -53,48 +53,6 @@ function formatDateTimeVi(ms?: number | null): string {
     month: '2-digit',
     year: 'numeric',
   });
-}
-
-async function decodeQrFromImageFile(file: File): Promise<string | null> {
-  const bitmap = await createImageBitmap(file);
-  try {
-    const maxDim = 1400;
-    const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
-    const width = Math.max(1, Math.round(bitmap.width * scale));
-    const height = Math.max(1, Math.round(bitmap.height * scale));
-
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return null;
-
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, 0, width, height);
-    ctx.drawImage(bitmap, 0, 0, width, height);
-
-    const imageData = ctx.getImageData(0, 0, width, height);
-    const decoded = jsQR(imageData.data, imageData.width, imageData.height, {
-      inversionAttempts: 'attemptBoth',
-    });
-    if (decoded?.data) return decoded.data;
-
-    if (typeof window !== 'undefined' && 'BarcodeDetector' in window) {
-      try {
-        const DetectorCtor = (window as any).BarcodeDetector;
-        const detector = new DetectorCtor({ formats: ['qr_code'] });
-        const found = await detector.detect(canvas);
-        if (Array.isArray(found) && found[0]?.rawValue) {
-          return String(found[0].rawValue);
-        }
-      } catch {
-        // Fallback already checked
-      }
-    }
-    return null;
-  } finally {
-    bitmap.close();
-  }
 }
 
 export function AiPackageSubscriptionSection() {
@@ -130,8 +88,6 @@ export function AiPackageSubscriptionSection() {
 
   const sectionRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const scanCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
   const qrImageInputRef = useRef<HTMLInputElement | null>(null);
 
   const refreshPlanState = useCallback(async () => {
@@ -188,14 +144,6 @@ export function AiPackageSubscriptionSection() {
     return () => window.removeEventListener('hashchange', syncFromHash);
   }, []);
 
-  const stopScanner = useCallback(() => {
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((t) => t.stop());
-      streamRef.current = null;
-    }
-    setScannerOpen(false);
-  }, []);
-
   const applyScannedPayload = useCallback(
     (rawText: string) => {
       const parsed = extractAiPlanPayloadFromText(rawText);
@@ -210,88 +158,27 @@ export function AiPackageSubscriptionSection() {
     [pushToast]
   );
 
-  useEffect(() => {
-    if (!scannerOpen) return;
-    let cancelled = false;
-    let timerId = 0;
-
-    async function startScan() {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'environment' },
-        });
-        if (cancelled) {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
-        }
-        streamRef.current = stream;
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          await videoRef.current.play();
-        }
-        const DetectorCtor = typeof window !== 'undefined' ? (window as any).BarcodeDetector : null;
-        const detector = DetectorCtor ? new DetectorCtor({ formats: ['qr_code'] }) : null;
-
-        const tick = async () => {
-          if (cancelled || !videoRef.current) return;
-          const video = videoRef.current;
-          try {
-            if (detector) {
-              const found = await detector.detect(video);
-              if (Array.isArray(found) && found.length > 0 && found[0]?.rawValue) {
-                applyScannedPayload(String(found[0].rawValue));
-                stopScanner();
-                return;
-              }
-            }
-            if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
-              const canvas = scanCanvasRef.current || document.createElement('canvas');
-              scanCanvasRef.current = canvas;
-              canvas.width = video.videoWidth;
-              canvas.height = video.videoHeight;
-              const ctx = canvas.getContext('2d');
-              if (ctx) {
-                ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-                const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-                const decoded = jsQR(imgData.data, imgData.width, imgData.height, {
-                  inversionAttempts: 'dontInvert',
-                });
-                if (decoded?.data) {
-                  applyScannedPayload(decoded.data);
-                  stopScanner();
-                  return;
-                }
-              }
-            }
-          } catch {
-            // Continue scanning next frame
-          }
-          timerId = window.setTimeout(() => void tick(), 260) as unknown as number;
-        };
-        void tick();
-      } catch {
-        pushToast('Không thể mở camera quét QR. Hãy tải ảnh QR lên hoặc dán mã kích hoạt.', 'warning');
-        stopScanner();
-      }
-    }
-
-    void startScan();
-    return () => {
-      cancelled = true;
-      if (timerId) window.clearTimeout(timerId);
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach((t) => t.stop());
-        streamRef.current = null;
-      }
-    };
-  }, [scannerOpen, applyScannedPayload, pushToast, stopScanner]);
+  const {
+    startingCamera,
+    cameraError: scannerCameraError,
+    retryCamera: retryScannerCamera,
+  } = useStableQrCamera({
+    active: scannerOpen,
+    facingMode: 'environment',
+    videoRef,
+    onDecode: (raw) => {
+      applyScannedPayload(raw);
+      setScannerOpen(false);
+      return true;
+    },
+  });
 
   const handleUploadQrImage = async (file: File | null) => {
     if (!file) return;
     setDecodingImage(true);
     setRedeemError('');
     try {
-      const decoded = await decodeQrFromImageFile(file);
+      const decoded = await decodeQrImageFileRobust(file);
       if (!decoded) {
         throw new Error('Không đọc được mã QR từ ảnh đã chọn. Hãy chọn ảnh rõ nét hơn.');
       }
@@ -636,8 +523,41 @@ export function AiPackageSubscriptionSection() {
               </div>
 
               {scannerOpen && (
-                <div className="rounded-2xl overflow-hidden bg-black border border-[var(--tami-glass-border)] max-w-sm mx-auto">
-                  <video ref={videoRef} playsInline muted className="w-full aspect-square object-cover" />
+                <div className="rounded-2xl overflow-hidden bg-black border border-[var(--tami-glass-border)] max-w-sm mx-auto relative">
+                  <div className="relative aspect-square bg-black">
+                    <video
+                      ref={videoRef}
+                      autoPlay
+                      playsInline
+                      muted
+                      className={`w-full h-full object-cover transition-opacity duration-200 ${
+                        startingCamera || scannerCameraError ? 'opacity-0' : 'opacity-100'
+                      }`}
+                    />
+                    {startingCamera && !scannerCameraError && (
+                      <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/80 text-white">
+                        <TamiGradientSpinner size={18} />
+                        <span className="text-[11px] font-semibold text-white/80">
+                          Đang khởi động camera...
+                        </span>
+                      </div>
+                    )}
+                    {scannerCameraError && (
+                      <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center bg-black/90 text-white">
+                        <p className="text-xs text-white/80 leading-relaxed">
+                          {scannerCameraError}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={retryScannerCamera}
+                          className="min-h-[34px] px-3 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-bold inline-flex items-center gap-1.5"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5 text-[#FBBF24]" />
+                          <span>Thử lại camera</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
                   <p className="text-center text-[11px] text-white/80 py-2">
                     Đưa mã QR gói Tami AI vào khung hình camera
                   </p>

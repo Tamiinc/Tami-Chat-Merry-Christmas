@@ -1,5 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import jsQR from 'jsqr';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   ArrowRight,
   Building2,
@@ -29,6 +28,11 @@ import { VerifiedGradientBadge } from '@/src/components/ui/TamiIcons';
 import { MyPersonalQrCard } from '@/src/components/qr/MyPersonalQrCard';
 import { useAppState } from '@/src/context/AppStateContext';
 import {
+  decodeQrImageFileRobust,
+  useStableQrCamera,
+  type DetectedQuadBox,
+} from '@/src/hooks/useStableQrCamera';
+import {
   getUserProfile,
   normalizeUsername,
   searchRegisteredUsers,
@@ -44,86 +48,6 @@ import {
   type RecentQrScanEntry,
 } from '@/src/lib/qr/universalQrParser';
 import type { UserProfile } from '@/src/types/tami';
-
-interface DetectedQuadBox {
-  leftPct: number;
-  topPct: number;
-  widthPct: number;
-  heightPct: number;
-}
-
-async function decodeQrImageFile(file: File): Promise<string | null> {
-  const bitmap = await createImageBitmap(file);
-  try {
-    const maxDim = 1600;
-    const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
-    const width = Math.max(1, Math.round(bitmap.width * scale));
-    const height = Math.max(1, Math.round(bitmap.height * scale));
-
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return null;
-
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, 0, width, height);
-    ctx.drawImage(bitmap, 0, 0, width, height);
-
-    if (typeof window !== 'undefined' && 'BarcodeDetector' in window) {
-      try {
-        const DetectorCtor = (window as any).BarcodeDetector;
-        const detector = new DetectorCtor({ formats: ['qr_code'] });
-        const found = await detector.detect(canvas);
-        if (Array.isArray(found) && found[0]?.rawValue) {
-          return String(found[0].rawValue);
-        }
-      } catch {
-        // Fallback to jsQR
-      }
-    }
-
-    const imageData = ctx.getImageData(0, 0, width, height);
-    const decoded = jsQR(imageData.data, imageData.width, imageData.height, {
-      inversionAttempts: 'attemptBoth',
-    });
-    if (decoded?.data) return decoded.data;
-    return null;
-  } finally {
-    bitmap.close();
-  }
-}
-
-function mapVideoBoxToCoverViewport(
-  video: HTMLVideoElement,
-  minX: number,
-  minY: number,
-  maxX: number,
-  maxY: number
-): DetectedQuadBox | null {
-  const vw = video.videoWidth;
-  const vh = video.videoHeight;
-  const rect = video.getBoundingClientRect();
-  if (!vw || !vh || !rect.width || !rect.height) return null;
-
-  const scale = Math.max(rect.width / vw, rect.height / vh);
-  const renderedW = vw * scale;
-  const renderedH = vh * scale;
-  const offsetX = (rect.width - renderedW) / 2;
-  const offsetY = (rect.height - renderedH) / 2;
-
-  const left = minX * scale + offsetX;
-  const top = minY * scale + offsetY;
-  const width = Math.max(24, (maxX - minX) * scale);
-  const height = Math.max(24, (maxY - minY) * scale);
-
-  return {
-    leftPct: Math.max(2, Math.min(92, (left / rect.width) * 100)),
-    topPct: Math.max(2, Math.min(92, (top / rect.height) * 100)),
-    widthPct: Math.max(6, Math.min(90, (width / rect.width) * 100)),
-    heightPct: Math.max(6, Math.min(90, (height / rect.height) * 100)),
-  };
-}
 
 function formatRelativeScanTime(ts: number): string {
   const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
@@ -152,12 +76,8 @@ export function QrScannerModal({
     pushToast,
   } = useAppState();
 
-  const [cameraError, setCameraError] = useState('');
-  const [startingCamera, setStartingCamera] = useState(true);
   const [decodingImage, setDecodingImage] = useState(false);
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
-  const [torchSupported, setTorchSupported] = useState(false);
-  const [torchEnabled, setTorchEnabled] = useState(false);
 
   const [showMyQrSheet, setShowMyQrSheet] = useState(false);
   const [showRecentSheet, setShowRecentSheet] = useState(false);
@@ -176,23 +96,10 @@ export function QrScannerModal({
   const [friendNotFound, setFriendNotFound] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const bankFileInputRef = useRef<HTMLInputElement | null>(null);
   const lastScannedRawRef = useRef<{ raw: string; at: number }>({ raw: '', at: 0 });
-  const pausedForOverlayRef = useRef(false);
-
-  pausedForOverlayRef.current = showMyQrSheet || showRecentSheet;
-
-  const stopCamera = useCallback(() => {
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((t) => t.stop());
-      streamRef.current = null;
-    }
-    setTorchEnabled(false);
-    setTorchSupported(false);
-  }, []);
+  const stopCameraRef = useRef<() => void>(() => {});
 
   const resolveFriendProfile = useCallback(
     async (parsed: Extract<ParsedQrResult, { kind: 'tami_profile' }>) => {
@@ -267,7 +174,7 @@ export function QrScannerModal({
 
       // 1. TamiID QR Login -> immediately hand off to approval modal
       if (parsed.kind === 'tami_login') {
-        stopCamera();
+        stopCameraRef.current();
         onClose();
         onDetectedSession(parsed.sessionId);
         return true;
@@ -293,169 +200,30 @@ export function QrScannerModal({
 
       return false; // Keep camera live in background like Zalo so user can rescan another QR seamlessly!
     },
-    [onClose, onDetectedSession, resolveFriendProfile, stopCamera]
+    [onClose, onDetectedSession, resolveFriendProfile]
   );
 
-  useEffect(() => {
-    let cancelled = false;
-    let timerId = 0;
-
-    async function initCamera() {
-      stopCamera();
-      setStartingCamera(true);
-      setCameraError('');
-      try {
-        if (!navigator.mediaDevices?.getUserMedia) {
-          throw new Error('NO_CAMERA');
-        }
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode,
-            width: { ideal: 1920 },
-            height: { ideal: 1080 },
-          },
-          audio: false,
-        });
-        if (cancelled) {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
-        }
-        streamRef.current = stream;
-
-        const videoTrack = stream.getVideoTracks()[0];
-        if (videoTrack && typeof videoTrack.getCapabilities === 'function') {
-          try {
-            const caps = videoTrack.getCapabilities() as MediaTrackCapabilities & {
-              torch?: boolean;
-            };
-            setTorchSupported(Boolean(caps?.torch));
-          } catch {
-            setTorchSupported(false);
-          }
-        }
-
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          await videoRef.current.play();
-        }
-        setStartingCamera(false);
-
-        const DetectorCtor =
-          typeof window !== 'undefined' ? (window as any).BarcodeDetector : null;
-        const detector = DetectorCtor ? new DetectorCtor({ formats: ['qr_code'] }) : null;
-
-        const scanFrame = async () => {
-          if (cancelled || !videoRef.current) return;
-          const video = videoRef.current;
-
-          if (!pausedForOverlayRef.current && video.readyState >= 2 && video.videoWidth > 0) {
-            try {
-              let foundRaw = '';
-              let foundBox: DetectedQuadBox | null = null;
-
-              if (detector) {
-                const found = await detector.detect(video);
-                if (Array.isArray(found) && found[0]?.rawValue) {
-                  foundRaw = String(found[0].rawValue);
-                  const bb = found[0].boundingBox;
-                  if (bb) {
-                    foundBox = mapVideoBoxToCoverViewport(
-                      video,
-                      bb.left,
-                      bb.top,
-                      bb.right,
-                      bb.bottom
-                    );
-                  }
-                }
-              }
-
-              if (!foundRaw) {
-                const canvas = canvasRef.current || document.createElement('canvas');
-                canvasRef.current = canvas;
-                const scale = Math.min(1, 960 / Math.max(video.videoWidth, video.videoHeight));
-                canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
-                canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
-                const ctx = canvas.getContext('2d');
-                if (ctx) {
-                  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-                  const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-                  const decoded = jsQR(imgData.data, imgData.width, imgData.height, {
-                    inversionAttempts: 'dontInvert',
-                  });
-                  if (decoded?.data) {
-                    foundRaw = decoded.data;
-                    const loc = decoded.location;
-                    if (loc) {
-                      const xs = [
-                        loc.topLeftCorner.x,
-                        loc.topRightCorner.x,
-                        loc.bottomLeftCorner.x,
-                        loc.bottomRightCorner.x,
-                      ].map((x) => x / scale);
-                      const ys = [
-                        loc.topLeftCorner.y,
-                        loc.topRightCorner.y,
-                        loc.bottomLeftCorner.y,
-                        loc.bottomRightCorner.y,
-                      ].map((y) => y / scale);
-                      foundBox = mapVideoBoxToCoverViewport(
-                        video,
-                        Math.min(...xs),
-                        Math.min(...ys),
-                        Math.max(...xs),
-                        Math.max(...ys)
-                      );
-                    }
-                  }
-                }
-              }
-
-              if (foundRaw) {
-                const closed = handleDecodedPayload(foundRaw, foundBox, false);
-                if (closed) return;
-              }
-            } catch {
-              // Continue scanning next frame
-            }
-          }
-
-          timerId = window.setTimeout(() => void scanFrame(), 220);
-        };
-
-        void scanFrame();
-      } catch {
-        if (!cancelled) {
-          setStartingCamera(false);
-          setCameraError(
-            'Không thể truy cập camera trực tiếp. Hãy cấp quyền Camera hoặc chọn "Ảnh có sẵn" bên dưới.'
-          );
-        }
-      }
-    }
-
-    void initCamera();
-    return () => {
-      cancelled = true;
-      if (timerId) window.clearTimeout(timerId);
-      stopCamera();
-    };
-  }, [facingMode, handleDecodedPayload, stopCamera]);
+  const {
+    startingCamera,
+    cameraError,
+    torchSupported,
+    torchEnabled,
+    toggleTorch,
+    retryCamera,
+    stopCamera,
+  } = useStableQrCamera({
+    active: true,
+    facingMode,
+    paused: showMyQrSheet || showRecentSheet,
+    videoRef,
+    onDecode: (raw, box) => handleDecodedPayload(raw, box, false),
+  });
+  stopCameraRef.current = stopCamera;
 
   const handleToggleTorch = async () => {
-    const track = streamRef.current?.getVideoTracks()[0];
-    if (!track || !torchSupported) {
-      pushToast('Thiết bị này không hỗ trợ bật đèn flash từ trình duyệt.', 'info');
-      return;
-    }
-    const next = !torchEnabled;
-    try {
-      await track.applyConstraints({
-        advanced: [{ torch: next } as MediaTrackConstraintSet],
-      });
-      setTorchEnabled(next);
-    } catch {
-      pushToast('Không thể điều khiển đèn flash trên thiết bị này.', 'warning');
+    const res = await toggleTorch();
+    if (!res.ok && res.reason) {
+      pushToast(res.reason, torchSupported ? 'warning' : 'info');
     }
   };
 
@@ -465,7 +233,7 @@ export function QrScannerModal({
     if (!file) return;
     setDecodingImage(true);
     try {
-      const text = await decodeQrImageFile(file);
+      const text = await decodeQrImageFileRobust(file);
       if (!text) {
         pushToast('Không nhận diện được mã QR trong ảnh đã chọn.', 'warning');
         return;
@@ -510,14 +278,17 @@ export function QrScannerModal({
       {/* Fullscreen Live Camera Preview */}
       <video
         ref={videoRef}
+        autoPlay
         playsInline
         muted
-        className="absolute inset-0 w-full h-full object-cover"
+        className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-200 ${
+          startingCamera || cameraError ? 'opacity-0' : 'opacity-100'
+        }`}
       />
 
       {/* Camera fallback / loading backdrop */}
       {startingCamera && !cameraError && (
-        <div className="absolute inset-0 bg-black/80 flex flex-col items-center justify-center gap-3 z-[2]">
+        <div className="absolute inset-0 bg-black/85 flex flex-col items-center justify-center gap-3 z-[2]">
           <Loader2 className="w-8 h-8 animate-spin text-[#FB923C]" />
           <p className="text-xs font-semibold text-white/80">Đang khởi động camera quét QR...</p>
         </div>
@@ -530,14 +301,24 @@ export function QrScannerModal({
           </div>
           <p className="text-sm font-bold text-white">Camera chưa sẵn sàng</p>
           <p className="text-xs text-white/70 max-w-xs leading-relaxed">{cameraError}</p>
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="mt-1 min-h-[42px] px-5 rounded-full tami-fire-gradient text-xs font-bold text-white inline-flex items-center gap-2 shadow-lg"
-          >
-            <ImageUp className="w-4 h-4" />
-            <span>Chọn ảnh mã QR ngay</span>
-          </button>
+          <div className="mt-1 flex flex-wrap items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={retryCamera}
+              className="min-h-[42px] px-4 rounded-full bg-white/12 hover:bg-white/20 border border-white/20 text-xs font-bold text-white inline-flex items-center gap-2 transition-colors"
+            >
+              <RefreshCw className="w-4 h-4 text-[#FACC15]" />
+              <span>Thử lại camera</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="min-h-[42px] px-5 rounded-full tami-fire-gradient text-xs font-bold text-white inline-flex items-center gap-2 shadow-lg"
+            >
+              <ImageUp className="w-4 h-4" />
+              <span>Chọn ảnh mã QR ngay</span>
+            </button>
+          </div>
         </div>
       )}
 

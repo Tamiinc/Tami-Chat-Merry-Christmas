@@ -39,6 +39,24 @@ if (typeof window !== 'undefined') {
       void recoverFromStaleChunk();
     }
   });
+
+  window.addEventListener('unhandledrejection', (event) => {
+    const reason = event?.reason;
+    const msg = typeof reason === 'string' ? reason : String(reason?.message || '');
+    const name = typeof reason === 'object' && reason ? String(reason.name || '') : '';
+    if (
+      msg.includes('Failed to fetch dynamically imported module') ||
+      msg.includes('Importing a module script failed') ||
+      msg.includes('Loading chunk')
+    ) {
+      event.preventDefault();
+      void recoverFromStaleChunk();
+      return;
+    }
+    if (name === 'AbortError') {
+      event.preventDefault();
+    }
+  });
 }
 
 createRoot(document.getElementById('root')!).render(

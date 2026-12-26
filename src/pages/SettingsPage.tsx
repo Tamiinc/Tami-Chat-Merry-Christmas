@@ -44,6 +44,10 @@ import { PolicyModal } from '@/src/components/legal/PolicyModal';
 import type { PolicyDocumentId } from '@/src/data/policies';
 import { useTheme } from '@/src/context/ThemeContext';
 import { useLanguage } from '@/src/context/LanguageContext';
+import {
+  getPeachPetalsEnabled,
+  setPeachPetalsEnabled,
+} from '@/src/components/effects/FallingPeachBlossomBranches';
 import { SUPPORTED_LANGUAGES } from '@/src/i18n/translations';
 import { useAppState } from '@/src/context/AppStateContext';
 import {
@@ -184,6 +188,10 @@ export function SettingsPage() {
     }
   });
 
+  const [peachPetalsEnabled, setPeachPetalsEnabledState] = useState<boolean>(() =>
+    getPeachPetalsEnabled()
+  );
+
   const [autoDownload, setAutoDownload] = useState<boolean>(() => {
     try {
       return localStorage.getItem('tami_auto_download') !== 'false';
@@ -220,6 +228,15 @@ export function SettingsPage() {
     try {
       localStorage.setItem('tami_auto_download', val ? 'true' : 'false');
     } catch {}
+  };
+
+  const togglePeachPetals = (val: boolean) => {
+    setPeachPetalsEnabledState(val);
+    setPeachPetalsEnabled(val);
+    pushToast(
+      val ? 'Đã bật hiệu ứng cánh hoa đào rơi.' : 'Đã tắt hiệu ứng cánh hoa đào rơi.',
+      'info'
+    );
   };
 
   const selectDefaultDisappearing = (sec: number) => {
@@ -779,6 +796,23 @@ export function SettingsPage() {
             checked={compactFeed}
             onChange={setCompactFeed}
             ariaLabel={dict.settings.compactFeedLabel}
+            size="md"
+          />
+        </div>
+
+        <div className="pt-2 border-t border-[var(--tami-divider)] flex items-center justify-between gap-4 min-h-[44px]">
+          <div>
+            <p className="text-sm font-medium text-[var(--tami-text-primary)]">
+              Hiệu ứng cánh hoa đào rơi
+            </p>
+            <p className="text-xs text-[var(--tami-text-muted)]">
+              Cánh hoa đào hồng phấn rơi từ trên cao; chạm vào một cánh hoa để ngắm cành đào nở hoa từ bên phải.
+            </p>
+          </div>
+          <IOSToggleSwitch
+            checked={peachPetalsEnabled}
+            onChange={togglePeachPetals}
+            ariaLabel="Bật hoặc tắt hiệu ứng cánh hoa đào rơi"
             size="md"
           />
         </div>

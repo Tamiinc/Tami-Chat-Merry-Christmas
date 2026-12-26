@@ -151,7 +151,18 @@ export function TamiOsVersionCard() {
       const nextGen = verRes.buildGeneration || CLIENT_GEN;
       setServerVersion(remoteVersion);
       setServerBuildId(formatTamiBuildId(remoteVersion, countryCode, nextGen));
-      setStatus('up_to_date');
+
+      const semverNewer = compareSemverStrings(remoteVersion, CLIENT_VERSION) > 0;
+      const prodDeploymentNewer =
+        Boolean(verRes.isProductionDeployment) &&
+        ((Boolean(verRes.deploymentId) &&
+          Boolean(CLIENT_DEPLOYMENT_ID) &&
+          verRes.deploymentId !== CLIENT_DEPLOYMENT_ID) ||
+          (Boolean(verRes.commitSha) &&
+            Boolean(CLIENT_COMMIT) &&
+            verRes.commitSha !== CLIENT_COMMIT));
+
+      setStatus(semverNewer || prodDeploymentNewer || swHasWaiting ? 'update_available' : 'up_to_date');
     } catch {
       setStatus('error');
     } finally {

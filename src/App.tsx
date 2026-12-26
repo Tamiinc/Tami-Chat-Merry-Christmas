@@ -18,6 +18,7 @@ import { QrLoginApprovalModal } from '@/src/components/auth/QrLoginApprovalModal
 import { QrScannerModal } from '@/src/components/auth/QrScannerModal';
 import { DeviceLostLockScreen } from '@/src/components/device/DeviceLostLockScreen';
 import { LiquidGlassFirewallScreen } from '@/src/components/security/LiquidGlassFirewallScreen';
+import { FallingPeachBlossomBranches } from '@/src/components/effects/FallingPeachBlossomBranches';
 import { useSecurityFirewallGuard } from '@/src/hooks/useSecurityFirewallGuard';
 import { detectPlatform } from '@/src/lib/platform/platformDetection';
 import { ChatPage } from '@/src/pages/ChatPage';
@@ -297,6 +298,7 @@ export default function App() {
               <TamiScrollbar />
               <TamiGlobalLoader />
               <OfflineIndicator />
+              <FallingPeachBlossomBranches />
               <SecurityFirewallOverlay />
               <ToastContainer />
               <CapabilityNoticeModal />
