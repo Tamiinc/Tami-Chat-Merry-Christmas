@@ -25,7 +25,7 @@ export function OfflineIndicator() {
               setLogoSrc('/assets/tami-logo.png');
             }
           }}
-          className="w-16 h-16 sm:w-20 sm:h-20 object-cover rounded-[24%] border border-[#F59E0B]/40 shadow-lg"
+          className="w-18 h-18 sm:w-22 sm:h-22 object-contain drop-shadow-[0_6px_18px_rgba(220,38,38,0.4)]"
           draggable={false}
         />
 

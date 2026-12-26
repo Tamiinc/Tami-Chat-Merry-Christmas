@@ -245,7 +245,7 @@ export function TamiOsVersionCard() {
 
         {/* Clean Version & Build Identifier */}
         <p className="text-xs font-semibold tracking-wide text-amber-100/85 tabular-nums">
-          Phiên bản {CLIENT_VERSION} · Tết 2027 · {buildId}
+          Phiên bản {CLIENT_VERSION} · {buildId}
         </p>
 
         {/* Fast Update Check Status */}

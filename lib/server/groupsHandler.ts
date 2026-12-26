@@ -8,9 +8,9 @@ import {
   firestoreSetDoc,
   logServerError,
   logServerEvent,
+  mapCaughtServerError,
   requireAuthenticatedCaller,
   resolveFirestoreBearerToken,
-  TokenAuthError,
 } from './firebaseServer.js';
 import crypto from 'crypto';
 
@@ -1780,14 +1780,11 @@ export async function handleGroupsRequest(req: {
 
     return createJsonResponse(400, { ok: false, error: 'UNSUPPORTED_GROUP_ACTION', requestId });
   } catch (err: any) {
-    if (err instanceof TokenAuthError) {
-      return createJsonResponse(err.status, { ok: false, error: err.message, requestId });
-    }
-    logServerError('GROUPS_HANDLER_ERROR', err, { requestId });
-    return createJsonResponse(500, {
-      ok: false,
-      error: err?.message || 'INTERNAL_SERVER_ERROR',
+    return mapCaughtServerError(err, {
       requestId,
+      event: 'GROUPS_HANDLER_ERROR',
+      defaultError: 'INTERNAL_SERVER_ERROR',
+      defaultMessage: 'Lỗi máy chủ khi xử lý nhóm.',
     });
   }
 }

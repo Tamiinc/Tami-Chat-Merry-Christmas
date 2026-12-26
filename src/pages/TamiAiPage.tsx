@@ -111,7 +111,8 @@ import {
 // Exact logo used in Tami Chat OTP / account lifecycle emails, with local fallback
 const TAMI_AI_OTP_LOGO_URL =
   'https://i.ibb.co/Kjq5TcJG/file-00000000730c81faad11af42bd438366.png';
-const TAMI_AI_LOGO_FALLBACK = '/assets/tami-tet-2027-logo.jpg';
+const TAMI_AI_LOGO_FALLBACK =
+  '/assets/aistudio/49c0bafb-69f9-4862-834e-dd856b2b79fa_632c9e01.png';
 
 interface AiScheduleItem {
   id: string;

@@ -15,9 +15,10 @@ import {
   getCandidateServerBuckets,
   logServerError,
   logServerEvent,
+  mapCaughtServerError,
   requireAuthenticatedCaller,
   resolveFirestoreBearerToken,
-  TokenAuthError,
+  safeParseJsonObject,
 } from './firebaseServer.js';
 import type { ServerFunctionRequest, ServerFunctionResponse } from './livekitToken.js';
 import { validateChatFileDescriptor } from './filesHandler.js';
@@ -328,10 +329,7 @@ async function parseMultipartImageUpload(rawReq: IncomingMessage): Promise<Parse
 }
 
 function parseBody(raw: unknown): Record<string, any> {
-  if (!raw) return {};
-  if (typeof raw === 'string') return JSON.parse(raw || '{}');
-  if (typeof raw === 'object') return raw as Record<string, any>;
-  return {};
+  return safeParseJsonObject(raw);
 }
 
 export interface MediaFunctionRequest extends ServerFunctionRequest {
@@ -984,13 +982,6 @@ export async function handleMediaRequest(
 
     return createJsonResponse(405, { requestId, error: 'METHOD_NOT_ALLOWED' });
   } catch (err: any) {
-    if (err instanceof TokenAuthError) {
-      return createJsonResponse(err.status, {
-        requestId,
-        error: err.message,
-        message: 'Vui lòng đăng nhập để quản lý tệp đa phương tiện.',
-      });
-    }
     if (err instanceof CloudinaryConfigError || err instanceof CloudinaryValidationError) {
       return createJsonResponse(err.status, {
         requestId,
@@ -998,11 +989,13 @@ export async function handleMediaRequest(
         message: err.message,
       });
     }
-    logServerError('media_handler_error', err, { requestId, method });
-    return createJsonResponse(500, {
+    return mapCaughtServerError(err, {
       requestId,
-      error: 'MEDIA_SERVER_ERROR',
-      message: err?.message || 'Lỗi máy chủ khi xử lý tệp.',
+      event: 'media_handler_error',
+      defaultError: 'MEDIA_SERVER_ERROR',
+      defaultMessage: 'Lỗi máy chủ khi xử lý tệp.',
+      authMessage: 'Vui lòng đăng nhập để quản lý tệp đa phương tiện.',
+      extraLog: { method },
     });
   }
 }

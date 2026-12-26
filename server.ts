@@ -508,6 +508,27 @@ async function startServer() {
     timer.unref?.();
   }
 
+  // Global Express API safety-net middleware (catches malformed JSON body / unexpected throws)
+  app.use('/api', (err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    if (res.headersSent || res.writableEnded) return;
+    if (err?.type === 'entity.parse.failed' || err instanceof SyntaxError) {
+      return res.status(400).json({
+        ok: false,
+        vatCode: 'VAT-400',
+        error: 'INVALID_JSON_BODY',
+        message: '[VAT-400] Dữ liệu JSON gửi lên không hợp lệ.',
+      });
+    }
+    const status = typeof err?.status === 'number' && err.status >= 400 ? err.status : 503;
+    const vatCode = status === 429 ? 'VAT-429' : status >= 500 ? 'VAT-503' : `VAT-${status}`;
+    return res.status(status).json({
+      ok: false,
+      vatCode,
+      error: 'API_REQUEST_ERROR',
+      message: `[${vatCode}] Không thể xử lý yêu cầu lúc này, vui lòng thử lại sau giây lát.`,
+    });
+  });
+
   const distDir = path.resolve(__dirname, 'dist');
   const distIndex = path.join(distDir, 'index.html');
   const isDevRuntime =

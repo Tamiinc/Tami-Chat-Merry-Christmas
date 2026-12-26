@@ -12,9 +12,10 @@ import {
   getOptionalServiceAccountToken,
   logServerError,
   logServerEvent,
+  mapCaughtServerError,
   requireAuthenticatedCaller,
   resolveFirestoreBearerToken,
-  TokenAuthError,
+  safeParseJsonObject,
 } from './firebaseServer.js';
 import { getGroupRole, isGroupAdminRole } from './groupsHandler.js';
 import type { ServerFunctionRequest, ServerFunctionResponse } from './livekitToken.js';
@@ -370,10 +371,7 @@ function isAllowedFirebaseStorageUrl(rawUrl: string): boolean {
 }
 
 function parseBody(raw: unknown): Record<string, any> {
-  if (!raw) return {};
-  if (typeof raw === 'string') return JSON.parse(raw || '{}');
-  if (typeof raw === 'object') return raw as Record<string, any>;
-  return {};
+  return safeParseJsonObject(raw);
 }
 
 function sanitizeDownloadFilename(name: string): string {
@@ -1211,20 +1209,13 @@ export async function handleFilesRequest(
       requestId,
     });
   } catch (err: any) {
-    if (err instanceof TokenAuthError) {
-      return createJsonResponse(err.status, {
-        ok: false,
-        error: err.message,
-        message: 'Vui lòng đăng nhập tài khoản để thực hiện thao tác với tệp.',
-        requestId,
-      });
-    }
-    logServerError('FILES_HANDLER_ERROR', err, { requestId, method });
-    return createJsonResponse(500, {
-      ok: false,
-      error: 'FILES_SERVER_ERROR',
-      message: err?.message || 'Lỗi máy chủ khi xử lý tệp.',
+    return mapCaughtServerError(err, {
       requestId,
+      event: 'FILES_HANDLER_ERROR',
+      defaultError: 'FILES_SERVER_ERROR',
+      defaultMessage: 'Lỗi máy chủ khi xử lý tệp.',
+      authMessage: 'Vui lòng đăng nhập tài khoản để thực hiện thao tác với tệp.',
+      extraLog: { method },
     });
   }
 }

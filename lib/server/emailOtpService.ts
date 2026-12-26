@@ -59,7 +59,7 @@ function escapeHtml(raw: string): string {
     .replace(/'/g, '&#39;');
 }
 
-const TAMI_EMAIL_LOGO_URL =
+const TAMI_EMAIL_LOGO_FALLBACK =
   'https://i.ibb.co/Kjq5TcJG/file-00000000730c81faad11af42bd438366.png';
 
 export function buildAccountOtpEmailContent(msg: EmailDeliveryMessage): {
@@ -72,7 +72,11 @@ export function buildAccountOtpEmailContent(msg: EmailDeliveryMessage): {
   const otpEsc = escapeHtml(msg.otpCode);
   const nowStr = new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
   const publicAppUrl = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
-  const logoSrc = escapeHtml(TAMI_EMAIL_LOGO_URL || (publicAppUrl ? `${publicAppUrl}/assets/tami-logo.png` : ''));
+  const logoSrc = escapeHtml(
+    publicAppUrl
+      ? `${publicAppUrl}/assets/aistudio/49c0bafb-69f9-4862-834e-dd856b2b79fa_632c9e01.png`
+      : TAMI_EMAIL_LOGO_FALLBACK
+  );
 
   let subject = 'Mã xác thực OTP Tami Chat';
   let badgeTitle = 'Xác thực bảo mật tài khoản';

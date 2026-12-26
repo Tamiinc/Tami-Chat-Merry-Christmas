@@ -10,11 +10,11 @@ import {
   firestoreGetDoc,
   firestoreRunQuery,
   firestoreSetDoc,
-  logServerError,
   logServerEvent,
+  mapCaughtServerError,
   requireAuthenticatedCaller,
   resolveFirestoreBearerToken,
-  TokenAuthError,
+  safeParseJsonObject,
 } from './firebaseServer.js';
 import type { ServerFunctionRequest, ServerFunctionResponse } from './livekitToken.js';
 import {
@@ -51,11 +51,7 @@ export type CloudProcessingMode = 'normal' | 'tcloud_plus';
 const CLOUD_KINDS = new Set<CloudItemKind>(['image', 'video', 'file', 'audio', 'link', 'text']);
 
 function parseBody(raw: unknown, bodyObj?: unknown): Record<string, any> {
-  if (bodyObj && typeof bodyObj === 'object') return bodyObj as Record<string, any>;
-  if (!raw) return {};
-  if (typeof raw === 'string') return JSON.parse(raw || '{}');
-  if (typeof raw === 'object') return raw as Record<string, any>;
-  return {};
+  return safeParseJsonObject(raw, bodyObj);
 }
 
 function isSafeId(id: string): boolean {
@@ -1538,14 +1534,6 @@ export async function handleCloudRequest(req: CloudFunctionRequest): Promise<Clo
       requestId,
     });
   } catch (err: any) {
-    if (err instanceof TokenAuthError) {
-      return createJsonResponse(err.status, {
-        ok: false,
-        error: err.message,
-        message: 'Vui lòng đăng nhập để truy cập Tami Cloud.',
-        requestId,
-      });
-    }
     if (err instanceof CloudinaryConfigError || err instanceof CloudinaryValidationError) {
       return createJsonResponse(err.status, {
         ok: false,
@@ -1554,12 +1542,13 @@ export async function handleCloudRequest(req: CloudFunctionRequest): Promise<Clo
         requestId,
       });
     }
-    logServerError('cloud_handler_error', err, { requestId, method });
-    return createJsonResponse(500, {
-      ok: false,
-      error: 'CLOUD_SERVER_ERROR',
-      message: err?.message || 'Lỗi máy chủ Tami Cloud.',
+    return mapCaughtServerError(err, {
       requestId,
+      event: 'cloud_handler_error',
+      defaultError: 'CLOUD_SERVER_ERROR',
+      defaultMessage: 'Lỗi máy chủ Tami Cloud.',
+      authMessage: 'Vui lòng đăng nhập để truy cập Tami Cloud.',
+      extraLog: { method },
     });
   }
 }

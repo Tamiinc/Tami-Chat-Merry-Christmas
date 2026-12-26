@@ -11,7 +11,9 @@ import {
   getServiceAccountCredentials,
   logServerError,
   logServerEvent,
+  mapCaughtServerError,
   requireAuthenticatedCaller,
+  safeParseJsonObject,
   TokenAuthError,
   type VerifiedFirebaseUser,
 } from './firebaseServer.js';
@@ -235,14 +237,7 @@ async function defaultResolveIpLocation(
 }
 
 function parseJsonBody(body?: string | null, bodyObj?: Record<string, any>): Record<string, any> {
-  if (bodyObj && typeof bodyObj === 'object') return bodyObj;
-  if (!body) return {};
-  try {
-    const parsed = JSON.parse(body);
-    return parsed && typeof parsed === 'object' ? parsed : {};
-  } catch {
-    throw new Error('INVALID_JSON');
-  }
+  return safeParseJsonObject(body, bodyObj);
 }
 
 export function createQrAuthHandlers(deps: QrAuthHandlerDeps = {}) {
@@ -667,15 +662,12 @@ export function createQrAuthHandlers(deps: QrAuthHandlerDeps = {}) {
 
       return createJsonResponse(400, { ok: false, error: 'UNKNOWN_QR_AUTH_ACTION', requestId });
     } catch (err: any) {
-      if (err instanceof TokenAuthError) {
-        return createJsonResponse(err.status, { ok: false, error: err.message, requestId });
-      }
-      logServerError('qr_auth_handler_error', err, { requestId, action });
-      return createJsonResponse(500, {
-        ok: false,
-        error: 'QR_AUTH_INTERNAL_ERROR',
-        message: 'Không thể xử lý yêu cầu đăng nhập QR lúc này.',
+      return mapCaughtServerError(err, {
         requestId,
+        event: 'qr_auth_handler_error',
+        defaultError: 'QR_AUTH_INTERNAL_ERROR',
+        defaultMessage: 'Không thể xử lý yêu cầu đăng nhập QR lúc này.',
+        extraLog: { action },
       });
     }
   };

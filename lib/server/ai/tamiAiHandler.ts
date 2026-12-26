@@ -33,10 +33,12 @@ import {
   firestoreGetDoc,
   firestoreRunQuery,
   firestoreSetDoc,
+  FirestoreRestError,
   getOptionalServiceAccountToken,
   isAdminCaller,
   logServerError,
   logServerEvent,
+  mapCaughtServerError,
   resolveFirestoreBearerToken,
   TokenAuthError,
   verifyFirebaseIdToken,
@@ -522,12 +524,12 @@ export async function handleTamiAiRequest(
         requestId,
       });
     } catch (err: any) {
-      logServerError('tami_ai_status_error', err, { requestId, uid: user.uid });
-      return createJsonResponse(500, {
-        ok: false,
-        error: 'STATUS_FETCH_FAILED',
-        message: 'Không thể tải trạng thái hạn mức Tami AI.',
+      return mapCaughtServerError(err, {
         requestId,
+        event: 'tami_ai_status_error',
+        defaultError: 'STATUS_FETCH_FAILED',
+        defaultMessage: 'Không thể tải trạng thái hạn mức Tami AI.',
+        extraLog: { uid: user.uid },
       });
     }
   }
@@ -543,16 +545,26 @@ export async function handleTamiAiRequest(
     action === 'plan_redeem'
   ) {
     if (method === 'GET' && action === 'plans') {
-      const entitlements = await getUserAiEntitlements(user.uid, callerIsAdmin);
-      const quota = await getUserAiQuotaSnapshot(user.uid, entitlements);
-      return createJsonResponse(200, {
-        ok: true,
-        isAdmin: callerIsAdmin,
-        entitlements,
-        plans: Object.values(TAMI_AI_PLANS),
-        quota,
-        requestId,
-      });
+      try {
+        const entitlements = await getUserAiEntitlements(user.uid, callerIsAdmin, accountUserData);
+        const quota = await getUserAiQuotaSnapshot(user.uid, entitlements);
+        return createJsonResponse(200, {
+          ok: true,
+          isAdmin: callerIsAdmin,
+          entitlements,
+          plans: Object.values(TAMI_AI_PLANS),
+          quota,
+          requestId,
+        });
+      } catch (err: any) {
+        return mapCaughtServerError(err, {
+          requestId,
+          event: 'tami_ai_plans_error',
+          defaultError: 'PLANS_FETCH_FAILED',
+          defaultMessage: 'Không thể tải thông tin gói Tami AI.',
+          extraLog: { uid: user.uid },
+        });
+      }
     }
 
     if (action === 'plan_redeem' && method === 'POST') {
@@ -925,12 +937,12 @@ export async function handleTamiAiRequest(
         await firestoreSetDoc(`${parent}/ai_conversations/${encodeURIComponent(convId)}`, docData, dbToken);
         return createJsonResponse(200, { ok: true, conversation: { id: convId, ...docData }, requestId });
       } catch (err: any) {
-        logServerError('tami_ai_conv_save_error', err, { requestId, uid: user.uid, convId });
-        return createJsonResponse(500, {
-          ok: false,
-          error: 'CONV_SAVE_FAILED',
-          message: 'Không thể lưu lịch sử trò chuyện lên máy chủ.',
+        return mapCaughtServerError(err, {
           requestId,
+          event: 'tami_ai_conv_save_error',
+          defaultError: 'CONV_SAVE_FAILED',
+          defaultMessage: 'Không thể lưu lịch sử trò chuyện lên máy chủ.',
+          extraLog: { uid: user.uid, convId },
         });
       }
     }
@@ -1392,9 +1404,17 @@ export async function handleTamiAiRequest(
   } catch (err: any) {
     const restoredQuota = await releaseAiQuotaTurn(user.uid, quotaModeBucket, entitlements).catch(() => null);
     logServerError('tami_ai_unhandled_error', err, { requestId, uid: user.uid, mode: requestedMode });
+    const statusCode =
+      err instanceof FirestoreRestError
+        ? err.httpStatus === 429
+          ? 429
+          : err.httpStatus >= 400
+            ? err.httpStatus
+            : 503
+        : 503;
     const errPayload = {
       ok: false,
-      error: 'AI_TEMPORARILY_UNAVAILABLE',
+      error: statusCode === 429 ? 'AI_QUOTA_RATE_LIMITED' : 'AI_TEMPORARILY_UNAVAILABLE',
       message: 'Tami AI hiện đang có lượng truy cập cao hoặc tạm gián đoạn. Bạn vui lòng thử lại sau giây lát (lượt hỏi của bạn không bị trừ).',
       ...(restoredQuota ? { quota: restoredQuota } : {}),
       requestId,
@@ -1404,6 +1424,6 @@ export async function handleTamiAiRequest(
       if (!res.writableEnded) res.end();
       return { statusCode: 200, headers: {}, body: '', handledStream: true };
     }
-    return createJsonResponse(500, errPayload);
+    return createJsonResponse(statusCode, errPayload);
   }
 }

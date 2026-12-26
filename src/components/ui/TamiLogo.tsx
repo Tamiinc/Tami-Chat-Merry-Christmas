@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 
-export const TAMI_OFFICIAL_LOGO_URL = '/assets/tami-tet-2027-logo.jpg';
+export const TAMI_OFFICIAL_LOGO_URL =
+  '/assets/aistudio/49c0bafb-69f9-4862-834e-dd856b2b79fa_632c9e01.png';
 
 interface TamiLogoProps {
   compact?: boolean;
@@ -28,7 +29,7 @@ export function TamiLogo({ compact = false, size = 'md', onClick }: TamiLogoProp
             setSrc('/assets/tami-logo.png');
           }
         }}
-        className={`${sizeClasses[size]} aspect-square object-cover rounded-[24%] shadow-sm border border-[#F59E0B]/35 shrink-0`}
+        className={`${sizeClasses[size]} aspect-square object-contain drop-shadow-[0_3px_10px_rgba(220,38,38,0.28)] shrink-0`}
         draggable={false}
       />
       {!compact && (

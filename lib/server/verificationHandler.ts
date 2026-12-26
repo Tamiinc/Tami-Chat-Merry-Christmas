@@ -14,7 +14,9 @@ import {
   logServerError,
   logServerEvent,
   requireAuthenticatedCaller,
+  RequestBodyError,
   resolveFirestoreBearerToken,
+  safeParseJsonObject,
   TokenAuthError,
   type FirestoreCommitWriteItem,
 } from './firebaseServer.js';
@@ -68,10 +70,7 @@ interface AuthDiagnosticState {
 }
 
 function parseBody(raw: unknown): Record<string, any> {
-  if (!raw) return {};
-  if (typeof raw === 'string') return JSON.parse(raw || '{}');
-  if (typeof raw === 'object') return raw as Record<string, any>;
-  return {};
+  return safeParseJsonObject(raw);
 }
 
 function getQueryParam(
@@ -2483,6 +2482,17 @@ export async function handleVerificationRequest(
       });
     }
 
+    if (err instanceof RequestBodyError || err instanceof SyntaxError) {
+      return buildDetailedErrorResponse({
+        statusCode: 400,
+        requestId,
+        error: 'INVALID_REQUEST_BODY',
+        message: 'Dữ liệu JSON gửi lên không hợp lệ.',
+        endpoint,
+        authState,
+      });
+    }
+
     if (err instanceof FirestoreRestError) {
       logServerError('verification_firestore_error', err, {
         requestId,
@@ -2495,29 +2505,41 @@ export async function handleVerificationRequest(
       });
 
       const mappedStatus =
-        err.httpStatus === 403
-          ? 403
-          : err.httpStatus === 409 || err.httpStatus === 412
-            ? 409
-            : err.httpStatus === 404
-              ? 404
-              : err.httpStatus >= 400 && err.httpStatus < 500
-                ? err.httpStatus
-                : 502;
+        err.httpStatus === 429
+          ? 429
+          : err.httpStatus === 403
+            ? 403
+            : err.httpStatus === 409 || err.httpStatus === 412
+              ? 409
+              : err.httpStatus === 404
+                ? 404
+                : err.httpStatus === 408 || err.httpStatus >= 500
+                  ? 503
+                  : err.httpStatus >= 400 && err.httpStatus < 500
+                    ? err.httpStatus
+                    : 503;
 
       return buildDetailedErrorResponse({
         statusCode: mappedStatus,
         requestId,
         error:
-          mappedStatus === 403
-            ? 'FIRESTORE_PERMISSION_DENIED'
-            : mappedStatus === 409
-              ? 'FIRESTORE_CONFLICT'
-              : `FIRESTORE_${err.dbStatus}`,
+          mappedStatus === 429
+            ? 'FIRESTORE_QUOTA_EXCEEDED'
+            : mappedStatus === 403
+              ? 'FIRESTORE_PERMISSION_DENIED'
+              : mappedStatus === 409
+                ? 'FIRESTORE_CONFLICT'
+                : mappedStatus === 503
+                  ? 'FIRESTORE_UNAVAILABLE'
+                  : `FIRESTORE_${err.dbStatus}`,
         message:
-          mappedStatus === 403
-            ? 'Cơ sở dữ liệu từ chối quyền ghi/đọc (PERMISSION_DENIED) khi đăng ký hoặc cập nhật mã kích hoạt.'
-            : `Lỗi cơ sở dữ liệu Firestore (${err.dbStatus}): ${err.dbMessage}`,
+          mappedStatus === 429
+            ? 'Hệ thống cơ sở dữ liệu đang đạt giới hạn tạm thời. Vui lòng thử lại sau ít phút.'
+            : mappedStatus === 403
+              ? 'Cơ sở dữ liệu từ chối quyền ghi/đọc (PERMISSION_DENIED) khi đăng ký hoặc cập nhật mã kích hoạt.'
+              : mappedStatus === 503
+                ? 'Kết nối cơ sở dữ liệu Firestore tạm thời gián đoạn, vui lòng thử lại sau giây lát.'
+                : `Lỗi cơ sở dữ liệu Firestore (${err.dbStatus}): ${err.dbMessage}`,
         endpoint,
         dbStatus: err.dbStatus,
         dbMessage: err.dbMessage,
@@ -2526,6 +2548,25 @@ export async function handleVerificationRequest(
           mappedStatus === 403
             ? 'Đảm bảo firestore.rules mới nhất đã được deploy lên Firebase project (firebase deploy --only firestore:rules) hoặc cấu hình biến môi trường FIREBASE_SERVICE_ACCOUNT_JSON cho máy chủ.'
             : null,
+      });
+    }
+
+    const errName = err instanceof Error ? err.name : '';
+    const errMsg = err instanceof Error ? err.message : String(err || '');
+    if (
+      errName === 'AbortError' ||
+      /fetch failed|ETIMEDOUT|ECONNRESET|ENOTFOUND|ECONNREFUSED|UND_ERR|network|timeout/i.test(errMsg)
+    ) {
+      logServerError('verification_upstream_error', err, { requestId, method, endpoint, authState });
+      return buildDetailedErrorResponse({
+        statusCode: 503,
+        requestId,
+        error: 'SERVICE_TEMPORARILY_UNAVAILABLE',
+        message: 'Kết nối dịch vụ tạm thời gián đoạn, vui lòng thử lại sau giây lát.',
+        endpoint,
+        dbStatus: 'UNAVAILABLE',
+        dbMessage: errMsg || null,
+        authState,
       });
     }
 

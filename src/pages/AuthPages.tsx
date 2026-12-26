@@ -406,18 +406,13 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
                   setLogoSrc('/assets/tami-logo.png');
                 }
               }}
-              className="w-10 h-10 object-cover rounded-[24%] border border-[#F59E0B]/40 shadow-md shrink-0"
+              className="w-11 h-11 object-contain drop-shadow-[0_4px_12px_rgba(220,38,38,0.35)] shrink-0"
               draggable={false}
             />
             <div>
-              <div className="flex items-center gap-1.5">
-                <h1 className="text-lg font-black tracking-tight tami-gradient-text leading-tight">
-                  Tami ID
-                </h1>
-                <span className="text-[10px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-gradient-to-r from-[#DC2626]/20 to-[#F59E0B]/25 border border-[#F59E0B]/35 text-[#FBBF24]">
-                  Tết 2027
-                </span>
-              </div>
+              <h1 className="text-lg font-black tracking-tight tami-gradient-text leading-tight">
+                Tami ID
+              </h1>
               <p className="text-xs text-[var(--tami-text-muted)] font-medium">
                 {mode === 'login'
                   ? 'Đăng nhập Tami Chat'
@@ -497,7 +492,7 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
                       <StyledTetQrCanvas
                         value={qrLoginUrl}
                         size={204}
-                        ariaLabel="Mã QR đăng nhập Tami ID Tết 2027"
+                        ariaLabel="Mã QR đăng nhập Tami ID"
                       />
                     ) : (
                       <div className="w-[204px] h-[204px] flex flex-col items-center justify-center gap-2 text-slate-700 px-3">

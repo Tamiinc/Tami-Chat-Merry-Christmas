@@ -1,8 +1,10 @@
 import { AccessToken } from 'livekit-server-sdk';
 import {
   assertActiveAccountServer,
+  createRequestId,
+  mapCaughtServerError,
   resolveFirestoreBearerToken,
-  TokenAuthError as FirebaseTokenAuthError,
+  safeParseJsonObject,
   verifyFirebaseIdToken as verifySharedFirebaseIdToken,
 } from './firebaseServer.js';
 
@@ -143,16 +145,7 @@ export async function handleLiveKitTokenRequest(
     const dbToken = await resolveFirestoreBearerToken(idToken);
     await assertActiveAccountServer(verifiedUser.uid, dbToken, verifiedUser);
 
-    let parsedBody: Record<string, unknown>;
-    try {
-      parsedBody = event.body ? (JSON.parse(event.body) as Record<string, unknown>) : {};
-    } catch {
-      return {
-        statusCode: 400,
-        headers: NO_STORE_HEADERS,
-        body: JSON.stringify({ error: 'INVALID_REQUEST_BODY' }),
-      };
-    }
+    const parsedBody = safeParseJsonObject(event.body);
 
     const { callId, roomName, participantName } = parsedBody;
 
@@ -221,18 +214,11 @@ export async function handleLiveKitTokenRequest(
       body: JSON.stringify({ token, wsUrl, identity: verifiedUser.uid }),
     };
   } catch (err: unknown) {
-    if (err instanceof FirebaseTokenAuthError) {
-      return {
-        statusCode: err.status,
-        headers: NO_STORE_HEADERS,
-        body: JSON.stringify({ error: err.message || 'UNAUTHORIZED' }),
-      };
-    }
-
-    return {
-      statusCode: 500,
-      headers: NO_STORE_HEADERS,
-      body: JSON.stringify({ error: 'SERVER_ERROR' }),
-    };
+    return mapCaughtServerError(err, {
+      requestId: createRequestId(),
+      event: 'livekit_token_error',
+      defaultError: 'SERVER_ERROR',
+      defaultMessage: 'Không thể khởi tạo phiên gọi LiveKit.',
+    });
   }
 }

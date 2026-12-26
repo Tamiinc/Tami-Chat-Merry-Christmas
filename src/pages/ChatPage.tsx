@@ -5684,7 +5684,7 @@ export function ChatPage() {
 
             <div className="grid grid-cols-1 gap-2.5">
               {[
-                { id: 'gradient', name: 'Tết 2027 Đỏ – Vàng Kim (Tami Liquid Glass)', desc: 'Chuyển sắc đặc trưng Tami', sampleClass: 'bg-gradient-to-br from-[#DC2626]/38 via-[#EA580C]/26 to-[#FACC15]/34 border border-white/20 text-[var(--tami-text-primary)]' },
+                { id: 'gradient', name: 'Đỏ – Vàng Kim (Tami Liquid Glass)', desc: 'Chuyển sắc đặc trưng Tami', sampleClass: 'bg-gradient-to-br from-[#DC2626]/38 via-[#EA580C]/26 to-[#FACC15]/34 border border-white/20 text-[var(--tami-text-primary)]' },
                 { id: 'emerald', name: 'Xanh ngọc (Emerald)', desc: 'Thanh lịch, hiện đại', sampleClass: 'bg-emerald-600 text-white border border-amber-500/30' },
                 { id: 'indigo', name: 'Xanh dương (Indigo)', desc: 'Chuyên nghiệp, sâu lắng', sampleClass: 'bg-indigo-600 text-white border border-indigo-500/30' },
                 { id: 'amber', name: 'Vàng hổ phách (Amber)', desc: 'Ấm áp, nổi bật', sampleClass: 'bg-amber-600 text-white border border-amber-500/30' },

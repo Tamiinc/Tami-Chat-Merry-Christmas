@@ -2067,8 +2067,20 @@ export async function handleAiRouterRequest(
       text: 'Chưa cấu hình khóa API AI trên máy chủ.',
     });
   } catch (err: any) {
-    const code = err?.message || 'AI_SERVER_ERROR';
-    const status = typeof err?.status === 'number' ? err.status : 500;
+    const code = String(err?.message || 'AI_SERVER_ERROR');
+    let status = typeof err?.status === 'number' && err.status >= 400 && err.status <= 599 ? err.status : 500;
+    if (status === 500) {
+      if (err?.name === 'RequestBodyError' || err instanceof SyntaxError) {
+        status = 400;
+      } else if (/429|RESOURCE_EXHAUSTED|quota|rate.?limit/i.test(code)) {
+        status = 429;
+      } else if (
+        err?.name === 'AbortError' ||
+        /fetch failed|ETIMEDOUT|ECONNRESET|ENOTFOUND|ECONNREFUSED|UND_ERR|timeout|network/i.test(code)
+      ) {
+        status = 503;
+      }
+    }
     logServerError('ai_request_failed', err, { requestId, tool, status });
 
     if (code === 'IMAGE_MODEL_KEY_REQUIRED') {
@@ -2096,9 +2108,13 @@ export async function handleAiRouterRequest(
       message:
         status === 400
           ? code
-          : status === 504
-            ? 'Yêu cầu AI vượt quá thời gian xử lý (Timeout). Vui lòng thử lại.'
-            : 'Không thể hoàn tất yêu cầu AI từ máy chủ. Vui lòng kiểm tra khóa API hoặc thử lại sau.',
+          : status === 429
+            ? 'Dịch vụ AI đang quá tải hoặc chạm giới hạn tạm thời. Vui lòng thử lại sau ít giây.'
+            : status === 504
+              ? 'Yêu cầu AI vượt quá thời gian xử lý (Timeout). Vui lòng thử lại.'
+              : status === 503
+                ? 'Kết nối tới dịch vụ AI tạm thời gián đoạn. Vui lòng thử lại sau giây lát.'
+                : 'Không thể hoàn tất yêu cầu AI từ máy chủ. Vui lòng kiểm tra khóa API hoặc thử lại sau.',
       text: status === 400 ? code : 'Không thể hoàn tất yêu cầu AI từ máy chủ.',
     });
   }

@@ -3,10 +3,10 @@ import {
   createJsonResponse,
   createRequestId,
   firestoreGetDoc,
-  logServerError,
+  mapCaughtServerError,
   requireAuthenticatedCaller,
   resolveFirestoreBearerToken,
-  TokenAuthError,
+  safeParseJsonObject,
 } from './firebaseServer.js';
 import type { ServerFunctionRequest, ServerFunctionResponse } from './livekitToken.js';
 
@@ -18,14 +18,7 @@ const PRESENCE_STALE_MS = 65_000;
 export type ServerCallAvailability = 'online' | 'busy' | 'unavailable';
 
 function parseBody(raw: unknown): Record<string, unknown> {
-  if (!raw) return {};
-  if (typeof raw === 'string') {
-    return JSON.parse(raw || '{}') as Record<string, unknown>;
-  }
-  if (typeof raw === 'object') {
-    return raw as Record<string, unknown>;
-  }
-  return {};
+  return safeParseJsonObject(raw);
 }
 
 /**
@@ -159,10 +152,11 @@ export async function handleCallAvailabilityRequest(
       source: 'server_presence',
     });
   } catch (err: unknown) {
-    if (err instanceof TokenAuthError) {
-      return createJsonResponse(err.status, { error: err.message, requestId });
-    }
-    logServerError('call_availability_failed', err, { requestId });
-    return createJsonResponse(500, { error: 'SERVER_ERROR', requestId });
+    return mapCaughtServerError(err, {
+      requestId,
+      event: 'call_availability_failed',
+      defaultError: 'SERVER_ERROR',
+      defaultMessage: 'Không thể kiểm tra trạng thái cuộc gọi.',
+    });
   }
 }

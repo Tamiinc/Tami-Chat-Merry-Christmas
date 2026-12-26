@@ -13,9 +13,10 @@ import {
   getOptionalServiceAccountToken,
   logServerError,
   logServerEvent,
+  mapCaughtServerError,
   requireAuthenticatedCaller,
   resolveFirestoreBearerToken,
-  TokenAuthError,
+  safeParseJsonObject,
   verifyFirebaseIdToken,
 } from './firebaseServer.js';
 import type { ServerFunctionRequest, ServerFunctionResponse } from './livekitToken.js';
@@ -31,10 +32,7 @@ const ALLOWED_VISIBILITIES = new Set(['public', 'followers', 'friends', 'private
 const ALLOWED_STATUSES = new Set(['active', 'archived', 'deleted']);
 
 function parseBody(raw: unknown): Record<string, any> {
-  if (!raw) return {};
-  if (typeof raw === 'string') return JSON.parse(raw || '{}');
-  if (typeof raw === 'object') return raw as Record<string, any>;
-  return {};
+  return safeParseJsonObject(raw);
 }
 
 function sanitizeJournalMedia(media: unknown): Array<Record<string, unknown>> {
@@ -810,18 +808,13 @@ export async function handleJournalsRequest(
 
     return createJsonResponse(405, { requestId, error: 'METHOD_NOT_ALLOWED' });
   } catch (err: any) {
-    if (err instanceof TokenAuthError) {
-      return createJsonResponse(err.status, {
-        requestId,
-        error: err.message,
-        message: 'Vui lòng đăng nhập để thực hiện thao tác nhật ký.',
-      });
-    }
-    logServerError('journals_handler_error', err, { requestId, method });
-    return createJsonResponse(500, {
+    return mapCaughtServerError(err, {
       requestId,
-      error: 'JOURNALS_SERVER_ERROR',
-      message: err?.message || 'Lỗi máy chủ khi xử lý nhật ký.',
+      event: 'journals_handler_error',
+      defaultError: 'JOURNALS_SERVER_ERROR',
+      defaultMessage: 'Lỗi máy chủ khi xử lý nhật ký.',
+      authMessage: 'Vui lòng đăng nhập để thực hiện thao tác nhật ký.',
+      extraLog: { method },
     });
   }
 }

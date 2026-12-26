@@ -6,8 +6,13 @@ import {
   deleteHeliumTask,
   type HeliumServerTask,
 } from './heliumTaskRunner.js';
-import { verifyFirebaseIdToken, createJsonResponse } from '../firebaseServer.js';
-import { httpStatusToVatCode } from '../../shared/vatErrors.js';
+import {
+  verifyFirebaseIdToken,
+  createJsonResponse,
+  createRequestId,
+  mapCaughtServerError,
+  safeParseJsonObject,
+} from '../firebaseServer.js';
 
 async function resolveUserFromRequest(req: Request): Promise<{ uid: string; email?: string }> {
   const authHeader = req.headers.authorization;
@@ -81,7 +86,7 @@ export async function handleHeliumTasksRequest(req: Request, res: Response): Pro
     }
 
     if (method === 'POST') {
-      const body = req.body || {};
+      const body = safeParseJsonObject(req.body);
       const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
       const title = typeof body.title === 'string' ? body.title.trim() : undefined;
 
@@ -144,12 +149,12 @@ export async function handleHeliumTasksRequest(req: Request, res: Response): Pro
       message: `Phương thức ${method} không được hỗ trợ.`,
     });
     res.status(resp.statusCode).send(resp.body);
-  } catch (err: any) {
-    const resp = createJsonResponse(500, {
-      ok: false,
-      vatCode: 'VAT-500',
-      error: 'HELIUM_TASK_HANDLER_ERROR',
-      message: err?.message || 'Lỗi xử lý tác vụ trên máy chủ.',
+  } catch (err: unknown) {
+    const resp = mapCaughtServerError(err, {
+      requestId: createRequestId(),
+      event: 'helium_task_handler_error',
+      defaultError: 'HELIUM_TASK_HANDLER_ERROR',
+      defaultMessage: 'Lỗi xử lý tác vụ trên máy chủ.',
     });
     res.status(resp.statusCode).send(resp.body);
   }

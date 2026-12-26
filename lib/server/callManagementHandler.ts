@@ -2,15 +2,14 @@ import {
   assertActiveAccountServer,
   createJsonResponse,
   createRequestId,
-  firestoreCreateDoc,
   firestoreGetDoc,
+  firestoreCreateDoc,
   firestoreSetDoc,
-  FirestoreRestError,
-  logServerError,
   logServerEvent,
+  mapCaughtServerError,
   requireAuthenticatedCaller,
   resolveFirestoreBearerToken,
-  TokenAuthError,
+  safeParseJsonObject,
 } from './firebaseServer.js';
 import type { ServerFunctionRequest, ServerFunctionResponse } from './livekitToken.js';
 import {
@@ -44,20 +43,6 @@ const SAFE_UID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
 const PRESENCE_STALE_MS = 65_000;
 const CALL_INVITE_MAX_AGE_MS = 125_000;
 const TERMINAL_CALL_STATUSES = new Set(['ended', 'rejected', 'missed', 'busy', 'failed']);
-
-function parseBody(raw: unknown, bodyObj?: unknown): Record<string, unknown> {
-  if (bodyObj && typeof bodyObj === 'object' && !Buffer.isBuffer(bodyObj)) {
-    return bodyObj as Record<string, unknown>;
-  }
-  if (!raw) return {};
-  if (typeof raw === 'string') {
-    return JSON.parse(raw || '{}') as Record<string, unknown>;
-  }
-  if (typeof raw === 'object') {
-    return raw as Record<string, unknown>;
-  }
-  return {};
-}
 
 export async function handleCallManagementRequest(
   event: ServerFunctionRequest & {
@@ -106,14 +91,8 @@ export async function handleCallManagementRequest(
     const dbToken = await resolveFirestoreBearerToken(idToken);
     await assertActiveAccountServer(caller.uid, dbToken, caller);
 
-    let parsedBody: Record<string, unknown> = {};
-    if (event.httpMethod === 'POST') {
-      try {
-        parsedBody = parseBody(event.body, event.bodyObj);
-      } catch {
-        return createJsonResponse(400, { error: 'INVALID_REQUEST_BODY', requestId });
-      }
-    }
+    const parsedBody =
+      event.httpMethod === 'POST' ? safeParseJsonObject(event.body, event.bodyObj) : {};
 
     if (event.action === 'ice-config') {
       const callId =
@@ -612,28 +591,11 @@ export async function handleCallManagementRequest(
       iceConfig,
     });
   } catch (err: unknown) {
-    if (err instanceof TokenAuthError) {
-      return createJsonResponse(err.status, { error: err.message, requestId });
-    }
-    if (err instanceof FirestoreRestError) {
-      const code =
-        err.httpStatus === 403
-          ? 'PERMISSION_DENIED'
-          : err.httpStatus === 408 || err.httpStatus === 504
-            ? 'DEADLINE_EXCEEDED'
-            : 'FIRESTORE_UNAVAILABLE';
-      logServerError('call_management_firestore_error', err, {
-        requestId,
-        httpStatus: err.httpStatus,
-        dbStatus: err.dbStatus,
-      });
-      return createJsonResponse(err.httpStatus >= 400 ? err.httpStatus : 500, {
-        error: code,
-        message: err.dbMessage || err.message,
-        requestId,
-      });
-    }
-    logServerError('call_management_error', err, { requestId });
-    return createJsonResponse(500, { error: 'SERVER_ERROR', requestId });
+    return mapCaughtServerError(err, {
+      requestId,
+      event: 'call_management_error',
+      defaultError: 'SERVER_ERROR',
+      defaultMessage: 'Không thể xử lý yêu cầu cuộc gọi từ máy chủ.',
+    });
   }
 }

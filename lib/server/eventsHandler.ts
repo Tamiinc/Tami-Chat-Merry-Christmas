@@ -10,11 +10,11 @@ import {
   firestoreRunQuery,
   firestoreSetDoc,
   getOptionalServiceAccountToken,
-  logServerError,
   logServerEvent,
+  mapCaughtServerError,
   requireAuthenticatedCaller,
   resolveFirestoreBearerToken,
-  TokenAuthError,
+  safeParseJsonObject,
   verifyFirebaseIdToken,
 } from './firebaseServer.js';
 import type { ServerFunctionRequest, ServerFunctionResponse } from './livekitToken.js';
@@ -28,10 +28,7 @@ const ALLOWED_EVENT_VISIBILITY = new Set(['public', 'followers']);
 const ALLOWED_EVENT_STATUS = new Set(['active', 'cancelled']);
 
 function parseBody(raw: unknown): Record<string, any> {
-  if (!raw) return {};
-  if (typeof raw === 'string') return JSON.parse(raw || '{}');
-  if (typeof raw === 'object') return raw as Record<string, any>;
-  return {};
+  return safeParseJsonObject(raw);
 }
 
 function canViewEvent(
@@ -478,18 +475,13 @@ export async function handleEventsRequest(
 
     return createJsonResponse(405, { requestId, error: 'METHOD_NOT_ALLOWED' });
   } catch (err: any) {
-    if (err instanceof TokenAuthError) {
-      return createJsonResponse(err.status, {
-        requestId,
-        error: err.message,
-        message: 'Vui lòng đăng nhập để thực hiện thao tác sự kiện.',
-      });
-    }
-    logServerError('events_handler_error', err, { requestId, method });
-    return createJsonResponse(500, {
+    return mapCaughtServerError(err, {
       requestId,
-      error: 'EVENTS_SERVER_ERROR',
-      message: err?.message || 'Lỗi máy chủ khi xử lý sự kiện.',
+      event: 'events_handler_error',
+      defaultError: 'EVENTS_SERVER_ERROR',
+      defaultMessage: 'Lỗi máy chủ khi xử lý sự kiện.',
+      authMessage: 'Vui lòng đăng nhập để thực hiện thao tác sự kiện.',
+      extraLog: { method },
     });
   }
 }

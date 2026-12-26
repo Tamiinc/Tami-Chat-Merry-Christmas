@@ -60,6 +60,50 @@ export class TokenAuthError extends Error {
   }
 }
 
+export class RequestBodyError extends Error {
+  status: number;
+  constructor(code = 'INVALID_JSON_BODY', status = 400) {
+    super(code);
+    this.name = 'RequestBodyError';
+    this.status = status;
+  }
+}
+
+export function safeParseJsonObject(raw: unknown, bodyObj?: unknown): Record<string, any> {
+  if (bodyObj && typeof bodyObj === 'object' && !Buffer.isBuffer(bodyObj)) {
+    return bodyObj as Record<string, any>;
+  }
+  if (!raw) return {};
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed) return {};
+    try {
+      const parsed = JSON.parse(trimmed);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+        ? (parsed as Record<string, any>)
+        : {};
+    } catch {
+      throw new RequestBodyError('INVALID_JSON_BODY', 400);
+    }
+  }
+  if (Buffer.isBuffer(raw)) {
+    const trimmed = raw.toString('utf8').trim();
+    if (!trimmed) return {};
+    try {
+      const parsed = JSON.parse(trimmed);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+        ? (parsed as Record<string, any>)
+        : {};
+    } catch {
+      throw new RequestBodyError('INVALID_JSON_BODY', 400);
+    }
+  }
+  if (typeof raw === 'object' && !Array.isArray(raw)) {
+    return raw as Record<string, any>;
+  }
+  return {};
+}
+
 export class FirestoreRestError extends Error {
   httpStatus: number;
   operation: string;
@@ -704,6 +748,12 @@ export function encodeFirestoreFields(obj: Record<string, unknown>): Record<stri
   return fields;
 }
 
+const readDocCache = new Map<
+  string,
+  { expiresAtMs: number; value: { exists: boolean; id: string; data: Record<string, any> | null; updateTime: string | null } }
+>();
+const MAX_READ_DOC_CACHE_SIZE = 400;
+
 export async function firestoreGetDoc(
   docPath: string,
   authToken?: string | null
@@ -731,6 +781,37 @@ export async function firestoreGetDoc(
     data: parsed?.data || null,
     updateTime: typeof json?.updateTime === 'string' ? json.updateTime : null,
   };
+}
+
+export async function firestoreGetDocCached(
+  docPath: string,
+  authToken?: string | null,
+  ttlMs = 45_000
+): Promise<{ exists: boolean; id: string; data: Record<string, any> | null; updateTime: string | null }> {
+  const now = Date.now();
+  const cached = readDocCache.get(docPath);
+  if (cached && cached.expiresAtMs > now) {
+    return cached.value;
+  }
+  try {
+    const fresh = await firestoreGetDoc(docPath, authToken);
+    if (readDocCache.size >= MAX_READ_DOC_CACHE_SIZE) {
+      const oldestKey = readDocCache.keys().next().value;
+      if (oldestKey) readDocCache.delete(oldestKey);
+    }
+    readDocCache.set(docPath, { expiresAtMs: now + ttlMs, value: fresh });
+    return fresh;
+  } catch (err) {
+    // Graceful stale cache fallback on Firestore quota/transient failure
+    if (
+      cached &&
+      err instanceof FirestoreRestError &&
+      (err.httpStatus === 429 || err.httpStatus === 503 || err.httpStatus === 504)
+    ) {
+      return cached.value;
+    }
+    throw err;
+  }
 }
 
 export async function firestoreSetDoc(
@@ -983,4 +1064,111 @@ export function createJsonResponse(
     },
     body: JSON.stringify(enrichedPayload),
   };
+}
+
+export function mapCaughtServerError(
+  err: unknown,
+  opts: {
+    requestId: string;
+    event: string;
+    defaultError: string;
+    defaultMessage: string;
+    authMessage?: string;
+    extraLog?: Record<string, unknown>;
+  }
+) {
+  if (err instanceof TokenAuthError) {
+    return createJsonResponse(err.status, {
+      ok: false,
+      requestId: opts.requestId,
+      error: err.message,
+      message: opts.authMessage || 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.',
+    });
+  }
+
+  if (err instanceof RequestBodyError || err instanceof SyntaxError) {
+    return createJsonResponse(400, {
+      ok: false,
+      requestId: opts.requestId,
+      error: 'INVALID_JSON_BODY',
+      message: 'Dữ liệu gửi lên không đúng định dạng JSON.',
+    });
+  }
+
+  if (err instanceof FirestoreRestError) {
+    const rawStatus = err.httpStatus;
+    let statusCode = 503;
+    let errorCode = 'FIRESTORE_UNAVAILABLE';
+    let message = 'Kết nối cơ sở dữ liệu tạm thời gián đoạn, vui lòng thử lại sau giây lát.';
+
+    if (rawStatus === 429) {
+      statusCode = 429;
+      errorCode = 'FIRESTORE_QUOTA_EXCEEDED';
+      message = 'Hệ thống dữ liệu đang đạt giới hạn truy cập tạm thời, vui lòng thử lại sau ít phút.';
+    } else if (rawStatus === 401) {
+      statusCode = 401;
+      errorCode = 'FIRESTORE_UNAUTHORIZED';
+      message = opts.authMessage || 'Phiên xác thực đã hết hạn, vui lòng đăng nhập lại.';
+    } else if (rawStatus === 403) {
+      statusCode = 403;
+      errorCode = 'FIRESTORE_PERMISSION_DENIED';
+      message = 'Bạn không có quyền thực hiện thao tác dữ liệu này.';
+    } else if (rawStatus === 404) {
+      statusCode = 404;
+      errorCode = 'RESOURCE_NOT_FOUND';
+      message = 'Không tìm thấy dữ liệu được yêu cầu.';
+    } else if (rawStatus === 409 || rawStatus === 412) {
+      statusCode = 409;
+      errorCode = 'RESOURCE_CONFLICT';
+      message = 'Dữ liệu đang có xung đột cập nhật, vui lòng tải lại và thử lại.';
+    } else if (rawStatus === 400) {
+      statusCode = 400;
+      errorCode = 'INVALID_DATABASE_REQUEST';
+      message = err.dbMessage || 'Tham số truy vấn dữ liệu không hợp lệ.';
+    }
+
+    logServerError(`${opts.event}_firestore`, err, {
+      requestId: opts.requestId,
+      httpStatus: rawStatus,
+      dbStatus: err.dbStatus,
+      ...opts.extraLog,
+    });
+
+    return createJsonResponse(statusCode, {
+      ok: false,
+      requestId: opts.requestId,
+      error: errorCode,
+      message,
+    });
+  }
+
+  const errName = err instanceof Error ? err.name : '';
+  const errMsg = err instanceof Error ? err.message : String(err || '');
+  if (
+    errName === 'AbortError' ||
+    /fetch failed|ETIMEDOUT|ECONNRESET|ENOTFOUND|ECONNREFUSED|UND_ERR|network|timeout/i.test(errMsg)
+  ) {
+    logServerError(`${opts.event}_upstream`, err, {
+      requestId: opts.requestId,
+      ...opts.extraLog,
+    });
+    return createJsonResponse(503, {
+      ok: false,
+      requestId: opts.requestId,
+      error: 'SERVICE_TEMPORARILY_UNAVAILABLE',
+      message: 'Kết nối dịch vụ tạm thời gián đoạn, vui lòng thử lại sau giây lát.',
+    });
+  }
+
+  logServerError(opts.event, err, {
+    requestId: opts.requestId,
+    ...opts.extraLog,
+  });
+
+  return createJsonResponse(500, {
+    ok: false,
+    requestId: opts.requestId,
+    error: opts.defaultError,
+    message: errMsg || opts.defaultMessage,
+  });
 }

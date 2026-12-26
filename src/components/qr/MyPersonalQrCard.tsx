@@ -181,7 +181,7 @@ export function MyPersonalQrCard({
 
       ctx.fillStyle = 'rgba(255, 255, 255, 0.86)';
       ctx.font = '600 23px Quicksand, sans-serif';
-      ctx.fillText('Quét bằng máy ảnh hoặc Tami Chat để kết bạn · Tết 2027', W / 2, qrY + qrBoxSize + 58);
+      ctx.fillText('Quét bằng máy ảnh hoặc Tami Chat để kết bạn', W / 2, qrY + qrBoxSize + 58);
 
       const link = document.createElement('a');
       link.download = `tami-qr-${handle}.png`;

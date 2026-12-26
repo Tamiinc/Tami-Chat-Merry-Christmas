@@ -7,13 +7,16 @@ import {
   firestoreCreateDoc,
   firestoreDeleteDoc,
   firestoreGetDoc,
+  firestoreGetDocCached,
   firestoreRunQuery,
   firestoreSetDoc,
+  FirestoreRestError,
   logServerError,
   logServerEvent,
+  mapCaughtServerError,
   requireAuthenticatedCaller,
   resolveFirestoreBearerToken,
-  TokenAuthError,
+  safeParseJsonObject,
   verifyFirebaseIdToken,
 } from './firebaseServer.js';
 import type { ServerFunctionRequest, ServerFunctionResponse } from './livekitToken.js';
@@ -25,16 +28,12 @@ import {
 import { getProfileOperatorPermission } from './profileAuthHelper.js';
 
 const ALLOWED_PRIVACIES = new Set(['public', 'followers', 'private']);
+const PUBLIC_POSTS_CACHE_TTL_MS = 15_000;
+const STALE_POSTS_FALLBACK_MAX_AGE_MS = 15 * 60_000;
+const postsFeedCache = new Map<string, { cachedAtMs: number; posts: Array<Record<string, any>> }>();
 
 function parseBody(raw: unknown): Record<string, any> {
-  if (!raw) return {};
-  if (typeof raw === 'string') {
-    return JSON.parse(raw || '{}');
-  }
-  if (typeof raw === 'object') {
-    return raw as Record<string, any>;
-  }
-  return {};
+  return safeParseJsonObject(raw);
 }
 
 function sanitizeMediaArray(media: unknown): Array<Record<string, unknown>> {
@@ -145,21 +144,46 @@ export async function handlePostsRequest(
           viewerUid = null;
         }
       }
+      const cacheKey = viewerUid || '__public__';
+      const cachedFeed = postsFeedCache.get(cacheKey) || postsFeedCache.get('__public__');
+      if (cachedFeed && Date.now() - cachedFeed.cachedAtMs < PUBLIC_POSTS_CACHE_TTL_MS && viewerUid === null) {
+        return createJsonResponse(200, { requestId, posts: cachedFeed.posts });
+      }
+
       const dbToken = await resolveFirestoreBearerToken(bearer || undefined);
-      const rows = await firestoreRunQuery(
-        {
-          from: [{ collectionId: 'posts' }],
-          where: {
-            fieldFilter: {
-              field: { fieldPath: 'privacy' },
-              op: 'EQUAL',
-              value: { stringValue: 'public' },
+      let rows: Array<{ id: string; data: Record<string, any> }> = [];
+      try {
+        rows = await firestoreRunQuery(
+          {
+            from: [{ collectionId: 'posts' }],
+            where: {
+              fieldFilter: {
+                field: { fieldPath: 'privacy' },
+                op: 'EQUAL',
+                value: { stringValue: 'public' },
+              },
             },
+            limit: 30,
           },
-          limit: 30,
-        },
-        dbToken
-      );
+          dbToken
+        );
+      } catch (queryErr: unknown) {
+        if (
+          queryErr instanceof FirestoreRestError &&
+          (queryErr.httpStatus === 429 || queryErr.httpStatus === 503 || queryErr.httpStatus === 504)
+        ) {
+          const fallbackPosts =
+            cachedFeed && Date.now() - cachedFeed.cachedAtMs < STALE_POSTS_FALLBACK_MAX_AGE_MS
+              ? cachedFeed.posts
+              : [];
+          return createJsonResponse(200, {
+            requestId,
+            posts: fallbackPosts,
+            degraded: true,
+          });
+        }
+        throw queryErr;
+      }
 
       let ownRows: Array<{ id: string; data: Record<string, any> }> = [];
       if (viewerUid && dbToken) {
@@ -190,9 +214,10 @@ export async function handlePostsRequest(
       const activeAuthorSet = new Set<string>();
       await Promise.all(
         authorIds.map(async (aid) => {
-          const prof = await firestoreGetDoc(
+          const prof = await firestoreGetDocCached(
             `public_profiles/${encodeURIComponent(aid)}`,
-            dbToken
+            dbToken,
+            60_000
           ).catch(() => ({ exists: false, data: null }));
           const status = String(prof.data?.account_status || 'active');
           if (!prof.exists || status === 'active') {
@@ -203,6 +228,11 @@ export async function handlePostsRequest(
       const posts = candidatePosts
         .filter((p) => activeAuthorSet.has(String(p.authorId || '')))
         .sort((a, b) => Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0));
+
+      postsFeedCache.set(cacheKey, { cachedAtMs: Date.now(), posts });
+      if (!viewerUid) {
+        postsFeedCache.set('__public__', { cachedAtMs: Date.now(), posts });
+      }
 
       return createJsonResponse(200, { requestId, posts });
     }
@@ -436,18 +466,13 @@ export async function handlePostsRequest(
 
     return createJsonResponse(405, { requestId, error: 'METHOD_NOT_ALLOWED' });
   } catch (err: any) {
-    if (err instanceof TokenAuthError) {
-      return createJsonResponse(err.status, {
-        requestId,
-        error: err.message,
-        message: 'Vui lòng đăng nhập để thực hiện thao tác bài viết.',
-      });
-    }
-    logServerError('posts_handler_error', err, { requestId, method });
-    return createJsonResponse(500, {
+    return mapCaughtServerError(err, {
       requestId,
-      error: 'POSTS_SERVER_ERROR',
-      message: err?.message || 'Lỗi máy chủ khi xử lý bài viết.',
+      event: 'posts_handler_error',
+      defaultError: 'POSTS_SERVER_ERROR',
+      defaultMessage: 'Lỗi máy chủ khi xử lý bài viết.',
+      authMessage: 'Vui lòng đăng nhập để thực hiện thao tác bài viết.',
+      extraLog: { method },
     });
   }
 }

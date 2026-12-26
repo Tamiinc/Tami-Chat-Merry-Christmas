@@ -937,7 +937,7 @@ export function AccountVerificationSection() {
                         : 'Tài khoản Cá nhân đã xác minh'}
                     </p>
                     <p className="text-xs text-[var(--tami-text-secondary)]">
-                      Huy hiệu gradient đỏ son – vàng kim Tết 2027 đang đồng bộ trực tiếp trên Hồ sơ, Bảng tin, Chat và Video.
+                      Huy hiệu gradient đỏ son – vàng kim đang đồng bộ trực tiếp trên Hồ sơ, Bảng tin, Chat và Video.
                       {(serverData?.verifiedAtMs || currentUser.verifiedAtMs) &&
                         ` · Cấp lúc ${formatDateTime(serverData?.verifiedAtMs || currentUser.verifiedAtMs)}`}
                     </p>

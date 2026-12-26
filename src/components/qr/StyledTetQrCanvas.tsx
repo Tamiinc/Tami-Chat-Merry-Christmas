@@ -212,10 +212,7 @@ export async function renderStyledTetQrToCanvas(
   ctx.stroke();
 
   if (logoImg && logoImg.complete && logoImg.naturalWidth > 0) {
-    const innerR = medR * 0.84;
-    ctx.beginPath();
-    ctx.arc(center, center, innerR, 0, Math.PI * 2);
-    ctx.clip();
+    const innerR = medR * 0.88;
     ctx.drawImage(
       logoImg,
       center - innerR,
@@ -237,7 +234,7 @@ interface StyledTetQrCanvasProps {
 export function StyledTetQrCanvas({
   value,
   size = 204,
-  ariaLabel = 'Mã QR Tami Chat Tết 2027',
+  ariaLabel = 'Mã QR Tami Chat',
   className = '',
 }: StyledTetQrCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);

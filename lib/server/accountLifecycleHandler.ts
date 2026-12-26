@@ -15,8 +15,10 @@ import {
   getOptionalServiceAccountToken,
   logServerError,
   logServerEvent,
+  mapCaughtServerError,
   requireAuthenticatedCaller,
   revokeUserRefreshTokensServer,
+  safeParseJsonObject,
   TokenAuthError,
   verifyFirebaseIdToken,
   type VerifiedFirebaseUser,
@@ -104,10 +106,7 @@ function constantTimeStringEquals(a: string, b: string): boolean {
 }
 
 function parseBody(raw: unknown): Record<string, any> {
-  if (!raw) return {};
-  if (typeof raw === 'string') return JSON.parse(raw || '{}');
-  if (typeof raw === 'object') return raw as Record<string, any>;
-  return {};
+  return safeParseJsonObject(raw);
 }
 
 function normalizeSearchText(input: string): string {
@@ -1669,12 +1668,12 @@ export function createAccountLifecycleHandlers(deps: AccountLifecycleDependencie
         });
       }
 
-      logServerError('account_lifecycle_handler_error', err, { requestId, action: rawAction });
-      return createJsonResponse(500, {
-        ok: false,
-        error: 'SERVER_ERROR',
-        message: 'Lỗi máy chủ khi xử lý yêu cầu tài khoản.',
+      return mapCaughtServerError(err, {
         requestId,
+        event: 'account_lifecycle_handler_error',
+        defaultError: 'SERVER_ERROR',
+        defaultMessage: 'Lỗi máy chủ khi xử lý yêu cầu tài khoản.',
+        extraLog: { action: rawAction },
       });
     }
   }
