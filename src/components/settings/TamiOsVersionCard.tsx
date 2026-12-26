@@ -22,22 +22,18 @@ type UpdateCheckStatus =
 const COUNTRY_STORAGE_KEY = 'tami_os_country_code';
 
 const CLIENT_VERSION =
-  typeof __TAMI_APP_VERSION__ !== 'undefined' ? __TAMI_APP_VERSION__ : '27.1';
+  typeof __TAMI_APP_VERSION__ !== 'undefined' ? __TAMI_APP_VERSION__ : '27.2';
 const CLIENT_GEN =
-  typeof __TAMI_BUILD_GENERATION__ !== 'undefined' ? __TAMI_BUILD_GENERATION__ : 'C26';
+  typeof __TAMI_BUILD_GENERATION__ !== 'undefined' ? __TAMI_BUILD_GENERATION__ : 'C27';
 const DEFAULT_COUNTRY =
   typeof __TAMI_DEFAULT_COUNTRY__ !== 'undefined' ? __TAMI_DEFAULT_COUNTRY__ : 'vn';
 
-const DEFAULT_27_1_NOTES = [
-  'đưa tab tami ai lên thẳng thanh điều hướng nổi với logo tối giản không khung tròn, tự làm mờ khi chưa chọn',
-  'làm mới toàn bộ không gian tami ai theo tông đỏ cam vàng gradient ấm áp, gọn sạch trên di động',
-  'hiển thị nút tạo ảnh ai ngay màn hình chào và thanh nhập tin, tự hiểu các câu vẽ tự nhiên tiếng việt',
-  'tạo ảnh ai thật kèm nền sáng lấp lánh, phần trăm trực tiếp, xem toàn màn hình và đóng dấu hình mờ tami ai',
-  'nâng cấp 3 chấm chờ phản hồi xoay vòng quanh nhau rồi chụm lại giữa phát sáng và tản về hàng ngang liên tục',
-  'ẩn logo cạnh câu trả lời của ai, bổ sung 3 gợi ý câu hỏi tiếp theo tự động căn lề trái',
-  'thêm trình đọc văn bản thành giọng nói tiếng việt ngọt ngào với 3 giọng mây nhẹ, an nhiên và nắng mai',
-  'gom toàn bộ hạn mức thành 1 thanh duy nhất đo theo phần trăm với màu đỏ cam vàng gradient',
-  'tinh giản trang cài đặt gọn nhẹ hơn, bỏ mục cấu hình api rườm rà và nâng cấp hệ thống lên phiên bản 27.1',
+const DEFAULT_27_2_NOTES = [
+  'tích hợp tab tami ai trên thanh điều hướng nổi và làm mới diện mạo gradient đỏ cam vàng rực rỡ',
+  'bổ sung nút tạo ảnh ai tức thì kèm đóng dấu hình mờ thương hiệu tami ai tinh tế',
+  'trang bị trình đọc văn bản thành giọng nói tiếng việt tự nhiên với 3 chất giọng mây nhẹ, an nhiên và nắng mai',
+  'nâng cấp hiệu ứng chờ 3 chấm xoay tròn chụm lại cùng 3 gợi ý câu hỏi tự động thông minh',
+  'gom gọn thanh hạn mức thành 1 thanh duy nhất đo theo phần trăm và tinh giản toàn bộ trang cài đặt',
 ];
 const CLIENT_COMMIT =
   typeof __TAMI_CLIENT_COMMIT__ !== 'undefined' ? __TAMI_CLIENT_COMMIT__ : '';
@@ -91,7 +87,7 @@ export function TamiOsVersionCard() {
   const [status, setStatus] = useState<UpdateCheckStatus>('idle');
   const [serverVersion, setServerVersion] = useState<string | null>(null);
   const [serverBuildId, setServerBuildId] = useState<string | null>(null);
-  const [releaseNotes, setReleaseNotes] = useState<string[]>(DEFAULT_27_1_NOTES);
+  const [releaseNotes, setReleaseNotes] = useState<string[]>(DEFAULT_27_2_NOTES);
   const [notesOpen, setNotesOpen] = useState(false);
   const [reloading, setReloading] = useState(false);
 
@@ -99,7 +95,7 @@ export function TamiOsVersionCard() {
   const autoStartedRef = useRef(false);
 
   const majorVersion = useMemo(
-    () => (CLIENT_VERSION || '27.1').split('.')[0]?.replace(/[^0-9]/g, '') || '27',
+    () => (CLIENT_VERSION || '27.2').split('.')[0]?.replace(/[^0-9]/g, '') || '27',
     []
   );
 

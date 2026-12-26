@@ -4,14 +4,14 @@ export interface VersionHandlerResult {
   body: string;
 }
 
-const DEFAULT_APP_VERSION = '27.1';
-const DEFAULT_BUILD_GENERATION = 'C26';
-const VERSION_27_1_NOTES = [
-  'tích hợp tab tami ai trực tiếp trên thanh điều hướng nổi và làm mới giao diện gradient đỏ cam vàng mượt mà',
-  'nút tạo ảnh ai hiển thị ngay ở màn hình chào và thanh nhập tin, hỗ trợ tạo ảnh thật kèm đóng dấu hình mờ tami ai',
-  'thêm trình đọc văn bản thành giọng nói tiếng việt ngọt ngào với 3 giọng mây nhẹ, an nhiên và nắng mai',
-  'nâng cấp biểu tượng chờ 3 chấm xoay tròn chụm lại rồi tản ra liên tục cùng 3 gợi ý câu hỏi tự động bên trái',
-  'gom gọn hạn mức thành 1 thanh duy nhất đo theo phần trăm và tinh giản toàn bộ trang cài đặt gọn nhẹ hơn',
+const DEFAULT_APP_VERSION = '27.2';
+const DEFAULT_BUILD_GENERATION = 'C27';
+const VERSION_27_2_NOTES = [
+  'tích hợp tab tami ai trên thanh điều hướng nổi và làm mới diện mạo gradient đỏ cam vàng rực rỡ',
+  'bổ sung nút tạo ảnh ai tức thì kèm đóng dấu hình mờ thương hiệu tami ai tinh tế',
+  'trang bị trình đọc văn bản thành giọng nói tiếng việt tự nhiên với 3 chất giọng mây nhẹ, an nhiên và nắng mai',
+  'nâng cấp hiệu ứng chờ 3 chấm xoay tròn chụm lại cùng 3 gợi ý câu hỏi tự động thông minh',
+  'gom gọn thanh hạn mức thành 1 thanh duy nhất đo theo phần trăm và tinh giản toàn bộ trang cài đặt',
 ];
 
 function sanitizeCountryCode(raw?: string): string {
@@ -97,7 +97,7 @@ export async function handleVersionRequest(req: {
     isProductionDeployment,
     deploymentId: isProductionDeployment ? deploymentId : null,
     commitSha: isProductionDeployment ? commitSha : null,
-    releaseNotes: VERSION_27_1_NOTES,
+    releaseNotes: VERSION_27_2_NOTES,
     serverTimeMs: Date.now(),
   };
 
