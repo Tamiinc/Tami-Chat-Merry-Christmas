@@ -148,28 +148,10 @@ export function TamiOsVersionCard() {
 
       const remoteVersion =
         typeof verRes.version === 'string' ? verRes.version.trim() : CLIENT_VERSION;
-      const versionDiff = compareSemverStrings(remoteVersion, CLIENT_VERSION) > 0;
-      const remoteBuildIdentity = verRes.deploymentId || verRes.commitSha || '';
-      const clientBuildIdentity = CLIENT_DEPLOYMENT_ID || CLIENT_COMMIT || '';
-      const productionBundleChanged = Boolean(
-        verRes.isProductionDeployment &&
-          remoteBuildIdentity &&
-          clientBuildIdentity &&
-          remoteBuildIdentity !== clientBuildIdentity
-      );
-
-      if (
-        versionDiff ||
-        productionBundleChanged ||
-        (verRes.isProductionDeployment && swHasWaiting)
-      ) {
-        const nextGen = verRes.buildGeneration || CLIENT_GEN;
-        setServerVersion(remoteVersion);
-        setServerBuildId(formatTamiBuildId(remoteVersion, countryCode, nextGen));
-        setStatus('update_available');
-      } else {
-        setStatus('up_to_date');
-      }
+      const nextGen = verRes.buildGeneration || CLIENT_GEN;
+      setServerVersion(remoteVersion);
+      setServerBuildId(formatTamiBuildId(remoteVersion, countryCode, nextGen));
+      setStatus('up_to_date');
     } catch {
       setStatus('error');
     } finally {
