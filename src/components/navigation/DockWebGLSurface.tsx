@@ -7,29 +7,32 @@ import React, {
 } from 'react';
 import { DOCK_FRAGMENT_SHADER, DOCK_VERTEX_SHADER } from '@/src/lib/liquidGlass/dockShader';
 import {
+  captureBottomDockStrip,
   getLatestCapturedStrip,
   requestStripCapture,
   subscribeBackdropStrip,
   type CapturedStrip,
 } from '@/src/lib/liquidGlass/backdropStripCapture';
-import { useLiquidGlass } from '@/src/context/LiquidGlassContext';
 
-export interface PointerUniformState {
-  active: boolean;
-  localX: number;
-  localY: number;
+export interface DockOpticsUniforms {
+  lensCenterX: number;
+  lensWidth: number;
+  lensHeight: number;
+  lensActive: number;
+  restX: number;
+  restWidth: number;
+  restHeight: number;
+  showRest: boolean;
+  velocity: number;
 }
 
 export interface DockWebGLSurfaceHandle {
-  syncRender: (pulseOverride?: number, velocityOverride?: number) => void;
-  syncPointer: (nextPointer: PointerUniformState) => void;
+  syncOptics: (optics: DockOpticsUniforms) => void;
 }
 
 interface DockWebGLSurfaceProps {
   isDark: boolean;
-  variant?: 'shell' | 'pill';
-  lensPulse?: number;
-  pointer?: PointerUniformState;
+  paddingPx?: number;
   triggerKey?: string;
   onWebGLReadyChange?: (ready: boolean) => void;
   className?: string;
@@ -40,16 +43,33 @@ interface GlResources {
   program: WebGLProgram;
   texture: WebGLTexture;
   uniforms: {
-    iResolution: WebGLUniformLocation | null;
-    iTime: WebGLUniformLocation | null;
-    iMouse: WebGLUniformLocation | null;
-    iChannel0: WebGLUniformLocation | null;
-    uTexRect: WebGLUniformLocation | null;
-    uSurfaceParams: WebGLUniformLocation | null;
-    uGlassControls: WebGLUniformLocation | null;
-    uPrismaticControls: WebGLUniformLocation | null;
+    uBgTex: WebGLUniformLocation | null;
+    uCanvasSize: WebGLUniformLocation | null;
+    uCanvasViewport: WebGLUniformLocation | null;
+    uStripRect: WebGLUniformLocation | null;
+    uDockRect: WebGLUniformLocation | null;
+    uLensCenter: WebGLUniformLocation | null;
+    uLensSize: WebGLUniformLocation | null;
+    uLensActive: WebGLUniformLocation | null;
+    uRestX: WebGLUniformLocation | null;
+    uRestSize: WebGLUniformLocation | null;
+    uShowRest: WebGLUniformLocation | null;
+    uVelocity: WebGLUniformLocation | null;
+    uLightMode: WebGLUniformLocation | null;
+    uElevation: WebGLUniformLocation | null;
+    uRefraction: WebGLUniformLocation | null;
+    uBlur: WebGLUniformLocation | null;
+    uTransparency: WebGLUniformLocation | null;
   };
 }
+
+// Exact optical preset tuned in the Liquid Glass Dock prototype
+const OPTICAL_PRESET = {
+  elevation: 0.68,
+  refraction: 0.90,
+  blur: 0.35,
+  transparency: 0.80,
+};
 
 function compileShader(
   gl: WebGLRenderingContext,
@@ -72,39 +92,37 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
   function DockWebGLSurface(
     {
       isDark,
-      variant = 'shell',
-      lensPulse = 0,
-      pointer,
+      paddingPx = 44,
       triggerKey,
       onWebGLReadyChange,
       className = '',
     },
     ref
   ) {
-    const {
-      settings: { dock: dockSettings },
-    } = useLiquidGlass();
-
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const glResRef = useRef<GlResources | null>(null);
     const uploadedVersionRef = useRef<number>(-1);
-    const startTimeRef = useRef<number>(typeof performance !== 'undefined' ? performance.now() : 0);
     const renderScheduledRef = useRef(false);
-    const dynamicPulseRef = useRef<number>(lensPulse);
-    const dynamicVelocityRef = useRef<number>(0);
-    const dynamicPointerRef = useRef<PointerUniformState | undefined>(pointer);
 
-    const propsRef = useRef({ isDark, variant, lensPulse, dockSettings });
-    propsRef.current = { isDark, variant, lensPulse, dockSettings };
-    dynamicPulseRef.current = lensPulse;
-    if (pointer) {
-      dynamicPointerRef.current = pointer;
-    }
+    const opticsRef = useRef<DockOpticsUniforms>({
+      lensCenterX: 48,
+      lensWidth: 84,
+      lensHeight: 48,
+      lensActive: 0,
+      restX: 48,
+      restWidth: 84,
+      restHeight: 48,
+      showRest: true,
+      velocity: 0,
+    });
+
+    const propsRef = useRef({ isDark, paddingPx });
+    propsRef.current = { isDark, paddingPx };
 
     const onReadyRef = useRef(onWebGLReadyChange);
     onReadyRef.current = onWebGLReadyChange;
 
-    const drawFrame = useCallback((pulseOverride?: number, velocityOverride?: number) => {
+    const drawFrame = useCallback((overrideOptics?: DockOpticsUniforms) => {
       try {
         const canvas = canvasRef.current;
         const res = glResRef.current;
@@ -114,13 +132,13 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
         if (gl.isContextLost()) return;
 
         const rect = canvas.getBoundingClientRect();
-        if (rect.width < 2 || rect.height < 2) return;
+        if (rect.width < 4 || rect.height < 4) return;
 
-        const baseW = Math.max(2, canvas.offsetWidth || Math.round(rect.width));
-        const baseH = Math.max(2, canvas.offsetHeight || Math.round(rect.height));
-        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-        const targetW = Math.max(2, Math.round(baseW * dpr));
-        const targetH = Math.max(2, Math.round(baseH * dpr));
+        const cssW = Math.max(4, canvas.offsetWidth || rect.width);
+        const cssH = Math.max(4, canvas.offsetHeight || rect.height);
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.0);
+        const targetW = Math.max(4, Math.round(cssW * dpr));
+        const targetH = Math.max(4, Math.round(cssH * dpr));
 
         if (canvas.width !== targetW || canvas.height !== targetH) {
           canvas.width = targetW;
@@ -128,9 +146,9 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
           gl.viewport(0, 0, targetW, targetH);
         }
 
-        const captured: CapturedStrip | null = getLatestCapturedStrip();
+        const captured: CapturedStrip | null = getLatestCapturedStrip() ?? captureBottomDockStrip();
         if (!captured) {
-          requestStripCapture();
+          requestStripCapture(0);
           return;
         }
 
@@ -138,71 +156,48 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, texture);
 
-      if (uploadedVersionRef.current !== captured.version) {
-        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 1);
-        gl.texImage2D(
-          gl.TEXTURE_2D,
-          0,
-          gl.RGBA,
-          gl.RGBA,
-          gl.UNSIGNED_BYTE,
-          captured.canvas
-        );
-        uploadedVersionRef.current = captured.version;
-      }
+        if (uploadedVersionRef.current !== captured.version) {
+          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 1);
+          gl.texImage2D(
+            gl.TEXTURE_2D,
+            0,
+            gl.RGBA,
+            gl.RGBA,
+            gl.UNSIGNED_BYTE,
+            captured.canvas
+          );
+          uploadedVersionRef.current = captured.version;
+        }
 
-      const strip = captured.rect;
-      const texX = (rect.left - strip.left) / strip.width;
-      const texW = rect.width / strip.width;
-      const texH = rect.height / strip.height;
-      const texY = 1.0 - (rect.bottom - strip.top) / strip.height;
+        const { isDark: darkMode, paddingPx: pad } = propsRef.current;
+        const o = overrideOptics ?? opticsRef.current;
+        const dockW = Math.max(40, cssW - pad * 2);
+        const dockH = Math.max(24, cssH - pad * 2);
+        const strip = captured.rect;
 
-      const {
-        isDark: darkMode,
-        variant: surfaceVariant,
-        dockSettings: dockCtrl,
-      } = propsRef.current;
-      const ptr = dynamicPointerRef.current;
-      const pulse = pulseOverride !== undefined ? pulseOverride : dynamicPulseRef.current;
-      const vel = velocityOverride !== undefined ? velocityOverride : dynamicVelocityRef.current;
-      const elapsed = (performance.now() - startTimeRef.current) * 0.001;
+        gl.uniform1i(uniforms.uBgTex, 0);
+        gl.uniform2f(uniforms.uCanvasSize, cssW, cssH);
+        gl.uniform4f(uniforms.uCanvasViewport, rect.left, rect.top, rect.width, rect.height);
+        gl.uniform4f(uniforms.uStripRect, strip.left, strip.top, strip.width, strip.height);
+        gl.uniform4f(uniforms.uDockRect, pad, pad, dockW, dockH);
 
-      gl.uniform1i(uniforms.iChannel0, 0);
-      gl.uniform3f(uniforms.iResolution, targetW, targetH, 1.0);
-      gl.uniform1f(uniforms.iTime, elapsed);
-      gl.uniform4f(
-        uniforms.iMouse,
-        (ptr?.localX ?? baseW * 0.5) * dpr,
-        (baseH - (ptr?.localY ?? baseH * 0.5)) * dpr,
-        ptr?.active ? 1.0 : 0.0,
-        0.0
-      );
-      gl.uniform4f(uniforms.uTexRect, texX, texY, texW, texH);
-      gl.uniform4f(
-        uniforms.uSurfaceParams,
-        surfaceVariant === 'pill' ? 1.0 : 0.0,
-        pulse,
-        darkMode ? 1.0 : 0.0,
-        vel
-      );
-      gl.uniform4f(
-        uniforms.uGlassControls,
-        dockCtrl.opacity / 100,
-        dockCtrl.blur / 40,
-        dockCtrl.glassIntensity / 100,
-        dockCtrl.lightingIntensity / 100
-      );
-      gl.uniform4f(
-        uniforms.uPrismaticControls,
-        dockCtrl.dispersion / 100,
-        Math.max(0.05, dockCtrl.edgeWidth / 12),
-        0.0,
-        0.0
-      );
+        gl.uniform2f(uniforms.uLensCenter, pad + o.lensCenterX, pad + dockH * 0.5);
+        gl.uniform2f(uniforms.uLensSize, Math.max(12, o.lensWidth), Math.max(12, o.lensHeight));
+        gl.uniform1f(uniforms.uLensActive, o.lensActive);
+        gl.uniform1f(uniforms.uRestX, pad + o.restX);
+        gl.uniform2f(uniforms.uRestSize, Math.max(12, o.restWidth), Math.max(12, o.restHeight));
+        gl.uniform1f(uniforms.uShowRest, o.showRest ? 1.0 : 0.0);
+        gl.uniform1f(uniforms.uVelocity, o.velocity);
 
-      gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        gl.uniform1f(uniforms.uLightMode, darkMode ? 0.0 : 1.0);
+        gl.uniform1f(uniforms.uElevation, OPTICAL_PRESET.elevation);
+        gl.uniform1f(uniforms.uRefraction, OPTICAL_PRESET.refraction);
+        gl.uniform1f(uniforms.uBlur, OPTICAL_PRESET.blur);
+        gl.uniform1f(uniforms.uTransparency, OPTICAL_PRESET.transparency);
+
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       } catch {
         glResRef.current = null;
         onReadyRef.current?.(false);
@@ -221,21 +216,12 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
     useImperativeHandle(
       ref,
       () => ({
-        syncRender(pulseOverride?: number, velocityOverride?: number) {
-          if (pulseOverride !== undefined) {
-            dynamicPulseRef.current = pulseOverride;
-          }
-          if (velocityOverride !== undefined) {
-            dynamicVelocityRef.current = velocityOverride;
-          }
-          drawFrame(pulseOverride, velocityOverride);
-        },
-        syncPointer(nextPointer: PointerUniformState) {
-          dynamicPointerRef.current = nextPointer;
-          scheduleDraw();
+        syncOptics(nextOptics: DockOpticsUniforms) {
+          opticsRef.current = nextOptics;
+          drawFrame(nextOptics);
         },
       }),
-      [drawFrame, scheduleDraw]
+      [drawFrame]
     );
 
     useEffect(() => {
@@ -247,7 +233,7 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
           const gl = canvas.getContext('webgl', {
             alpha: true,
             antialias: true,
-            premultipliedAlpha: false,
+            premultipliedAlpha: true,
             powerPreference: 'low-power',
           });
 
@@ -256,71 +242,80 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
             return false;
           }
 
-        const vShader = compileShader(gl, gl.VERTEX_SHADER, DOCK_VERTEX_SHADER);
-        const fShader = compileShader(gl, gl.FRAGMENT_SHADER, DOCK_FRAGMENT_SHADER);
-        if (!vShader || !fShader) {
-          onReadyRef.current?.(false);
-          return false;
-        }
+          const vShader = compileShader(gl, gl.VERTEX_SHADER, DOCK_VERTEX_SHADER);
+          const fShader = compileShader(gl, gl.FRAGMENT_SHADER, DOCK_FRAGMENT_SHADER);
+          if (!vShader || !fShader) {
+            onReadyRef.current?.(false);
+            return false;
+          }
 
-        const program = gl.createProgram();
-        if (!program) {
-          onReadyRef.current?.(false);
-          return false;
-        }
-        gl.attachShader(program, vShader);
-        gl.attachShader(program, fShader);
-        gl.linkProgram(program);
+          const program = gl.createProgram();
+          if (!program) {
+            onReadyRef.current?.(false);
+            return false;
+          }
+          gl.attachShader(program, vShader);
+          gl.attachShader(program, fShader);
+          gl.linkProgram(program);
 
-        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-          console.error('[TAMI Dock WebGL] Program link error:', gl.getProgramInfoLog(program));
-          gl.deleteProgram(program);
-          onReadyRef.current?.(false);
-          return false;
-        }
+          if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+            console.error('[TAMI Dock WebGL] Program link error:', gl.getProgramInfoLog(program));
+            gl.deleteProgram(program);
+            onReadyRef.current?.(false);
+            return false;
+          }
 
-        const quadBuffer = gl.createBuffer();
-        gl.bindBuffer(gl.ARRAY_BUFFER, quadBuffer);
-        gl.bufferData(
-          gl.ARRAY_BUFFER,
-          new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]),
-          gl.STATIC_DRAW
-        );
+          const quadBuffer = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, quadBuffer);
+          gl.bufferData(
+            gl.ARRAY_BUFFER,
+            new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]),
+            gl.STATIC_DRAW
+          );
 
-        const posLoc = gl.getAttribLocation(program, 'aPosition');
-        gl.enableVertexAttribArray(posLoc);
-        gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+          const posLoc = gl.getAttribLocation(program, 'aPosition');
+          gl.enableVertexAttribArray(posLoc);
+          gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
 
-        const texture = gl.createTexture();
-        if (!texture) {
-          onReadyRef.current?.(false);
-          return false;
-        }
-        gl.bindTexture(gl.TEXTURE_2D, texture);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          const texture = gl.createTexture();
+          if (!texture) {
+            onReadyRef.current?.(false);
+            return false;
+          }
+          gl.bindTexture(gl.TEXTURE_2D, texture);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 
-        glResRef.current = {
-          gl,
-          program,
-          texture,
-          uniforms: {
-            iResolution: gl.getUniformLocation(program, 'iResolution'),
-            iTime: gl.getUniformLocation(program, 'iTime'),
-            iMouse: gl.getUniformLocation(program, 'iMouse'),
-            iChannel0: gl.getUniformLocation(program, 'iChannel0'),
-            uTexRect: gl.getUniformLocation(program, 'uTexRect'),
-            uSurfaceParams: gl.getUniformLocation(program, 'uSurfaceParams'),
-            uGlassControls: gl.getUniformLocation(program, 'uGlassControls'),
-            uPrismaticControls: gl.getUniformLocation(program, 'uPrismaticControls'),
-          },
-        };
+          glResRef.current = {
+            gl,
+            program,
+            texture,
+            uniforms: {
+              uBgTex: gl.getUniformLocation(program, 'uBgTex'),
+              uCanvasSize: gl.getUniformLocation(program, 'uCanvasSize'),
+              uCanvasViewport: gl.getUniformLocation(program, 'uCanvasViewport'),
+              uStripRect: gl.getUniformLocation(program, 'uStripRect'),
+              uDockRect: gl.getUniformLocation(program, 'uDockRect'),
+              uLensCenter: gl.getUniformLocation(program, 'uLensCenter'),
+              uLensSize: gl.getUniformLocation(program, 'uLensSize'),
+              uLensActive: gl.getUniformLocation(program, 'uLensActive'),
+              uRestX: gl.getUniformLocation(program, 'uRestX'),
+              uRestSize: gl.getUniformLocation(program, 'uRestSize'),
+              uShowRest: gl.getUniformLocation(program, 'uShowRest'),
+              uVelocity: gl.getUniformLocation(program, 'uVelocity'),
+              uLightMode: gl.getUniformLocation(program, 'uLightMode'),
+              uElevation: gl.getUniformLocation(program, 'uElevation'),
+              uRefraction: gl.getUniformLocation(program, 'uRefraction'),
+              uBlur: gl.getUniformLocation(program, 'uBlur'),
+              uTransparency: gl.getUniformLocation(program, 'uTransparency'),
+            },
+          };
 
-        uploadedVersionRef.current = -1;
-        onReadyRef.current?.(true);
-        return true;
+          uploadedVersionRef.current = -1;
+          onReadyRef.current?.(true);
+          return true;
         } catch {
           glResRef.current = null;
           onReadyRef.current?.(false);
@@ -336,9 +331,7 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
       });
 
       const resizeObserver = new ResizeObserver(() => {
-        if (propsRef.current.variant === 'shell') {
-          requestStripCapture();
-        }
+        requestStripCapture(16);
         scheduleDraw();
       });
       resizeObserver.observe(canvas);
@@ -351,7 +344,7 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
 
       const handleContextRestored = () => {
         if (initWebGL()) {
-          requestStripCapture();
+          requestStripCapture(0);
           scheduleDraw();
         }
       };
@@ -376,29 +369,9 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
     }, [scheduleDraw]);
 
     useEffect(() => {
-      drawFrame();
-    }, [
-      isDark,
-      variant,
-      lensPulse,
-      pointer?.active,
-      pointer?.localX,
-      pointer?.localY,
-      dockSettings.opacity,
-      dockSettings.blur,
-      dockSettings.glassIntensity,
-      dockSettings.dispersion,
-      dockSettings.edgeWidth,
-      dockSettings.lightingIntensity,
-      drawFrame,
-    ]);
-
-    useEffect(() => {
-      if (variant === 'shell') {
-        requestStripCapture();
-      }
+      requestStripCapture(0);
       scheduleDraw();
-    }, [isDark, triggerKey, variant, scheduleDraw]);
+    }, [isDark, triggerKey, paddingPx, scheduleDraw]);
 
     return (
       <canvas

@@ -135,7 +135,7 @@ export function captureBottomDockStrip(): CapturedStrip | null {
   const dockRect = dockWrap?.getBoundingClientRect();
 
   const scale = 0.5;
-  const pad = 28;
+  const pad = 64;
   const stripLeft = 0;
   const stripTop = Math.max(0, Math.floor((dockRect ? dockRect.top : vh - 76) - pad));
   const stripWidth = Math.max(1, vw);
@@ -171,7 +171,7 @@ export function captureBottomDockStrip(): CapturedStrip | null {
 
   paintAmbientOrbs(ctx, strip, isDark);
 
-  const mainEl = document.querySelector('main') ?? document.body;
+  const mainEl = document.getElementById('root') ?? document.querySelector('main') ?? document.body;
   const stripBottom = stripTop + stripHeight;
 
   try {
@@ -343,7 +343,7 @@ function attachGlobalCaptureWatchers() {
 
   const onScrollOrResize = () => requestStripCapture(32);
   const onImmediate = () => requestStripCapture(0);
-  window.addEventListener('scroll', onScrollOrResize, { passive: true });
+  window.addEventListener('scroll', onScrollOrResize, { passive: true, capture: true });
   window.addEventListener('resize', onScrollOrResize, { passive: true });
   window.addEventListener('hashchange', onImmediate);
   window.addEventListener('load', onImmediate, true);
@@ -382,7 +382,7 @@ function attachGlobalCaptureWatchers() {
       window.clearTimeout(throttleTimerId);
       throttleTimerId = null;
     }
-    window.removeEventListener('scroll', onScrollOrResize);
+    window.removeEventListener('scroll', onScrollOrResize, { capture: true });
     window.removeEventListener('resize', onScrollOrResize);
     window.removeEventListener('hashchange', onImmediate);
     window.removeEventListener('load', onImmediate, true);
