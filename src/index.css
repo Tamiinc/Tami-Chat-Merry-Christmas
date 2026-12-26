@@ -29,7 +29,7 @@
   --tami-text-primary: #111318;
   --tami-text-secondary: #4a5160;
   --tami-text-muted: #6e7687;
-  --tami-accent-text: #15803d;
+  --tami-accent-text: #b91c1c;
   --tami-divider: rgba(15, 23, 42, 0.08);
   --tami-shadow:
     0 calc(8px + var(--glass-shadow) * 18px) calc(18px + var(--glass-shadow) * 28px) -10px rgb(15 23 42 / calc(0.08 + var(--glass-shadow) * 0.22));
@@ -46,7 +46,7 @@
   --tami-text-primary: #f4f6fb;
   --tami-text-secondary: #b8bfd0;
   --tami-text-muted: #8a93a6;
-  --tami-accent-text: #4ade80;
+  --tami-accent-text: #fbbf24;
   --tami-divider: rgba(255, 255, 255, 0.08);
   color-scheme: dark;
   --tami-shadow:
@@ -64,7 +64,7 @@ html.night {
   --tami-text-primary: #ece8e1;
   --tami-text-secondary: #b8b1a5;
   --tami-text-muted: #8b8579;
-  --tami-accent-text: #4ade80;
+  --tami-accent-text: #fbbf24;
   --tami-divider: rgba(255, 240, 215, 0.08);
   --tami-shadow:
     0 calc(10px + var(--glass-shadow) * 20px) calc(20px + var(--glass-shadow) * 32px) -12px rgb(6 8 14 / calc(0.45 + var(--glass-shadow) * 0.45));
@@ -163,10 +163,10 @@ html:not(.dark) .tami-scrollbar-track {
   border-radius: 9999px;
   cursor: grab;
   will-change: transform, height;
-  background: linear-gradient(180deg, #16A34A 0%, #22C55E 35%, #EF4444 75%, #DC2626 100%);
+  background: linear-gradient(180deg, #DC2626 0%, #EA580C 48%, #FACC15 100%);
   box-shadow:
     inset 0 1px 1px rgba(255, 255, 255, 0.32),
-    0 2px 6px rgba(22, 163, 74, 0.28);
+    0 2px 6px rgba(220, 38, 38, 0.30);
   transition: filter 0.18s ease, box-shadow 0.18s ease;
 }
 
@@ -175,14 +175,14 @@ html:not(.dark) .tami-scrollbar-track {
   filter: brightness(1.08);
   box-shadow:
     inset 0 1px 1.5px rgba(255, 255, 255, 0.45),
-    0 2px 10px rgba(220, 38, 38, 0.42);
+    0 2px 10px rgba(245, 158, 11, 0.45);
 }
 
 .tami-scrollbar-thumb.is-dragging {
   cursor: grabbing;
 }
 
-/* Style inner scroll containers cleanly with matching Christmas green-red gradient */
+/* Style inner scroll containers cleanly with matching Tết 2027 crimson-gold gradient */
 .overflow-y-auto::-webkit-scrollbar {
   width: 10px;
 }
@@ -201,34 +201,34 @@ html:not(.dark) .tami-scrollbar-track {
   border-radius: 9999px;
   border: 2px solid transparent;
   background-clip: padding-box;
-  background-image: linear-gradient(180deg, #16A34A 0%, #22C55E 35%, #EF4444 75%, #DC2626 100%);
+  background-image: linear-gradient(180deg, #DC2626 0%, #EA580C 48%, #FACC15 100%);
 }
 
-/* Christmas Brand Gradient: Emerald Green -> Holly Green -> Crimson Red */
+/* Tết 2027 Brand Gradient: Imperial Vermilion -> Flame Orange -> Lucky Gold */
 .tami-gradient,
 .tami-accent-gradient {
-  background: linear-gradient(135deg, #16A34A 0%, #22C55E 38%, #EF4444 74%, #DC2626 100%);
+  background: linear-gradient(135deg, #DC2626 0%, #EA580C 48%, #F59E0B 100%);
 }
 
 .tami-gradient-soft {
   background: linear-gradient(
     135deg,
-    rgba(22, 163, 74, 0.16) 0%,
-    rgba(34, 197, 94, 0.14) 45%,
-    rgba(220, 38, 38, 0.16) 100%
+    rgba(220, 38, 38, 0.16) 0%,
+    rgba(249, 115, 22, 0.14) 50%,
+    rgba(250, 204, 21, 0.16) 100%
   );
 }
 
 .tami-gradient-text {
-  background: linear-gradient(135deg, #4ADE80 0%, #22C55E 34%, #F87171 68%, #EF4444 100%);
+  background: linear-gradient(135deg, #FB7185 0%, #F97316 46%, #FDE047 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 
-/* Light-mode legible green-red gradient text */
+/* Light-mode legible Tết 2027 crimson-gold gradient text */
 html:not(.dark) .tami-gradient-text {
-  background: linear-gradient(135deg, #15803D 0%, #16A34A 36%, #DC2626 68%, #B91C1C 100%);
+  background: linear-gradient(135deg, #B91C1C 0%, #DC2626 42%, #D97706 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -237,7 +237,7 @@ html:not(.dark) .tami-gradient-text {
 /* Force dark luminous gradient text inside scoped .dark regions (e.g., Chat) even if html is light */
 html:not(.dark) .dark .tami-gradient-text,
 .dark .tami-gradient-text {
-  background: linear-gradient(135deg, #4ADE80 0%, #22C55E 34%, #F87171 68%, #EF4444 100%);
+  background: linear-gradient(135deg, #FB7185 0%, #F97316 46%, #FDE047 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -320,7 +320,7 @@ html.tami-optics-svg .tami-glass-strong {
   width: 560px;
   height: 560px;
   border-radius: 9999px;
-  background: radial-gradient(circle, rgba(22, 163, 74, 0.15) 0%, rgba(34, 197, 94, 0.07) 48%, transparent 74%);
+  background: radial-gradient(circle, rgba(245, 158, 11, 0.16) 0%, rgba(249, 115, 22, 0.08) 48%, transparent 74%);
   filter: blur(62px);
 }
 
@@ -331,16 +331,16 @@ html.tami-optics-svg .tami-glass-strong {
   width: 600px;
   height: 600px;
   border-radius: 9999px;
-  background: radial-gradient(circle, rgba(220, 38, 38, 0.13) 0%, rgba(22, 163, 74, 0.07) 46%, transparent 75%);
+  background: radial-gradient(circle, rgba(220, 38, 38, 0.15) 0%, rgba(251, 113, 133, 0.07) 46%, transparent 75%);
   filter: blur(68px);
 }
 
 html:not(.dark) .tami-ambient-orb-1 {
-  background: radial-gradient(circle, rgba(22, 163, 74, 0.13) 0%, rgba(34, 197, 94, 0.06) 48%, transparent 74%);
+  background: radial-gradient(circle, rgba(245, 158, 11, 0.15) 0%, rgba(249, 115, 22, 0.07) 48%, transparent 74%);
 }
 
 html:not(.dark) .tami-ambient-orb-2 {
-  background: radial-gradient(circle, rgba(220, 38, 38, 0.11) 0%, rgba(22, 163, 74, 0.05) 50%, transparent 74%);
+  background: radial-gradient(circle, rgba(220, 38, 38, 0.12) 0%, rgba(249, 115, 22, 0.05) 50%, transparent 74%);
 }
 
 /* Tabular numerals helper */
@@ -854,7 +854,7 @@ html.dark .dock-item:hover:not(.is-active) .dock-item-icon {
   inset: -3px;
   border-radius: 9999px;
   padding: 2px;
-  background: conic-gradient(from 0deg, #22C55E, #16A34A, #EF4444, transparent 72%);
+  background: conic-gradient(from 0deg, #FACC15, #F97316, #DC2626, transparent 72%);
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
@@ -870,7 +870,7 @@ html.dark .dock-item:hover:not(.is-active) .dock-item-icon {
   height: 15px;
   padding: 0 4px;
   border-radius: 9999px;
-  background: linear-gradient(135deg, #16A34A 0%, #22C55E 42%, #DC2626 100%);
+  background: linear-gradient(135deg, #DC2626 0%, #EA580C 48%, #F59E0B 100%);
   color: #ffffff;
   font-size: 8.5px;
   font-weight: 700;
@@ -906,16 +906,16 @@ html.dark .dock-item:hover:not(.is-active) .dock-item-icon {
   }
 }
 
-/* Active Dock Tab Text & Icon Contrast (Christmas Pine Green on Light Glass, Luminous Crystal White on Dark Glass) */
+/* Active Dock Tab Text & Icon Contrast (Imperial Vermilion on Light Glass, Luminous Crystal White on Dark Glass) */
 html:not(.dark) .liquid-dock-shell:not(.is-tone-dark) .dock-item.is-active {
-  color: #15803D !important;
+  color: #B91C1C !important;
 }
 
 html:not(.dark) .liquid-dock-shell:not(.is-tone-dark) .dock-item.is-active .dock-item-icon {
   transform: scale(1.06);
   opacity: 1;
-  color: #15803D !important;
-  stroke: #15803D !important;
+  color: #B91C1C !important;
+  stroke: #B91C1C !important;
   filter: none;
 }
 
@@ -923,7 +923,7 @@ html:not(.dark) .liquid-dock-shell:not(.is-tone-dark) .dock-item.is-active .dock
   background: none !important;
   -webkit-background-clip: unset !important;
   background-clip: unset !important;
-  color: #15803D !important;
+  color: #B91C1C !important;
   opacity: 1 !important;
   font-weight: 700 !important;
   text-shadow: none;
@@ -1123,7 +1123,7 @@ html:not(.dark) .tami-liquid-seg-shell:not(.is-tone-dark) .tami-liquid-seg-item,
 
 html:not(.dark) .tami-liquid-seg-shell:not(.is-tone-dark) .tami-liquid-seg-item.is-active,
 .tami-liquid-seg-shell.is-tone-light .tami-liquid-seg-item.is-active {
-  color: #15803D;
+  color: #B91C1C;
 }
 
 html.dark .tami-liquid-seg-shell:not(.is-tone-light) .tami-liquid-seg-item,
@@ -1453,7 +1453,7 @@ html:not(.dark) .floating-search-box {
   position: absolute;
   inset: 0;
   border-radius: 9999px;
-  background: linear-gradient(135deg, #16A34A 0%, #22C55E 42%, #EF4444 76%, #DC2626 100%);
+  background: linear-gradient(135deg, #DC2626 0%, #EA580C 48%, #F59E0B 100%);
   opacity: 0;
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
   transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -1530,11 +1530,11 @@ html:not(.dark) .tami-ios-toggle.is-off {
 }
 
 .tami-ios-toggle:focus-visible {
-  box-shadow: 0 0 0 2.5px #22c55e;
+  box-shadow: 0 0 0 2.5px #f59e0b;
 }
 
 /* =========================================================
-   TAMI Range Sliders (Touch-friendly, Christmas Green-Red Fill)
+   TAMI Range Sliders (Touch-friendly, Tết 2027 Crimson-Gold Fill)
    ========================================================= */
 .tami-range {
   -webkit-appearance: none;
@@ -1547,8 +1547,8 @@ html:not(.dark) .tami-ios-toggle.is-off {
   touch-action: pan-y;
   background: linear-gradient(
     90deg,
-    #16A34A 0%,
-    #EF4444 var(--range-pct, 50%),
+    #DC2626 0%,
+    #F59E0B var(--range-pct, 50%),
     rgba(148, 163, 184, 0.28) var(--range-pct, 50%),
     rgba(148, 163, 184, 0.28) 100%
   );
@@ -1556,7 +1556,7 @@ html:not(.dark) .tami-ios-toggle.is-off {
 }
 
 .tami-range:focus-visible {
-  box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.45);
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.45);
 }
 
 .tami-range::-webkit-slider-thumb {
@@ -1566,9 +1566,9 @@ html:not(.dark) .tami-ios-toggle.is-off {
   height: 22px;
   border-radius: 9999px;
   background: radial-gradient(circle at 35% 30%, #ffffff 0%, #f1f5f9 65%, #e2e8f0 100%);
-  border: 2px solid #16a34a;
+  border: 2px solid #dc2626;
   box-shadow:
-    0 3px 10px rgba(22, 163, 74, 0.35),
+    0 3px 10px rgba(220, 38, 38, 0.35),
     0 1px 3px rgba(0, 0, 0, 0.22);
   cursor: grab;
   transition: transform 0.15s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.15s ease;
@@ -1578,7 +1578,7 @@ html:not(.dark) .tami-ios-toggle.is-off {
 .tami-range:active::-webkit-slider-thumb {
   transform: scale(1.1);
   box-shadow:
-    0 4px 14px rgba(220, 38, 38, 0.45),
+    0 4px 14px rgba(245, 158, 11, 0.45),
     0 1px 4px rgba(0, 0, 0, 0.25);
 }
 
@@ -1591,9 +1591,9 @@ html:not(.dark) .tami-ios-toggle.is-off {
   height: 22px;
   border-radius: 9999px;
   background: radial-gradient(circle at 35% 30%, #ffffff 0%, #f1f5f9 65%, #e2e8f0 100%);
-  border: 2px solid #16a34a;
+  border: 2px solid #dc2626;
   box-shadow:
-    0 3px 10px rgba(22, 163, 74, 0.35),
+    0 3px 10px rgba(220, 38, 38, 0.35),
     0 1px 3px rgba(0, 0, 0, 0.22);
   cursor: grab;
 }
@@ -1619,8 +1619,8 @@ html:not(.dark) .tami-ios-toggle.is-off {
   position: absolute;
   inset: -6px;
   border-radius: 9999px;
-  border: 1.5px solid rgba(74, 222, 128, 0.55);
-  box-shadow: 0 0 16px rgba(239, 68, 68, 0.35);
+  border: 1.5px solid rgba(250, 204, 21, 0.58);
+  box-shadow: 0 0 16px rgba(239, 68, 68, 0.42);
   pointer-events: none;
   will-change: transform, opacity;
   animation: tamiCallWaveExpand 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
@@ -1655,21 +1655,21 @@ html:not(.dark) .tami-ios-toggle.is-off {
     inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
-/* TAMI Call Screen: Festive Christmas Pine Green & Crimson Gradient */
+/* TAMI Call Screen: Festive Tết 2027 Imperial Crimson & Lucky Gold Gradient */
 .tami-call-brand-bg {
-  background-color: #0b3b24;
+  background-color: #2b070a;
   background-image:
     linear-gradient(
       180deg,
-      rgba(5, 16, 10, 0.38) 0%,
-      rgba(5, 16, 10, 0.12) 28%,
+      rgba(16, 4, 6, 0.38) 0%,
+      rgba(16, 4, 6, 0.12) 28%,
       rgba(16, 5, 6, 0.18) 64%,
-      rgba(16, 5, 6, 0.48) 100%
+      rgba(16, 5, 6, 0.52) 100%
     ),
-    radial-gradient(circle at 82% 14%, rgba(34, 197, 94, 0.56) 0%, rgba(22, 163, 74, 0.28) 36%, transparent 66%),
-    radial-gradient(circle at 18% 82%, rgba(185, 28, 28, 0.78) 0%, rgba(220, 38, 38, 0.44) 44%, transparent 74%),
-    radial-gradient(circle at 50% 42%, rgba(21, 128, 61, 0.44) 0%, rgba(220, 38, 38, 0.26) 48%, transparent 78%),
-    linear-gradient(148deg, #0b3b24 0%, #15803d 44%, #dc2626 82%, #991b1b 100%);
+    radial-gradient(circle at 82% 14%, rgba(250, 204, 21, 0.46) 0%, rgba(245, 158, 11, 0.24) 36%, transparent 66%),
+    radial-gradient(circle at 18% 82%, rgba(185, 28, 28, 0.80) 0%, rgba(220, 38, 38, 0.46) 44%, transparent 74%),
+    radial-gradient(circle at 50% 42%, rgba(234, 88, 12, 0.42) 0%, rgba(220, 38, 38, 0.28) 48%, transparent 78%),
+    linear-gradient(148deg, #3b080d 0%, #991b1b 46%, #ea580c 84%, #b45309 100%);
 }
 
 @keyframes tamiCallGlowDrift {
@@ -1689,8 +1689,8 @@ html:not(.dark) .tami-ios-toggle.is-off {
   inset: -12%;
   pointer-events: none;
   background:
-    radial-gradient(circle at 75% 22%, rgba(74, 222, 128, 0.36) 0%, rgba(22, 163, 74, 0.16) 34%, transparent 62%),
-    radial-gradient(circle at 25% 76%, rgba(239, 68, 68, 0.46) 0%, rgba(185, 28, 28, 0.22) 38%, transparent 68%);
+    radial-gradient(circle at 75% 22%, rgba(253, 224, 71, 0.36) 0%, rgba(245, 158, 11, 0.16) 34%, transparent 62%),
+    radial-gradient(circle at 25% 76%, rgba(239, 68, 68, 0.48) 0%, rgba(185, 28, 28, 0.22) 38%, transparent 68%);
   filter: blur(28px);
   will-change: transform, opacity;
   animation: tamiCallGlowDrift 14s ease-in-out infinite;
@@ -1783,8 +1783,8 @@ html:not(.dark) .tami-ios-toggle.is-off {
   height: 150px;
   background: radial-gradient(
     ellipse at 50% 70%,
-    rgba(74, 222, 128, 0.80) 0%,
-    rgba(22, 163, 74, 0.68) 38%,
+    rgba(250, 204, 21, 0.80) 0%,
+    rgba(234, 88, 12, 0.68) 38%,
     rgba(220, 38, 38, 0.60) 72%,
     rgba(220, 38, 38, 0) 100%
   );
@@ -1900,7 +1900,7 @@ html:not(.dark) .tami-ios-toggle.is-off {
   width: clamp(44px, 6.8vw, 66px);
   height: clamp(44px, 6.8vw, 66px);
   flex-shrink: 0;
-  filter: drop-shadow(0 0 18px rgba(34, 197, 94, 0.42));
+  filter: drop-shadow(0 0 18px rgba(245, 158, 11, 0.45));
 }
 
 .tami-intro-logo-star-big {
@@ -2051,7 +2051,7 @@ html:not(.dark) .tami-ios-toggle.is-off {
 }
 
 .tami-lg-switch:focus-visible .tami-lg-track {
-  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.38);
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.38);
 }
 
 .tami-lg-track {
@@ -2072,7 +2072,7 @@ html:not(.dark) .tami-ios-toggle.is-off {
   position: absolute;
   inset: 0;
   border-radius: 999px;
-  background: linear-gradient(135deg, #16A34A 0%, #22C55E 42%, #EF4444 76%, #DC2626 100%);
+  background: linear-gradient(135deg, #DC2626 0%, #EA580C 48%, #F59E0B 100%);
   opacity: 0;
   box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.25);
   will-change: opacity;

@@ -245,7 +245,7 @@ function getOwnBubbleStyleClass(style?: string): string {
       return 'bg-[#1D2231]/82 text-[#F4F6FB] shadow-sm border border-white/15 backdrop-blur-md';
     case 'gradient':
     default:
-      return 'bg-gradient-to-br from-[#16A34A]/34 via-[#22C55E]/24 to-[#DC2626]/32 border border-white/[0.16] text-[#F4F6FB] shadow-[0_6px_20px_-6px_rgba(22,163,74,0.32)]';
+      return 'bg-gradient-to-br from-[#DC2626]/34 via-[#EA580C]/24 to-[#F59E0B]/32 border border-white/[0.16] text-[#F4F6FB] shadow-[0_6px_20px_-6px_rgba(220,38,38,0.32)]';
   }
 }
 
@@ -383,7 +383,7 @@ function ConversationPresenceRow({
       }}
       className={`w-full p-3 rounded-2xl flex items-center gap-3 text-left transition-all duration-150 active:scale-[0.985] min-h-[66px] border select-none touch-manipulation ${
         isSelected
-          ? 'bg-gradient-to-r from-[#16A34A]/18 via-[#22C55E]/10 to-[#DC2626]/16 border-[#22C55E]/45 shadow-[0_4px_14px_rgba(22,163,74,0.16)]'
+          ? 'bg-gradient-to-r from-[#DC2626]/18 via-[#EA580C]/10 to-[#F59E0B]/16 border-[#F59E0B]/45 shadow-[0_4px_14px_rgba(220,38,38,0.16)]'
           : 'bg-[#151822]/76 hover:bg-[#1B1F2D]/90 border-white/[0.06] hover:border-white/[0.14]'
       }`}
     >
@@ -407,7 +407,7 @@ function ConversationPresenceRow({
               />
             )}
             {conv.isPinned && (
-              <Pin strokeWidth={TAMI_ICON_STROKE} className="w-3 h-3 text-[#4ADE80] shrink-0" />
+              <Pin strokeWidth={TAMI_ICON_STROKE} className="w-3 h-3 text-[#FBBF24] shrink-0" />
             )}
             {conv.isFavorite && (
               <Star strokeWidth={TAMI_ICON_STROKE} className="w-3 h-3 text-amber-400 fill-amber-400 shrink-0" />
@@ -422,7 +422,7 @@ function ConversationPresenceRow({
               <Lock strokeWidth={TAMI_ICON_STROKE} className="w-3 h-3 text-emerald-500 shrink-0" />
             )}
             {Boolean(conv.disappearingSeconds && conv.disappearingSeconds > 0 && !isBlocked) && (
-              <Timer strokeWidth={TAMI_ICON_STROKE} className="w-3 h-3 text-[#4ADE80] shrink-0" />
+              <Timer strokeWidth={TAMI_ICON_STROKE} className="w-3 h-3 text-[#FBBF24] shrink-0" />
             )}
             {conv.isMuted && (
               <BellOff
@@ -445,7 +445,7 @@ function ConversationPresenceRow({
               className={`min-w-[19px] h-[19px] px-1.5 rounded-full text-[10px] font-bold inline-flex items-center justify-center tabular-nums shrink-0 shadow-sm ${
                 conv.isMuted
                   ? 'bg-white/15 text-[#B8BFD0]'
-                  : 'bg-gradient-to-r from-[#16A34A] via-[#22C55E] to-[#DC2626] text-white'
+                  : 'bg-gradient-to-r from-[#DC2626] via-[#EA580C] to-[#F59E0B] text-white'
               }`}
             >
               {conv.unreadCount > 99 ? '99+' : conv.unreadCount}
@@ -648,8 +648,8 @@ function MessageMediaRenderer({
 
   if (replacingProgress) {
     return (
-      <div className="px-3 py-2.5 rounded-2xl bg-black/25 border border-[#22C55E]/35 min-w-[210px] space-y-1.5">
-        <div className="flex items-center gap-2 text-xs font-semibold text-[#4ADE80]">
+      <div className="px-3 py-2.5 rounded-2xl bg-black/25 border border-[#F59E0B]/35 min-w-[210px] space-y-1.5">
+        <div className="flex items-center gap-2 text-xs font-semibold text-[#FBBF24]">
           <TamiGradientSpinner size={14} />
           <span className="truncate">
             {replacingProgress.phase === 'encrypting'
@@ -714,7 +714,7 @@ function MessageMediaRenderer({
   const versionFooter = hasUpdatedBadge ? (
     <div className="pt-1 space-y-1">
       <div className="flex items-center justify-between gap-2 text-[10px] text-[var(--tami-text-muted)]">
-        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[#16A34A]/15 text-[#15803D] dark:text-[#4ADE80] font-bold border border-[#22C55E]/30">
+        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[#DC2626]/15 text-[#B91C1C] dark:text-[#FBBF24] font-bold border border-[#F59E0B]/30">
           <RefreshCw strokeWidth={TAMI_ICON_STROKE} className="w-2.5 h-2.5" />
           <span>Đã cập nhật · v{versionCount}</span>
         </span>
@@ -840,7 +840,7 @@ function MessageMediaRenderer({
               type="button"
               onClick={() => setInlineVideoPlaying(true)}
               aria-label="Phát video"
-              className="absolute inset-0 m-auto w-13 h-13 rounded-full tami-accent-gradient text-white shadow-[0_8px_28px_rgba(22,163,74,0.45)] flex items-center justify-center transition-transform hover:scale-105 active:scale-95"
+              className="absolute inset-0 m-auto w-13 h-13 rounded-full tami-accent-gradient text-white shadow-[0_8px_28px_rgba(220,38,38,0.45)] flex items-center justify-center transition-transform hover:scale-105 active:scale-95"
             >
               <Play strokeWidth={TAMI_ICON_STROKE} className="w-5 h-5 fill-white ml-0.5" />
             </button>
@@ -876,7 +876,7 @@ function MessageMediaRenderer({
 
             <div className="absolute inset-x-0 bottom-0 px-3 py-2 flex items-center justify-between gap-2 text-[11px] text-white/90 pointer-events-none">
               <div className="min-w-0 flex items-center gap-1.5 truncate">
-                <Film strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5 text-[#4ADE80] shrink-0" />
+                <Film strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5 text-[#FBBF24] shrink-0" />
                 <span className="truncate font-semibold">{msg.mediaName || 'Video'}</span>
               </div>
               <span className="tabular-nums text-[10px] font-bold text-white/80 shrink-0">
@@ -947,7 +947,7 @@ function MessageMediaRenderer({
             onPreviewDocument(msg, resolvedUrl);
           }
         }}
-        className="w-[176px] sm:w-[196px] aspect-square rounded-2xl p-3.5 bg-[#181C28]/88 hover:bg-[#202536]/95 border border-white/12 flex flex-col justify-between text-left transition-all shadow-md cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#22C55E]/60"
+        className="w-[176px] sm:w-[196px] aspect-square rounded-2xl p-3.5 bg-[#181C28]/88 hover:bg-[#202536]/95 border border-white/12 flex flex-col justify-between text-left transition-all shadow-md cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#F59E0B]/60"
       >
         <div className="flex items-start justify-between gap-2">
           <FileFormatSvgIcon
@@ -991,7 +991,7 @@ function MessageMediaRenderer({
               />
             </div>
           ) : (
-            <p className="text-[10px] font-semibold text-[#4ADE80]/90">
+            <p className="text-[10px] font-semibold text-[#FBBF24]/90">
               Nhấn để xem trước
             </p>
           )}
@@ -2996,9 +2996,9 @@ export function ChatPage() {
                     type="button"
                     onClick={() => setActiveConversationId('')}
                     title={dict.tamiPc.openWelcomeBtn}
-                    className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/[0.06] hover:bg-[#16A34A]/15 border border-white/[0.08] text-[11px] font-bold text-[#B8BFD0] hover:text-[#4ADE80] transition-colors shrink-0 shadow-sm"
+                    className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/[0.06] hover:bg-[#DC2626]/15 border border-white/[0.08] text-[11px] font-bold text-[#B8BFD0] hover:text-[#FBBF24] transition-colors shrink-0 shadow-sm"
                   >
-                    <Monitor strokeWidth={TAMI_ICON_STROKE} className="w-3 h-3 text-[#22C55E]" />
+                    <Monitor strokeWidth={TAMI_ICON_STROKE} className="w-3 h-3 text-[#F59E0B]" />
                     <span>Tami PC</span>
                   </button>
                 )}
@@ -3035,7 +3035,7 @@ export function ChatPage() {
                   <button
                     type="button"
                     onClick={() => navigate('login')}
-                    className="min-h-[34px] px-4 rounded-full bg-gradient-to-r from-[#16A34A] via-[#22C55E] to-[#DC2626] text-white text-xs font-bold shadow-[0_2px_8px_rgba(22,163,74,0.32)] hover:brightness-110 active:scale-95 transition-all"
+                    className="min-h-[34px] px-4 rounded-full bg-gradient-to-r from-[#DC2626] via-[#EA580C] to-[#F59E0B] text-white text-xs font-bold shadow-[0_2px_8px_rgba(220,38,38,0.32)] hover:brightness-110 active:scale-95 transition-all"
                   >
                     Đăng nhập
                   </button>
@@ -3067,7 +3067,7 @@ export function ChatPage() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={dict.chat.searchPlaceholder}
-                className="w-full min-h-[40px] pl-10 pr-10 rounded-full bg-white/[0.06] hover:bg-white/[0.09] focus:bg-[#1B1F2D] border border-white/[0.10] focus:border-[#22C55E]/70 focus:ring-2 focus:ring-[#22C55E]/25 backdrop-blur-md text-sm text-[#F4F6FB] placeholder:text-[#7D8596] focus:outline-none transition-all shadow-sm"
+                className="w-full min-h-[40px] pl-10 pr-10 rounded-full bg-white/[0.06] hover:bg-white/[0.09] focus:bg-[#1B1F2D] border border-white/[0.10] focus:border-[#F59E0B]/70 focus:ring-2 focus:ring-[#F59E0B]/25 backdrop-blur-md text-sm text-[#F4F6FB] placeholder:text-[#7D8596] focus:outline-none transition-all shadow-sm"
               />
               {searchQuery && (
                 <LiquidGlassCloseButton
@@ -3097,9 +3097,9 @@ export function ChatPage() {
 
             {/* Opt-in Browser Notification Permission Banner (if default) */}
             {isAuthenticated && notificationPermission === 'default' && !notifBannerDismissed && (
-              <div className="flex items-center justify-between gap-2.5 px-3 py-2 rounded-2xl bg-[#16A34A]/12 border border-[#22C55E]/25 text-xs">
+              <div className="flex items-center justify-between gap-2.5 px-3 py-2 rounded-2xl bg-[#DC2626]/12 border border-[#F59E0B]/25 text-xs">
                 <div className="flex items-center gap-2 min-w-0">
-                  <Bell strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#4ADE80] shrink-0" />
+                  <Bell strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#FBBF24] shrink-0" />
                   <span className="font-semibold text-[var(--tami-text-primary)] truncate">
                     {dict.notifications.permissionPromptTitle}
                   </span>
@@ -3236,7 +3236,7 @@ export function ChatPage() {
                   {/* Pinned Conversations Section (No Duplicate Rows) */}
                   {pinnedConversations.length > 0 && (
                     <div className="space-y-1.5 pb-1">
-                      <div className="px-2 pt-1 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#4ADE80]">
+                      <div className="px-2 pt-1 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#FBBF24]">
                         <Pin strokeWidth={TAMI_ICON_STROKE} className="w-3 h-3" />
                         <span>Đã ghim ({pinnedConversations.length})</span>
                       </div>
@@ -3503,8 +3503,8 @@ export function ChatPage() {
           <div
             className={`w-[2px] h-full transition-colors ${
               isResizingSidebar
-                ? 'bg-gradient-to-b from-[#22C55E] via-[#4ADE80] to-[#DC2626]'
-                : 'bg-transparent group-hover/resizer:bg-gradient-to-b group-hover/resizer:from-[#22C55E]/85 group-hover/resizer:to-[#DC2626]/85'
+                ? 'bg-gradient-to-b from-[#F59E0B] via-[#FB923C] to-[#DC2626]'
+                : 'bg-transparent group-hover/resizer:bg-gradient-to-b group-hover/resizer:from-[#F59E0B]/85 group-hover/resizer:to-[#DC2626]/85'
             }`}
           />
           <button
@@ -3516,7 +3516,7 @@ export function ChatPage() {
             }}
             title={isSidebarCollapsed ? 'Mở thanh tin nhắn' : 'Thu gọn thanh tin nhắn'}
             aria-label={isSidebarCollapsed ? 'Mở thanh tin nhắn' : 'Thu gọn thanh tin nhắn'}
-            className={`absolute top-1/2 -translate-y-1/2 w-5 h-10 rounded-full bg-[#181C28]/95 border border-white/15 shadow-lg flex items-center justify-center text-[#B8BFD0] hover:text-[#4ADE80] hover:border-[#22C55E]/50 transition-all ${
+            className={`absolute top-1/2 -translate-y-1/2 w-5 h-10 rounded-full bg-[#181C28]/95 border border-white/15 shadow-lg flex items-center justify-center text-[#B8BFD0] hover:text-[#FBBF24] hover:border-[#F59E0B]/50 transition-all ${
               isSidebarCollapsed
                 ? 'left-1.5 opacity-100'
                 : 'opacity-0 group-hover/resizer:opacity-100 focus:opacity-100'
@@ -3543,9 +3543,9 @@ export function ChatPage() {
               onClick={() => toggleSidebarCollapsed(false)}
               title="Mở danh sách tin nhắn"
               aria-label="Mở danh sách tin nhắn"
-              className="hidden lg:inline-flex items-center gap-1.5 absolute top-3.5 left-3.5 z-20 px-3 py-1.5 rounded-full bg-[#181C28]/90 hover:bg-[#1E2434] border border-white/15 text-xs font-semibold text-[#F4F6FB] hover:text-[#4ADE80] shadow-md transition-colors"
+              className="hidden lg:inline-flex items-center gap-1.5 absolute top-3.5 left-3.5 z-20 px-3 py-1.5 rounded-full bg-[#181C28]/90 hover:bg-[#1E2434] border border-white/15 text-xs font-semibold text-[#F4F6FB] hover:text-[#FBBF24] shadow-md transition-colors"
             >
-              <PanelLeftOpen strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#22C55E]" />
+              <PanelLeftOpen strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#F59E0B]" />
               <span>Danh sách tin nhắn</span>
             </button>
           )}
@@ -3579,7 +3579,7 @@ export function ChatPage() {
                       onClick={() => toggleSidebarCollapsed(false)}
                       title="Mở danh sách tin nhắn"
                       aria-label="Mở danh sách tin nhắn"
-                      className="hidden lg:inline-flex p-2 rounded-full bg-white/[0.06] hover:bg-[#16A34A]/20 border border-white/[0.08] text-[#B8BFD0] hover:text-[#4ADE80] shrink-0 transition-colors"
+                      className="hidden lg:inline-flex p-2 rounded-full bg-white/[0.06] hover:bg-[#DC2626]/20 border border-white/[0.08] text-[#B8BFD0] hover:text-[#FBBF24] shrink-0 transition-colors"
                     >
                       <PanelLeftOpen strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4" />
                     </button>
@@ -3615,7 +3615,7 @@ export function ChatPage() {
                         )}
                     </div>
                     <div className="min-w-0">
-                      <h2 className="text-[15px] font-bold text-[#F4F6FB] group-hover:text-[#4ADE80] transition-colors truncate flex items-center gap-1.5">
+                      <h2 className="text-[15px] font-bold text-[#F4F6FB] group-hover:text-[#FBBF24] transition-colors truncate flex items-center gap-1.5">
                         <span className="truncate">{activeDisplayName}</span>
                         {!activeConversation.isGroup &&
                           activePeerUid &&
@@ -3716,7 +3716,7 @@ export function ChatPage() {
                       }}
                       className="flex items-center gap-2 min-w-0 flex-1 text-left"
                     >
-                      <Pin strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5 text-[#4ADE80] shrink-0" />
+                      <Pin strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5 text-[#FBBF24] shrink-0" />
                       <div className="min-w-0">
                         <p className="text-[11px] font-bold text-[var(--tami-accent-text)]">
                           Tin nhắn đã ghim ({pinnedMessages.length})
@@ -3851,7 +3851,7 @@ export function ChatPage() {
                           {dateDividerNode}
                           <div id={`msg-${msg.id}`} className="flex justify-center py-2">
                             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full tami-glass-subtle text-[11px] font-medium text-[#B8BFD0] text-center">
-                              <Timer strokeWidth={TAMI_ICON_STROKE} className="w-3 h-3 text-[#4ADE80] shrink-0" />
+                              <Timer strokeWidth={TAMI_ICON_STROKE} className="w-3 h-3 text-[#FBBF24] shrink-0" />
                               <span>{msg.content}</span>
                             </span>
                           </div>
@@ -4020,7 +4020,7 @@ export function ChatPage() {
                               }}
                               className={`${
                                 highlightedMsgId === msg.id
-                                  ? 'ring-2 ring-[#22C55E] shadow-[0_0_24px_rgba(34,197,94,0.45)]'
+                                  ? 'ring-2 ring-[#F59E0B] shadow-[0_0_24px_rgba(245,158,11,0.45)]'
                                   : ''
                               } transition-shadow ${
                                 msg.isDeleted
@@ -4077,7 +4077,7 @@ export function ChatPage() {
                                   return (
                                     <div className="min-w-[220px] max-w-[280px] rounded-[24px] bg-[#1E2332]/95 border border-white/[0.1] text-white shadow-lg overflow-hidden flex items-center justify-between px-3.5 py-3 gap-3">
                                       <div className="flex items-center gap-3 min-w-0">
-                                        <span className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${isUnanswered ? 'bg-red-500/25 text-red-400' : 'bg-emerald-500/25 text-emerald-300'}`}>
+                                        <span className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${isUnanswered ? 'bg-red-500/25 text-red-400' : 'bg-amber-500/25 text-emerald-300'}`}>
                                           {ev.isVideo ? (
                                             <SolidVideoSvgIcon
                                               size={16}
@@ -4116,7 +4116,7 @@ export function ChatPage() {
                                           e.stopPropagation();
                                           triggerCall(Boolean(ev.isVideo));
                                         }}
-                                        className="shrink-0 px-3 py-1.5 rounded-full bg-gradient-to-r from-[#16A34A] to-[#DC2626] hover:opacity-90 text-[11px] font-bold text-white shadow-sm transition-all disabled:opacity-45"
+                                        className="shrink-0 px-3 py-1.5 rounded-full bg-gradient-to-r from-[#DC2626] to-[#F59E0B] hover:opacity-90 text-[11px] font-bold text-white shadow-sm transition-all disabled:opacity-45"
                                       >
                                         {dict.calls.callBack}
                                       </button>
@@ -4131,7 +4131,7 @@ export function ChatPage() {
                                       onClick={() => scrollToMessageId(msg.replyTo!.id)}
                                       className="w-full text-left px-2.5 py-1.5 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] border border-white/[0.10] text-xs transition-colors"
                                     >
-                                      <div className="flex items-center gap-1 font-bold text-[#4ADE80] truncate">
+                                      <div className="flex items-center gap-1 font-bold text-[#FBBF24] truncate">
                                         <Reply strokeWidth={TAMI_ICON_STROKE} className="w-3 h-3 shrink-0" />
                                         <span className="truncate">{msg.replyTo.senderName}</span>
                                       </div>
@@ -4159,7 +4159,7 @@ export function ChatPage() {
                                   {msg.poll && (
                                     <div className="min-w-[220px] sm:min-w-[260px] space-y-2 py-0.5">
                                       <div className="flex items-start gap-1.5">
-                                        <BarChart3 strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#4ADE80] shrink-0 mt-0.5" />
+                                        <BarChart3 strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#FBBF24] shrink-0 mt-0.5" />
                                         <div>
                                           <p className="text-xs font-bold leading-snug">
                                             {msg.poll.question}
@@ -4193,17 +4193,17 @@ export function ChatPage() {
                                               }}
                                               className={`relative w-full text-left px-2.5 py-1.5 rounded-xl overflow-hidden border transition-all ${
                                                 votedByMe
-                                                  ? 'border-[#22C55E] bg-black/20'
+                                                  ? 'border-[#F59E0B] bg-black/20'
                                                   : 'border-white/15 bg-black/10 hover:bg-black/20'
                                               }`}
                                             >
                                               <div
-                                                className="absolute inset-y-0 left-0 bg-gradient-to-r from-[#16A34A]/32 to-[#DC2626]/24 transition-all duration-300"
+                                                className="absolute inset-y-0 left-0 bg-gradient-to-r from-[#DC2626]/32 to-[#F59E0B]/24 transition-all duration-300"
                                                 style={{ width: `${pct}%` }}
                                               />
                                               <div className="relative flex items-center justify-between gap-2 text-xs">
                                                 <span className="font-semibold truncate flex items-center gap-1">
-                                                  {votedByMe && <Check className="w-3 h-3 text-[#4ADE80] shrink-0" />}
+                                                  {votedByMe && <Check className="w-3 h-3 text-[#FBBF24] shrink-0" />}
                                                   <span>{opt.text}</span>
                                                 </span>
                                                 <span className="text-[10px] font-bold tabular-nums shrink-0 opacity-85">
@@ -4241,7 +4241,7 @@ export function ChatPage() {
                                       <div className="p-2.5 space-y-1.5">
                                         <div className="flex items-start justify-between gap-2">
                                           <div className="min-w-0 flex items-start gap-1.5">
-                                            <MapPin className="w-3.5 h-3.5 text-[#4ADE80] shrink-0 mt-0.5" />
+                                            <MapPin className="w-3.5 h-3.5 text-[#FBBF24] shrink-0 mt-0.5" />
                                             <div className="min-w-0">
                                               <p className="text-xs font-bold leading-snug truncate">
                                                 {msg.location.title || 'Vị trí trực tiếp'}
@@ -4254,7 +4254,7 @@ export function ChatPage() {
                                             </div>
                                           </div>
                                           {typeof msg.location.accuracy === 'number' && (
-                                            <span className="shrink-0 px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-[#4ADE80] text-[9px] font-bold tabular-nums">
+                                            <span className="shrink-0 px-1.5 py-0.5 rounded-full bg-amber-500/20 text-[#FBBF24] text-[9px] font-bold tabular-nums">
                                               ±{msg.location.accuracy}m
                                             </span>
                                           )}
@@ -4269,7 +4269,7 @@ export function ChatPage() {
                                               target="_blank"
                                               rel="noopener noreferrer"
                                               onClick={(e) => e.stopPropagation()}
-                                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-gradient-to-r from-[#16A34A] to-[#DC2626] text-white font-bold hover:opacity-90 transition-opacity"
+                                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-gradient-to-r from-[#DC2626] to-[#F59E0B] text-white font-bold hover:opacity-90 transition-opacity"
                                             >
                                               <span>Bản đồ</span>
                                               <ExternalLink className="w-2.5 h-2.5" />
@@ -4328,7 +4328,7 @@ export function ChatPage() {
                                     }
                                     className={`px-2 py-0.5 rounded-full text-[11px] tami-glass-strong inline-flex items-center gap-1 transition-transform active:scale-95 ${
                                       users.includes(currentUser.id)
-                                        ? 'border border-[#22C55E]'
+                                        ? 'border border-[#F59E0B]'
                                         : 'border border-white/15'
                                     }`}
                                   >
@@ -4396,7 +4396,7 @@ export function ChatPage() {
                           {showMetaRow && (
                             <div className="flex items-center gap-1.5 text-[10px] text-[var(--tami-text-muted)] tabular-nums mt-0.5 px-1">
                               {msg.isPinned && (
-                                <span className="inline-flex items-center gap-0.5 text-[#4ADE80] font-bold">
+                                <span className="inline-flex items-center gap-0.5 text-[#FBBF24] font-bold">
                                   <Pin strokeWidth={TAMI_ICON_STROKE} className="w-2.5 h-2.5" />
                                   <span>Đã ghim</span>
                                   <span>·</span>
@@ -4431,7 +4431,7 @@ export function ChatPage() {
                                     <CheckCheck strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5" />
                                   )}
                                   {msg.status === 'read' && (
-                                    <CheckCheck strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5 text-[#4ADE80]" />
+                                    <CheckCheck strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5 text-[#FBBF24]" />
                                   )}
                                   {msg.status === 'failed' && (
                                     <button
@@ -4479,8 +4479,8 @@ export function ChatPage() {
                                 className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full bg-[#181B24]/92 backdrop-blur-xl border border-white/15 shadow-[0_4px_16px_rgba(0,0,0,0.35)] text-[#F4F6FB]"
                                 aria-label={`${displayName} đang nhập...`}
                               >
-                                <span className="w-1.5 h-1.5 rounded-full bg-[#16A34A] animate-typing-dot-1" />
-                                <span className="w-1.5 h-1.5 rounded-full bg-[#22C55E] animate-typing-dot-2" />
+                                <span className="w-1.5 h-1.5 rounded-full bg-[#DC2626] animate-typing-dot-1" />
+                                <span className="w-1.5 h-1.5 rounded-full bg-[#F59E0B] animate-typing-dot-2" />
                                 <span className="w-1.5 h-1.5 rounded-full bg-[#EF4444] animate-typing-dot-3" />
                               </div>
                             </div>
@@ -4506,7 +4506,7 @@ export function ChatPage() {
                       </span>
                     ) : null}
                     <span>{unreadWhileScrolledUp > 0 ? 'Tin nhắn mới' : 'Xuống cuối'}</span>
-                    <ChevronDown strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#4ADE80]" />
+                    <ChevronDown strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#FBBF24]" />
                   </button>
                 )}
               </div>
@@ -4610,7 +4610,7 @@ export function ChatPage() {
                   </div>
                 )}
 
-                {/* Inline Unified AI Messenger Assistant Drawer */}
+                {/* Inline Unified Tami AI Conversation Assistant Drawer */}
                 <Suspense fallback={null}>
                   <ChatAiMessengerDrawer
                     open={aiDrawerOpen}
@@ -4634,8 +4634,8 @@ export function ChatPage() {
                 {/* Edit Message Banner */}
                 {editingMessageTarget && (
                   <div className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-white/[0.06] border border-white/[0.10] text-xs">
-                    <div className="min-w-0 border-l-2 border-[#4ADE80] pl-2.5">
-                      <p className="font-bold text-[#4ADE80] truncate inline-flex items-center gap-1.5">
+                    <div className="min-w-0 border-l-2 border-[#FBBF24] pl-2.5">
+                      <p className="font-bold text-[#FBBF24] truncate inline-flex items-center gap-1.5">
                         <Pencil strokeWidth={TAMI_ICON_STROKE} className="w-3 h-3 shrink-0" />
                         <span>Đang chỉnh sửa tin nhắn</span>
                       </p>
@@ -4657,8 +4657,8 @@ export function ChatPage() {
                 {/* Reply Banner */}
                 {replyTo && !editingMessageTarget && (
                   <div className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-white/[0.06] border border-white/[0.08] text-xs">
-                    <div className="min-w-0 border-l-2 border-[#22C55E] pl-2.5">
-                      <p className="font-bold text-[#4ADE80] truncate">
+                    <div className="min-w-0 border-l-2 border-[#F59E0B] pl-2.5">
+                      <p className="font-bold text-[#FBBF24] truncate">
                         Đang trả lời {replyTo.senderName}
                       </p>
                       <p className="text-[#A3ABB9] truncate">{replyTo.content}</p>
@@ -4801,7 +4801,7 @@ export function ChatPage() {
                                 }}
                                 aria-label="Thay thế tệp nháp"
                                 title="Thay thế tệp khác"
-                                className="p-1 rounded-lg hover:bg-emerald-500/15 text-[var(--tami-text-secondary)] hover:text-[#4ADE80]"
+                                className="p-1 rounded-lg hover:bg-amber-500/15 text-[var(--tami-text-secondary)] hover:text-[#FBBF24]"
                               >
                                 <RefreshCw strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5" />
                               </button>
@@ -5036,7 +5036,7 @@ export function ChatPage() {
                             }}
                             className="w-full px-3 py-2.5 rounded-xl hover:bg-[var(--tami-glass-subtle)] text-left flex items-center gap-2.5 transition-colors"
                           >
-                            <span className="w-8 h-8 rounded-lg bg-[#16A34A]/15 text-[#4ADE80] flex items-center justify-center shrink-0">
+                            <span className="w-8 h-8 rounded-lg bg-[#DC2626]/15 text-[#FBBF24] flex items-center justify-center shrink-0">
                               <Paperclip strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4" />
                             </span>
                             <span className="min-w-0">
@@ -5056,7 +5056,7 @@ export function ChatPage() {
                             }}
                             className="w-full px-3 py-2.5 rounded-xl hover:bg-[var(--tami-glass-subtle)] text-left flex items-center gap-2.5 transition-colors"
                           >
-                            <span className="w-8 h-8 rounded-lg bg-emerald-500/15 text-emerald-400 flex items-center justify-center shrink-0">
+                            <span className="w-8 h-8 rounded-lg bg-amber-500/15 text-emerald-400 flex items-center justify-center shrink-0">
                               <ImageIcon strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4" />
                             </span>
                             <span className="min-w-0">
@@ -5077,7 +5077,7 @@ export function ChatPage() {
                               }}
                               className="w-full px-3 py-2.5 rounded-xl hover:bg-[var(--tami-glass-subtle)] text-left flex items-center gap-2.5 transition-colors"
                             >
-                              <span className="w-8 h-8 rounded-lg bg-emerald-500/15 text-emerald-400 flex items-center justify-center shrink-0">
+                              <span className="w-8 h-8 rounded-lg bg-amber-500/15 text-emerald-400 flex items-center justify-center shrink-0">
                                 <BarChart3 strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4" />
                               </span>
                               <span className="min-w-0">
@@ -5099,7 +5099,7 @@ export function ChatPage() {
                             }}
                             className="w-full px-3 py-2.5 rounded-xl hover:bg-[var(--tami-glass-subtle)] text-left flex items-center gap-2.5 transition-colors"
                           >
-                            <span className="w-8 h-8 rounded-lg bg-emerald-500/15 text-[#4ADE80] flex items-center justify-center shrink-0">
+                            <span className="w-8 h-8 rounded-lg bg-amber-500/15 text-[#FBBF24] flex items-center justify-center shrink-0">
                               <MapPin strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4" />
                             </span>
                             <span className="min-w-0">
@@ -5126,7 +5126,7 @@ export function ChatPage() {
                             </span>
                             <span className="min-w-0">
                               <span className="block text-xs font-bold text-[var(--tami-text-primary)]">
-                                Trợ lý AI Messenger
+                                Trợ lý hội thoại Tami AI
                               </span>
                               <span className="block text-[10px] text-[var(--tami-text-muted)] truncate">
                                 Gợi ý trả lời, tóm tắt đoạn chat
@@ -5146,7 +5146,7 @@ export function ChatPage() {
                         title="Đính kèm tệp, ảnh, AI..."
                         className={`p-2 bg-transparent border-0 rounded-none shrink-0 flex items-center justify-center transition-transform duration-150 active:scale-90 ${
                           attachMenuOpen
-                            ? 'text-[#4ADE80]'
+                            ? 'text-[#FBBF24]'
                             : 'text-[#B8BFD0] hover:text-white'
                         }`}
                       >
@@ -5182,7 +5182,7 @@ export function ChatPage() {
                         onKeyDown={handleTextareaKeyDown}
                         onPaste={handlePaste}
                         placeholder={editingMessageTarget ? 'Nhập nội dung mới...' : 'Nhập tin nhắn...'}
-                        className="w-full min-h-[44px] max-h-[132px] py-2.5 pl-4 pr-10 rounded-[24px] bg-white/[0.07] hover:bg-white/[0.10] focus:bg-[#1B1F2D] border border-white/[0.12] focus:border-[#22C55E]/65 backdrop-blur-md text-sm text-[#F4F6FB] placeholder:text-[#7D8596] resize-none focus:outline-none transition-all duration-150 leading-relaxed shadow-sm"
+                        className="w-full min-h-[44px] max-h-[132px] py-2.5 pl-4 pr-10 rounded-[24px] bg-white/[0.07] hover:bg-white/[0.10] focus:bg-[#1B1F2D] border border-white/[0.12] focus:border-[#F59E0B]/65 backdrop-blur-md text-sm text-[#F4F6FB] placeholder:text-[#7D8596] resize-none focus:outline-none transition-all duration-150 leading-relaxed shadow-sm"
                       />
                       <button
                         type="button"
@@ -5194,7 +5194,7 @@ export function ChatPage() {
                         title="Emoji & Sticker"
                         className={`absolute right-2.5 top-1/2 -translate-y-1/2 p-1 bg-transparent border-0 rounded-none flex items-center justify-center transition-colors ${
                           pickerOpen
-                            ? 'text-[#4ADE80]'
+                            ? 'text-[#FBBF24]'
                             : 'text-[#8E96A8] hover:text-white'
                         }`}
                       >
@@ -5211,7 +5211,7 @@ export function ChatPage() {
                         }
                         aria-label={editingMessageTarget ? 'Lưu chỉnh sửa' : dict.chat.sendButton}
                         title={editingMessageTarget ? 'Lưu chỉnh sửa' : dict.chat.sendButton}
-                        className="p-2 bg-transparent border-0 rounded-none shrink-0 flex items-center justify-center active:scale-90 text-[#22C55E] hover:text-[#4ADE80] cursor-pointer transition-transform duration-150 disabled:opacity-50"
+                        className="p-2 bg-transparent border-0 rounded-none shrink-0 flex items-center justify-center active:scale-90 text-[#F59E0B] hover:text-[#FBBF24] cursor-pointer transition-transform duration-150 disabled:opacity-50"
                       >
                         {isSending ? (
                           <TamiGradientSpinner size={18} />
@@ -5240,7 +5240,7 @@ export function ChatPage() {
                         onClick={() => void startVoiceRecording()}
                         aria-label="Ghi âm tin nhắn thoại"
                         title="Ghi âm tin nhắn thoại"
-                        className="p-2 bg-transparent border-0 rounded-none shrink-0 flex items-center justify-center active:scale-90 text-[#B8BFD0] hover:text-[#4ADE80] transition-transform duration-150"
+                        className="p-2 bg-transparent border-0 rounded-none shrink-0 flex items-center justify-center active:scale-90 text-[#B8BFD0] hover:text-[#FBBF24] transition-transform duration-150"
                       >
                         <Mic strokeWidth={TAMI_ICON_STROKE} className="w-[21px] h-[21px]" />
                       </button>
@@ -5504,7 +5504,7 @@ export function ChatPage() {
               className="w-full p-3 rounded-2xl tami-glass-subtle hover:bg-[var(--tami-glass)] transition-colors flex items-center justify-between text-left"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-xl bg-amber-500/15 text-emerald-500 flex items-center justify-center shrink-0">
                   <ShieldCheck strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
@@ -5684,8 +5684,8 @@ export function ChatPage() {
 
             <div className="grid grid-cols-1 gap-2.5">
               {[
-                { id: 'gradient', name: 'Xanh Đỏ Giáng Sinh (Tami Liquid Glass)', desc: 'Chuyển sắc đặc trưng Tami', sampleClass: 'bg-gradient-to-br from-[#16A34A]/36 via-[#22C55E]/24 to-[#DC2626]/32 border border-white/20 text-[var(--tami-text-primary)]' },
-                { id: 'emerald', name: 'Xanh ngọc (Emerald)', desc: 'Thanh lịch, hiện đại', sampleClass: 'bg-emerald-600 text-white border border-emerald-500/30' },
+                { id: 'gradient', name: 'Tết 2027 Đỏ – Vàng Kim (Tami Liquid Glass)', desc: 'Chuyển sắc đặc trưng Tami', sampleClass: 'bg-gradient-to-br from-[#DC2626]/38 via-[#EA580C]/26 to-[#FACC15]/34 border border-white/20 text-[var(--tami-text-primary)]' },
+                { id: 'emerald', name: 'Xanh ngọc (Emerald)', desc: 'Thanh lịch, hiện đại', sampleClass: 'bg-emerald-600 text-white border border-amber-500/30' },
                 { id: 'indigo', name: 'Xanh dương (Indigo)', desc: 'Chuyên nghiệp, sâu lắng', sampleClass: 'bg-indigo-600 text-white border border-indigo-500/30' },
                 { id: 'amber', name: 'Vàng hổ phách (Amber)', desc: 'Ấm áp, nổi bật', sampleClass: 'bg-amber-600 text-white border border-amber-500/30' },
                 { id: 'glass', name: 'Kính mờ trong suốt (Glass)', desc: 'Hiệu ứng trong suốt tinh tế', sampleClass: 'tami-glass-strong border border-white/30 text-[var(--tami-text-primary)]' },
@@ -5702,7 +5702,7 @@ export function ChatPage() {
                     }}
                     className={`w-full p-3.5 rounded-2xl text-left transition-all flex items-center justify-between ${
                       isSelected
-                        ? 'tami-gradient-soft border border-[#22C55E] shadow-sm'
+                        ? 'tami-gradient-soft border border-[#F59E0B] shadow-sm'
                         : 'tami-glass-subtle hover:bg-[var(--tami-glass)]'
                     }`}
                   >
@@ -5834,7 +5834,7 @@ export function ChatPage() {
                 }}
                 className="w-full min-h-[42px] px-3 rounded-xl hover:bg-white/10 flex items-center gap-2.5 text-xs font-semibold text-white transition-colors"
               >
-                <Reply strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#4ADE80]" />
+                <Reply strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#FBBF24]" />
                 <span>Trả lời</span>
               </button>
 
@@ -5931,7 +5931,7 @@ export function ChatPage() {
                         }}
                         className="w-full min-h-[40px] px-3 rounded-xl hover:bg-white/10 flex items-center gap-2.5 text-xs font-semibold text-white/85 transition-colors disabled:opacity-40"
                       >
-                        <RefreshCw strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#4ADE80]" />
+                        <RefreshCw strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#FBBF24]" />
                         <span>Thay thế tệp</span>
                       </button>
                     )}
@@ -5970,7 +5970,7 @@ export function ChatPage() {
         >
           <div className="space-y-3">
             <div className="p-2.5 rounded-2xl tami-glass-subtle text-xs flex items-center gap-2.5">
-              <Forward strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#4ADE80] shrink-0" />
+              <Forward strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#FBBF24] shrink-0" />
               <p className="truncate font-semibold text-[var(--tami-text-primary)]">
                 {forwardingMessage.mediaName || forwardingMessage.content || '[Tin nhắn đa phương tiện]'}
               </p>
@@ -5986,7 +5986,7 @@ export function ChatPage() {
                 value={forwardSearch}
                 onChange={(e) => setForwardSearch(e.target.value)}
                 placeholder="Tìm người nhận hoặc nhóm..."
-                className="w-full pl-9 pr-3 py-2 rounded-xl tami-glass-subtle text-xs text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+                className="w-full pl-9 pr-3 py-2 rounded-xl tami-glass-subtle text-xs text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
               />
             </div>
 
@@ -6035,7 +6035,7 @@ export function ChatPage() {
                       <span
                         className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
                           checked
-                            ? 'bg-[#16A34A] border-[#16A34A] text-white'
+                            ? 'bg-[#DC2626] border-[#DC2626] text-white'
                             : 'border-[var(--tami-glass-border)]'
                         }`}
                       >
@@ -6114,9 +6114,9 @@ export function ChatPage() {
                 className="w-full min-h-[40px] px-3 rounded-xl hover:bg-white/10 flex items-center gap-2.5 text-xs font-semibold text-white transition-colors"
               >
                 {convContextMenu.conv.isPinned ? (
-                  <PinOff strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#4ADE80] shrink-0" />
+                  <PinOff strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#FBBF24] shrink-0" />
                 ) : (
-                  <Pin strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#4ADE80] shrink-0" />
+                  <Pin strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#FBBF24] shrink-0" />
                 )}
                 <span>
                   {convContextMenu.conv.isPinned ? 'Bỏ ghim trò chuyện' : 'Ghim trò chuyện'}
@@ -6361,7 +6361,7 @@ export function ChatPage() {
                 type="button"
                 disabled={convActionBusy}
                 onClick={() => void handleConfirmConvAction()}
-                className="min-h-[38px] px-4 rounded-xl bg-gradient-to-r from-[#DC2626] to-[#16A34A] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-50"
+                className="min-h-[38px] px-4 rounded-xl bg-gradient-to-r from-[#DC2626] to-[#F59E0B] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-50"
               >
                 {convActionBusy && <TamiGradientSpinner size={14} />}
                 <span>
@@ -6423,7 +6423,7 @@ export function ChatPage() {
                           setUnblockingUid(null);
                         }
                       }}
-                      className="min-h-[32px] px-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-xs font-bold text-emerald-400 shrink-0 disabled:opacity-50"
+                      className="min-h-[32px] px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-xs font-bold text-emerald-400 shrink-0 disabled:opacity-50"
                     >
                       {busy ? 'Đang mở...' : 'Bỏ chặn'}
                     </button>

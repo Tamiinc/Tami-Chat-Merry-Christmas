@@ -33,7 +33,7 @@ function highlightSnippet(text: string, rawQuery: string): React.ReactNode {
     <>
       {prefix}
       {before}
-      <mark className="bg-[#16A34A]/30 text-[#4ADE80] px-0.5 rounded font-semibold">{match}</mark>
+      <mark className="bg-[#DC2626]/30 text-[#FBBF24] px-0.5 rounded font-semibold">{match}</mark>
       {after}
       {suffix}
     </>
@@ -110,7 +110,7 @@ export function MessageSearchDrawer({
       {/* Header */}
       <div className="px-4 py-3.5 border-b border-white/[0.08] flex items-center justify-between gap-3 shrink-0 bg-[#151824]/90">
         <div className="flex items-center gap-2 min-w-0">
-          <Search strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#4ADE80] shrink-0" />
+          <Search strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#FBBF24] shrink-0" />
           <h3 className="text-sm font-bold text-white truncate">Tìm tin nhắn</h3>
         </div>
         <LiquidGlassCloseButton
@@ -137,7 +137,7 @@ export function MessageSearchDrawer({
               setPage(1);
             }}
             placeholder="Nhập từ khóa hoặc nội dung tin nhắn..."
-            className="w-full min-h-[40px] pl-9 pr-8 rounded-xl bg-[#1D2130] border border-white/[0.1] text-xs text-[#F4F6FB] placeholder-[#8A93A6] focus:outline-none focus:border-[#22C55E]"
+            className="w-full min-h-[40px] pl-9 pr-8 rounded-xl bg-[#1D2130] border border-white/[0.1] text-xs text-[#F4F6FB] placeholder-[#8A93A6] focus:outline-none focus:border-[#F59E0B]"
           />
           {keyword && (
             <LiquidGlassCloseButton
@@ -166,7 +166,7 @@ export function MessageSearchDrawer({
                 setPage(1);
               }}
               aria-label="Lọc theo người gửi"
-              className="w-full min-h-[36px] pl-8 pr-3 rounded-xl bg-[#1D2130] border border-white/[0.1] text-xs text-[#F4F6FB] focus:outline-none focus:border-[#22C55E]"
+              className="w-full min-h-[36px] pl-8 pr-3 rounded-xl bg-[#1D2130] border border-white/[0.1] text-xs text-[#F4F6FB] focus:outline-none focus:border-[#F59E0B]"
             >
               <option value="all" className="bg-[#161923] text-[#F4F6FB]">
                 Tất cả người gửi
@@ -191,7 +191,7 @@ export function MessageSearchDrawer({
                   setDateFrom(e.target.value);
                   setPage(1);
                 }}
-                className="w-full min-h-[34px] px-2.5 rounded-xl bg-[#1D2130] border border-white/[0.1] text-[11px] text-[#F4F6FB] [color-scheme:dark] focus:outline-none focus:border-[#22C55E]"
+                className="w-full min-h-[34px] px-2.5 rounded-xl bg-[#1D2130] border border-white/[0.1] text-[11px] text-[#F4F6FB] [color-scheme:dark] focus:outline-none focus:border-[#F59E0B]"
               />
             </label>
             <label className="block space-y-1">
@@ -205,7 +205,7 @@ export function MessageSearchDrawer({
                   setDateTo(e.target.value);
                   setPage(1);
                 }}
-                className="w-full min-h-[34px] px-2.5 rounded-xl bg-[#1D2130] border border-white/[0.1] text-[11px] text-[#F4F6FB] [color-scheme:dark] focus:outline-none focus:border-[#22C55E]"
+                className="w-full min-h-[34px] px-2.5 rounded-xl bg-[#1D2130] border border-white/[0.1] text-[11px] text-[#F4F6FB] [color-scheme:dark] focus:outline-none focus:border-[#F59E0B]"
               />
             </label>
           </div>
@@ -223,7 +223,7 @@ export function MessageSearchDrawer({
                 setDateTo('');
                 setPage(1);
               }}
-              className="text-[#4ADE80] hover:underline font-semibold"
+              className="text-[#FBBF24] hover:underline font-semibold"
             >
               Đặt lại bộ lọc
             </button>
@@ -251,7 +251,7 @@ export function MessageSearchDrawer({
                 key={m.id}
                 type="button"
                 onClick={() => onJumpToMessage(m.id)}
-                className="w-full text-left p-3 rounded-2xl bg-[#191D2A] hover:bg-[#22283B] border border-white/[0.07] hover:border-[#22C55E]/40 transition-colors space-y-1.5 group"
+                className="w-full text-left p-3 rounded-2xl bg-[#191D2A] hover:bg-[#22283B] border border-white/[0.07] hover:border-[#F59E0B]/40 transition-colors space-y-1.5 group"
               >
                 <div className="flex items-center justify-between gap-2 text-[11px]">
                   <span className="font-bold text-[#F4F6FB] truncate">{sender}</span>
@@ -261,7 +261,7 @@ export function MessageSearchDrawer({
                   <p className="text-xs text-[#B8BFD0] line-clamp-2 break-words [overflow-wrap:anywhere]">
                     {highlightSnippet(preview, keyword)}
                   </p>
-                  <CornerDownRight className="w-3.5 h-3.5 text-[#8A93A6] group-hover:text-[#4ADE80] shrink-0 mt-0.5 transition-colors" />
+                  <CornerDownRight className="w-3.5 h-3.5 text-[#8A93A6] group-hover:text-[#FBBF24] shrink-0 mt-0.5 transition-colors" />
                 </div>
               </button>
             );

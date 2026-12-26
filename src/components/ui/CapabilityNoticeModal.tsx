@@ -32,7 +32,7 @@ export function CapabilityNoticeModal() {
     >
       <div className="space-y-4">
         <div className="flex items-start gap-3.5">
-          <div className="w-11 h-11 rounded-2xl tami-gradient-soft border border-[var(--tami-glass-border)] flex items-center justify-center text-[#16A34A] dark:text-[#4ADE80] shrink-0">
+          <div className="w-11 h-11 rounded-2xl tami-gradient-soft border border-[var(--tami-glass-border)] flex items-center justify-center text-[#DC2626] dark:text-[#FBBF24] shrink-0">
             <Icon className="w-5 h-5" />
           </div>
           <div className="space-y-1">

@@ -570,7 +570,7 @@ export function LiquidGlassSegmentedDock<T extends string = string>({
                 <span
                   className={`shrink-0 min-w-[17px] h-[17px] px-1 rounded-full text-[10px] font-bold inline-flex items-center justify-center tabular-nums ${
                     isActive
-                      ? 'bg-[#15803D] text-white dark:bg-[#22C55E] dark:text-[#0B1116]'
+                      ? 'bg-[#B91C1C] text-white dark:bg-[#F59E0B] dark:text-[#0B1116]'
                       : 'bg-black/10 text-[var(--tami-text-secondary)] dark:bg-white/15 dark:text-white/85'
                   }`}
                 >

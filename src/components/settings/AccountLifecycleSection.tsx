@@ -368,7 +368,7 @@ export function AccountLifecycleSection() {
                   </p>
                 )}
                 {infoText && (
-                  <p role="status" className="text-xs font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-3 py-2 rounded-2xl">
+                  <p role="status" className="text-xs font-bold text-emerald-400 bg-emerald-500/10 border border-amber-500/30 px-3 py-2 rounded-2xl">
                     {infoText}
                   </p>
                 )}
@@ -446,7 +446,7 @@ export function AccountLifecycleSection() {
                   </p>
                 )}
                 {infoText && (
-                  <p role="status" className="text-xs font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-3 py-2 rounded-2xl">
+                  <p role="status" className="text-xs font-bold text-emerald-400 bg-emerald-500/10 border border-amber-500/30 px-3 py-2 rounded-2xl">
                     {infoText}
                   </p>
                 )}
@@ -502,7 +502,7 @@ export function AccountLifecycleSection() {
                     value={otpInput}
                     onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
                     placeholder="000000"
-                    className="w-full px-4 py-3 rounded-2xl bg-black/30 border border-[var(--tami-glass-border)] text-center text-lg font-black tracking-[0.45em] text-[var(--tami-text-primary)] focus:outline-none focus:border-[#22C55E]"
+                    className="w-full px-4 py-3 rounded-2xl bg-black/30 border border-[var(--tami-glass-border)] text-center text-lg font-black tracking-[0.45em] text-[var(--tami-text-primary)] focus:outline-none focus:border-[#F59E0B]"
                   />
                 </div>
 

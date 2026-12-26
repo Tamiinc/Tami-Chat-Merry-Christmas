@@ -42,7 +42,7 @@ function DockSvgIcon({
       height="18"
       viewBox="0 0 24 24"
       fill="none"
-      stroke={active ? (isDark ? '#FFFFFF' : '#15803D') : 'currentColor'}
+      stroke={active ? (isDark ? '#FFFFFF' : '#B91C1C') : 'currentColor'}
       strokeWidth={active ? 2.15 : 1.75}
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -147,7 +147,7 @@ export function LiquidGlassDock() {
           <img
             src="https://i.ibb.co/Kjq5TcJG/file-00000000730c81faad11af42bd438366.png"
             onError={(e) => {
-              (e.currentTarget as HTMLImageElement).src = '/assets/tami-logo.png';
+              (e.currentTarget as HTMLImageElement).src = '/assets/tami-tet-2027-logo.jpg';
             }}
             alt=""
             className={`w-[21px] h-[21px] object-contain shrink-0 transition-all duration-200 ${

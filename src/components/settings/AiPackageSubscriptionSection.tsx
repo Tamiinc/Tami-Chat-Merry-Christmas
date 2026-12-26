@@ -473,7 +473,7 @@ export function AiPackageSubscriptionSection() {
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
-                <div className="px-3 py-2 rounded-2xl tami-glass border border-emerald-500/35 flex items-center gap-2">
+                <div className="px-3 py-2 rounded-2xl tami-glass border border-amber-500/35 flex items-center gap-2">
                   <Sparkles className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                   <span className="text-xs font-bold text-[var(--tami-text-primary)] truncate">
                     Tự động
@@ -486,7 +486,7 @@ export function AiPackageSubscriptionSection() {
                       key={m.id}
                       className={`px-3 py-2 rounded-2xl border flex items-center justify-between gap-1.5 ${
                         unlocked
-                          ? 'tami-glass border-emerald-500/35 text-[var(--tami-text-primary)]'
+                          ? 'tami-glass border-amber-500/35 text-[var(--tami-text-primary)]'
                           : 'tami-glass-subtle border-[var(--tami-glass-border)] text-[var(--tami-text-muted)] opacity-75'
                       }`}
                     >
@@ -661,7 +661,7 @@ export function AiPackageSubscriptionSection() {
                       if (parsed.signature) setSignatureInput(parsed.signature);
                     }}
                     placeholder="Dán mã TAMI-PLUS-... / TAMI-PRO-... hoặc nội dung quét từ QR"
-                    className="w-full min-h-[42px] px-3.5 rounded-2xl tami-glass border border-[var(--tami-glass-border)] text-xs sm:text-sm text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+                    className="w-full min-h-[42px] px-3.5 rounded-2xl tami-glass border border-[var(--tami-glass-border)] text-xs sm:text-sm text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
                   />
                 </div>
                 <div className="space-y-1">
@@ -673,7 +673,7 @@ export function AiPackageSubscriptionSection() {
                     value={codeIdInput}
                     onChange={(e) => setCodeIdInput(e.target.value)}
                     placeholder="Tự động điền khi quét QR"
-                    className="w-full min-h-[42px] px-3.5 rounded-2xl tami-glass border border-[var(--tami-glass-border)] text-xs sm:text-sm text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+                    className="w-full min-h-[42px] px-3.5 rounded-2xl tami-glass border border-[var(--tami-glass-border)] text-xs sm:text-sm text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
                   />
                 </div>
               </div>
@@ -684,7 +684,7 @@ export function AiPackageSubscriptionSection() {
                 </div>
               )}
               {redeemSuccess && (
-                <div className="p-3 rounded-2xl bg-emerald-500/12 border border-emerald-500/35 text-xs font-semibold text-emerald-400 flex items-center gap-2">
+                <div className="p-3 rounded-2xl bg-emerald-500/12 border border-amber-500/35 text-xs font-semibold text-emerald-400 flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span>{redeemSuccess}</span>
                 </div>

@@ -115,7 +115,7 @@ function statusBadgeLabel(status?: string) {
     case 'approved':
       return {
         text: 'Đã xác minh',
-        cls: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35',
+        cls: 'bg-amber-500/15 text-emerald-400 border-amber-500/35',
       };
     case 'pending_activation':
       return {
@@ -156,7 +156,7 @@ function activationLifecycleBadge(activationStatus?: string) {
     case 'PENDING':
       return 'bg-sky-500/15 text-sky-400 border-sky-500/35';
     case 'ACTIVE':
-      return 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35';
+      return 'bg-amber-500/15 text-emerald-400 border-amber-500/35';
     case 'EXPIRED':
       return 'bg-zinc-500/15 text-zinc-400 border-zinc-500/35';
     case 'REVOKED':
@@ -923,7 +923,7 @@ export function AccountVerificationSection() {
           <div className="space-y-4">
             {/* Current Verified Summary Strip */}
             {effectiveStatus === 'verified' && (
-              <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#16A34A]/12 via-[#22C55E]/10 to-[#DC2626]/12 border border-[#22C55E]/35 flex flex-wrap items-center justify-between gap-3">
+              <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#DC2626]/12 via-[#EA580C]/10 to-[#F59E0B]/12 border border-[#F59E0B]/35 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                   <VerifiedGradientBadge
                     type={effectiveType || 'personal'}
@@ -937,7 +937,7 @@ export function AccountVerificationSection() {
                         : 'Tài khoản Cá nhân đã xác minh'}
                     </p>
                     <p className="text-xs text-[var(--tami-text-secondary)]">
-                      Huy hiệu gradient xanh lá – đỏ Giáng sinh đang đồng bộ trực tiếp trên Hồ sơ, Bảng tin, Chat và Video.
+                      Huy hiệu gradient đỏ son – vàng kim Tết 2027 đang đồng bộ trực tiếp trên Hồ sơ, Bảng tin, Chat và Video.
                       {(serverData?.verifiedAtMs || currentUser.verifiedAtMs) &&
                         ` · Cấp lúc ${formatDateTime(serverData?.verifiedAtMs || currentUser.verifiedAtMs)}`}
                     </p>
@@ -965,12 +965,12 @@ export function AccountVerificationSection() {
                 }}
                 className={`p-4 rounded-3xl text-left transition-all border flex items-start gap-3 ${
                   selectedType === 'personal'
-                    ? 'bg-[var(--tami-canvas-elevated)] border-[#22C55E] shadow-sm'
+                    ? 'bg-[var(--tami-canvas-elevated)] border-[#F59E0B] shadow-sm'
                     : 'tami-glass-subtle border-[var(--tami-glass-border)] hover:bg-[var(--tami-glass)]'
                 }`}
               >
                 <div className="w-10 h-10 rounded-2xl tami-gradient-soft flex items-center justify-center shrink-0">
-                  <UserCheck className="w-4 h-4 text-[#22C55E]" />
+                  <UserCheck className="w-4 h-4 text-[#F59E0B]" />
                 </div>
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-[var(--tami-text-primary)] flex items-center gap-1.5">
@@ -991,12 +991,12 @@ export function AccountVerificationSection() {
                 }}
                 className={`p-4 rounded-3xl text-left transition-all border flex items-start gap-3 ${
                   selectedType === 'business'
-                    ? 'bg-[var(--tami-canvas-elevated)] border-[#22C55E] shadow-sm'
+                    ? 'bg-[var(--tami-canvas-elevated)] border-[#F59E0B] shadow-sm'
                     : 'tami-glass-subtle border-[var(--tami-glass-border)] hover:bg-[var(--tami-glass)]'
                 }`}
               >
                 <div className="w-10 h-10 rounded-2xl tami-gradient-soft flex items-center justify-center shrink-0">
-                  <Building2 className="w-4 h-4 text-[#4ADE80]" />
+                  <Building2 className="w-4 h-4 text-[#FBBF24]" />
                 </div>
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-[var(--tami-text-primary)] flex items-center gap-1.5">
@@ -1032,7 +1032,7 @@ export function AccountVerificationSection() {
                       value={businessLegalName}
                       onChange={(e) => setBusinessLegalName(e.target.value)}
                       placeholder="VD: Công ty Cổ phần Công nghệ Tami..."
-                      className="w-full min-h-[42px] px-4 rounded-2xl tami-glass border border-[var(--tami-glass-border)] text-xs sm:text-sm text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+                      className="w-full min-h-[42px] px-4 rounded-2xl tami-glass border border-[var(--tami-glass-border)] text-xs sm:text-sm text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
                     />
                   </div>
                   <div className="space-y-1">
@@ -1044,7 +1044,7 @@ export function AccountVerificationSection() {
                       value={registrationNumber}
                       onChange={(e) => setRegistrationNumber(e.target.value)}
                       placeholder="VD: 0109xxxxxx"
-                      className="w-full min-h-[42px] px-4 rounded-2xl tami-glass border border-[var(--tami-glass-border)] text-xs sm:text-sm text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+                      className="w-full min-h-[42px] px-4 rounded-2xl tami-glass border border-[var(--tami-glass-border)] text-xs sm:text-sm text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
                     />
                   </div>
                 </div>
@@ -1083,7 +1083,7 @@ export function AccountVerificationSection() {
                         </>
                       ) : (
                         <>
-                          <Upload strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5 text-[#22C55E]" />
+                          <Upload strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5 text-[#F59E0B]" />
                           <span>Tải tài liệu chứng minh</span>
                         </>
                       )}
@@ -1150,7 +1150,7 @@ export function AccountVerificationSection() {
                       type="button"
                       disabled={issuingCode}
                       onClick={() => void handleCreateActivationCode()}
-                      className="min-h-[38px] px-3.5 rounded-xl bg-gradient-to-r from-[#16A34A] via-[#22C55E] to-[#DC2626] text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-sm disabled:opacity-50 hover:brightness-105 active:scale-95 transition-all"
+                      className="min-h-[38px] px-3.5 rounded-xl bg-gradient-to-r from-[#DC2626] via-[#EA580C] to-[#F59E0B] text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-sm disabled:opacity-50 hover:brightness-105 active:scale-95 transition-all"
                     >
                       {issuingCode ? (
                         <TamiGradientSpinner size={15} />
@@ -1173,7 +1173,7 @@ export function AccountVerificationSection() {
                         value={adminTargetAccountInput}
                         onChange={(e) => setAdminTargetAccountInput(e.target.value)}
                         placeholder="Để trống = mã mở (ai nhận cũng kích hoạt được)"
-                        className="w-full min-h-[36px] px-2.5 rounded-xl tami-glass border border-[var(--tami-glass-border)] text-xs font-mono text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+                        className="w-full min-h-[36px] px-2.5 rounded-xl tami-glass border border-[var(--tami-glass-border)] text-xs font-mono text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
                       />
                     </div>
                     <div className="space-y-1">
@@ -1185,7 +1185,7 @@ export function AccountVerificationSection() {
                         value={adminCustomCodeInput}
                         onChange={(e) => setAdminCustomCodeInput(e.target.value.toUpperCase())}
                         placeholder="Để trống = tự sinh CSPRNG TAMI-..."
-                        className="w-full min-h-[36px] px-2.5 rounded-xl tami-glass border border-[var(--tami-glass-border)] text-xs font-mono text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+                        className="w-full min-h-[36px] px-2.5 rounded-xl tami-glass border border-[var(--tami-glass-border)] text-xs font-mono text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
                       />
                     </div>
                     <div className="space-y-1">
@@ -1195,7 +1195,7 @@ export function AccountVerificationSection() {
                       <select
                         value={adminTtlMinutes}
                         onChange={(e) => setAdminTtlMinutes(Number(e.target.value))}
-                        className="w-full min-h-[36px] px-2.5 rounded-xl tami-glass border border-[var(--tami-glass-border)] text-xs text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+                        className="w-full min-h-[36px] px-2.5 rounded-xl tami-glass border border-[var(--tami-glass-border)] text-xs text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
                       >
                         <option value={30}>30 phút</option>
                         <option value={120}>2 giờ</option>
@@ -1225,12 +1225,12 @@ export function AccountVerificationSection() {
                   </div>
                   <div className="flex-1 min-w-0 space-y-2.5 text-xs w-full">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="px-2 py-0.5 rounded-lg bg-[#16A34A]/15 text-[var(--tami-accent-text)] font-bold">
+                      <span className="px-2 py-0.5 rounded-lg bg-[#DC2626]/15 text-[var(--tami-accent-text)] font-bold">
                         {issuedVerification.verification_type === 'business'
                           ? 'Loại: Doanh nghiệp'
                           : 'Loại: Cá nhân'}
                       </span>
-                      <span className="px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-400 font-bold">
+                      <span className="px-2 py-0.5 rounded-lg bg-amber-500/15 text-emerald-400 font-bold">
                         Đã xác nhận ghi DB · {issuedVerification.activationStatus || 'PENDING'}
                       </span>
                       <span className="px-2 py-0.5 rounded-lg tami-glass-subtle font-bold tabular-nums inline-flex items-center gap-1 text-[var(--tami-text-secondary)]">
@@ -1277,7 +1277,7 @@ export function AccountVerificationSection() {
                         onClick={handleDownloadQrPng}
                         className="min-h-[34px] px-3 rounded-xl tami-glass-btn text-xs font-bold inline-flex items-center gap-1.5"
                       >
-                        <Download className="w-3.5 h-3.5 text-[#22C55E]" />
+                        <Download className="w-3.5 h-3.5 text-[#F59E0B]" />
                         <span>Tải mã QR (PNG)</span>
                       </button>
                       {issuedVerification.qrSvg && (
@@ -1286,7 +1286,7 @@ export function AccountVerificationSection() {
                           onClick={handleDownloadQrSvg}
                           className="min-h-[34px] px-3 rounded-xl tami-glass-btn text-xs font-bold inline-flex items-center gap-1.5"
                         >
-                          <Download className="w-3.5 h-3.5 text-[#4ADE80]" />
+                          <Download className="w-3.5 h-3.5 text-[#FBBF24]" />
                           <span>Tải QR (SVG)</span>
                         </button>
                       )}
@@ -1310,7 +1310,7 @@ export function AccountVerificationSection() {
               )}
 
               {scannerOpen && (
-                <div className="rounded-2xl overflow-hidden border border-[#22C55E]/40 bg-black relative">
+                <div className="rounded-2xl overflow-hidden border border-[#F59E0B]/40 bg-black relative">
                   <video ref={videoRef} playsInline muted className="w-full max-h-64 object-cover" />
                   <LiquidGlassCloseButton
                     size="sm"
@@ -1350,7 +1350,7 @@ export function AccountVerificationSection() {
                       {decodingImageQr ? (
                         <TamiGradientSpinner size={13} />
                       ) : (
-                        <ImageUp className="w-3.5 h-3.5 text-[#22C55E]" />
+                        <ImageUp className="w-3.5 h-3.5 text-[#F59E0B]" />
                       )}
                       <span>Quét từ ảnh QR</span>
                     </button>
@@ -1382,7 +1382,7 @@ export function AccountVerificationSection() {
                       }
                     }}
                     placeholder="TAMI-XXXX-XXXX-XXXX-XXXX hoặc dán link QR..."
-                    className="flex-1 min-h-[40px] px-3 rounded-xl tami-glass border border-[var(--tami-glass-border)] text-xs font-mono text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+                    className="flex-1 min-h-[40px] px-3 rounded-xl tami-glass border border-[var(--tami-glass-border)] text-xs font-mono text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
                   />
                   <GradientButton
                     type="submit"
@@ -1528,7 +1528,7 @@ export function AccountVerificationSection() {
             {serverData?.isAdmin && (
               <div className="space-y-3 pt-3 border-t border-[var(--tami-divider)]">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-extrabold uppercase tracking-wider text-[#16A34A] dark:text-[#4ADE80] flex items-center gap-1.5">
+                  <p className="text-xs font-extrabold uppercase tracking-wider text-[#DC2626] dark:text-[#FBBF24] flex items-center gap-1.5">
                     <CheckCircle2 className="w-4 h-4" />
                     <span>Hàng đợi phê duyệt có thẩm quyền ({adminQueue.length})</span>
                   </p>

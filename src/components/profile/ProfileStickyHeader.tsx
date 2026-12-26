@@ -111,7 +111,7 @@ export function ProfileStickyHeader({
                   onChange={(e) => onSearchChange(e.target.value)}
                   placeholder="Tìm bài viết, nhật ký, sự kiện..."
                   autoFocus
-                  className="w-full min-h-[34px] pl-8 pr-7 rounded-xl tami-glass-subtle text-xs text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+                  className="w-full min-h-[34px] pl-8 pr-7 rounded-xl tami-glass-subtle text-xs text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
                 />
                 {searchQuery && (
                   <LiquidGlassCloseButton

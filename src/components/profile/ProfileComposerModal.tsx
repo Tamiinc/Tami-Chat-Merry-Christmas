@@ -440,8 +440,8 @@ export function ProfileComposerModal({
         </div>
 
         {isBusinessAdmin && (
-          <div className="p-3 rounded-2xl tami-gradient-soft border border-[#22C55E]/30 flex items-center gap-2 text-xs font-semibold text-[var(--tami-text-primary)]">
-            <Building2 strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#16A34A] dark:text-[#4ADE80] shrink-0" />
+          <div className="p-3 rounded-2xl tami-gradient-soft border border-[#F59E0B]/30 flex items-center gap-2 text-xs font-semibold text-[var(--tami-text-primary)]">
+            <Building2 strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#DC2626] dark:text-[#FBBF24] shrink-0" />
             <span>
               Bạn đang đăng bài với tư cách quản trị viên của trang{' '}
               <strong>{targetProfile.name}</strong>.
@@ -509,7 +509,7 @@ export function ProfileComposerModal({
             value={privacy}
             onChange={(e) => setPrivacy(e.target.value as PostPrivacy)}
             aria-label="Quyền riêng tư bài viết"
-            className="min-h-[34px] px-3 rounded-xl tami-glass-subtle text-xs font-bold text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+            className="min-h-[34px] px-3 rounded-xl tami-glass-subtle text-xs font-bold text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
           >
             <option value="public">Công khai</option>
             <option value="followers">Người theo dõi</option>
@@ -527,7 +527,7 @@ export function ProfileComposerModal({
                 <select
                   value={communityId}
                   onChange={(e) => setCommunityId(e.target.value)}
-                  className="w-full min-h-[38px] px-3 rounded-xl tami-glass-subtle text-xs text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+                  className="w-full min-h-[38px] px-3 rounded-xl tami-glass-subtle text-xs text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
                 >
                   <option value="">Chỉ đăng lên trang cá nhân</option>
                   {joinedCommunities.map((comm) => (
@@ -545,7 +545,7 @@ export function ProfileComposerModal({
               onChange={(e) => setContent(e.target.value)}
               maxLength={4000}
               placeholder="Bạn đang nghĩ gì? Chia sẻ cập nhật mới lên trang của bạn..."
-              className="w-full p-3.5 rounded-2xl tami-glass-subtle text-sm text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] resize-y focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+              className="w-full p-3.5 rounded-2xl tami-glass-subtle text-sm text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] resize-y focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
             />
 
             {/* Hidden File Inputs */}
@@ -807,7 +807,7 @@ export function ProfileComposerModal({
                   key={fileItem.id}
                   className="p-2.5 rounded-xl bg-black/15 flex items-center gap-2 text-xs"
                 >
-                  <FileText className="w-4 h-4 text-[#16A34A] dark:text-[#4ADE80] shrink-0" />
+                  <FileText className="w-4 h-4 text-[#DC2626] dark:text-[#FBBF24] shrink-0" />
                   <span className="font-semibold truncate">{fileItem.name}</span>
                 </div>
               ))}

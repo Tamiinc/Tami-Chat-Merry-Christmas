@@ -35,7 +35,7 @@ export function DeviceLostLockScreen({
       aria-modal="true"
       aria-labelledby="tami-lost-device-heading"
     >
-      <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(circle_at_top,rgba(220,38,38,0.20),transparent_55%),radial-gradient(circle_at_bottom,rgba(22,163,74,0.14),transparent_55%)]" />
+      <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(circle_at_top,rgba(220,38,38,0.20),transparent_55%),radial-gradient(circle_at_bottom,rgba(220,38,38,0.14),transparent_55%)]" />
 
       <div className="relative z-10 w-full max-w-md rounded-3xl bg-[#111521]/95 border border-red-500/35 shadow-[0_24px_80px_rgba(0,0,0,0.75)] p-7 sm:p-9 text-center space-y-5">
         <div className={`w-16 h-16 rounded-2xl mx-auto bg-gradient-to-br ${isLoggedOut ? 'from-amber-600 to-orange-600 border-amber-400/40 shadow-amber-950/60' : 'from-[#DC2626] to-[#991B1B] border-red-400/40 shadow-red-950/60'} border flex items-center justify-center shadow-lg`}>

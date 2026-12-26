@@ -1,9 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
-import QRCode from 'qrcode';
+import React, { useState } from 'react';
 import { Check, Copy, Download, ScanLine } from 'lucide-react';
 import { Avatar } from '@/src/components/ui/Avatar';
 import { VerifiedGradientBadge } from '@/src/components/ui/TamiIcons';
 import { TAMI_OFFICIAL_LOGO_URL } from '@/src/components/ui/TamiLogo';
+import {
+  StyledTetQrCanvas,
+  renderStyledTetQrToCanvas,
+} from '@/src/components/qr/StyledTetQrCanvas';
 import type { UserProfile, UserVerificationSummary } from '@/src/types/tami';
 
 interface MyPersonalQrCardProps {
@@ -33,23 +36,8 @@ export function MyPersonalQrCard({
   const handle = (profile.username || profile.id.slice(0, 8)).replace(/^@/, '');
   const profileQrUrl = buildPersonalProfileQrUrl(profile.id);
 
-  const qrCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [copied, setCopied] = useState(false);
   const [downloading, setDownloading] = useState(false);
-
-  useEffect(() => {
-    const canvas = qrCanvasRef.current;
-    if (!canvas) return;
-    void QRCode.toCanvas(canvas, profileQrUrl, {
-      width: 220,
-      margin: 1,
-      errorCorrectionLevel: 'H',
-      color: {
-        dark: '#09090B',
-        light: '#FFFFFF',
-      },
-    }).catch(() => {});
-  }, [profileQrUrl]);
 
   const handleCopyLink = async () => {
     if (navigator.clipboard?.writeText) {
@@ -72,16 +60,15 @@ export function MyPersonalQrCard({
       const ctx = exportCanvas.getContext('2d');
       if (!ctx) return;
 
-      // 1. Vibrant Red - Orange - Gold backdrop
+      // 1. Vibrant Tết 2027 Imperial Crimson - Orange - Gold backdrop
       const bgGrad = ctx.createLinearGradient(0, 0, W, H);
-      bgGrad.addColorStop(0, '#DC2626');
-      bgGrad.addColorStop(0.42, '#EA580C');
-      bgGrad.addColorStop(0.75, '#F97316');
+      bgGrad.addColorStop(0, '#991B1B');
+      bgGrad.addColorStop(0.35, '#DC2626');
+      bgGrad.addColorStop(0.72, '#EA580C');
       bgGrad.addColorStop(1, '#FACC15');
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, W, H);
 
-      // Soft warm highlights behind the glass card
       const glowTop = ctx.createRadialGradient(180, 180, 20, 180, 180, 420);
       glowTop.addColorStop(0, 'rgba(254, 240, 138, 0.55)');
       glowTop.addColorStop(1, 'rgba(254, 240, 138, 0)');
@@ -89,12 +76,11 @@ export function MyPersonalQrCard({
       ctx.fillRect(0, 0, W, H);
 
       const glowBottom = ctx.createRadialGradient(W - 140, H - 180, 20, W - 140, H - 180, 440);
-      glowBottom.addColorStop(0, 'rgba(185, 28, 28, 0.5)');
-      glowBottom.addColorStop(1, 'rgba(185, 28, 28, 0)');
+      glowBottom.addColorStop(0, 'rgba(127, 29, 29, 0.55)');
+      glowBottom.addColorStop(1, 'rgba(127, 29, 29, 0)');
       ctx.fillStyle = glowBottom;
       ctx.fillRect(0, 0, W, H);
 
-      // 2. Glassmorphism outer frame
       const cardX = 84;
       const cardY = 120;
       const cardW = W - cardX * 2;
@@ -116,13 +102,12 @@ export function MyPersonalQrCard({
       };
 
       drawRoundedRect(cardX, cardY, cardW, cardH, radius);
-      ctx.fillStyle = 'rgba(12, 12, 14, 0.34)';
+      ctx.fillStyle = 'rgba(18, 8, 10, 0.36)';
       ctx.fill();
       ctx.lineWidth = 3;
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)';
+      ctx.strokeStyle = 'rgba(253, 224, 71, 0.42)';
       ctx.stroke();
 
-      // 3. Avatar circle centered at top
       const avSize = 152;
       const avX = W / 2;
       const avY = cardY + 124;
@@ -130,7 +115,7 @@ export function MyPersonalQrCard({
       ctx.save();
       ctx.beginPath();
       ctx.arc(avX, avY, avSize / 2 + 6, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.32)';
       ctx.fill();
       ctx.restore();
 
@@ -144,7 +129,11 @@ export function MyPersonalQrCard({
           img.src = src;
         });
 
-      const avImg = await loadImage(profile.avatarUrl || '');
+      const [avImg, tetLogoImg] = await Promise.all([
+        loadImage(profile.avatarUrl || ''),
+        loadImage(TAMI_OFFICIAL_LOGO_URL),
+      ]);
+
       ctx.save();
       ctx.beginPath();
       ctx.arc(avX, avY, avSize / 2, 0, Math.PI * 2);
@@ -165,37 +154,34 @@ export function MyPersonalQrCard({
       }
       ctx.restore();
 
-      // 4. Display Name & @username
       ctx.textAlign = 'center';
       ctx.textBaseline = 'alphabetic';
       ctx.fillStyle = '#FFFFFF';
       ctx.font = 'bold 44px Quicksand, sans-serif';
       ctx.fillText(resolvedName.slice(0, 26), W / 2, avY + 132);
 
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.92)';
       ctx.font = '600 28px Quicksand, sans-serif';
       ctx.fillText(`@${handle}`, W / 2, avY + 178);
 
-      // 5. QR container
       const qrBoxSize = 440;
       const qrX = (W - qrBoxSize) / 2;
       const qrY = avY + 225;
       drawRoundedRect(qrX, qrY, qrBoxSize, qrBoxSize, 36);
-      ctx.fillStyle = '#FFFFFF';
+      ctx.fillStyle = '#FFFDF7';
       ctx.fill();
 
       const qrOffscreen = document.createElement('canvas');
-      await QRCode.toCanvas(qrOffscreen, profileQrUrl, {
-        width: 392,
-        margin: 1,
-        errorCorrectionLevel: 'H',
-        color: { dark: '#09090B', light: '#FFFFFF' },
+      await renderStyledTetQrToCanvas(qrOffscreen, {
+        value: profileQrUrl,
+        size: 392,
+        logoImg: tetLogoImg,
       });
       ctx.drawImage(qrOffscreen, qrX + 24, qrY + 24, 392, 392);
 
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.86)';
       ctx.font = '600 23px Quicksand, sans-serif';
-      ctx.fillText('Quét bằng máy ảnh hoặc Tami Chat để kết bạn', W / 2, qrY + qrBoxSize + 58);
+      ctx.fillText('Quét bằng máy ảnh hoặc Tami Chat để kết bạn · Tết 2027', W / 2, qrY + qrBoxSize + 58);
 
       const link = document.createElement('a');
       link.download = `tami-qr-${handle}.png`;
@@ -208,28 +194,26 @@ export function MyPersonalQrCard({
 
   return (
     <div className="space-y-3.5">
-      {/* Red - Orange - Gold Backdrop seeing cleanly through the Glassmorphism Card */}
+      {/* Tết 2027 Imperial Crimson - Orange - Gold Backdrop */}
       <div
         className="relative overflow-hidden rounded-[28px] p-4 sm:p-5 shadow-2xl"
         style={{
           background:
-            'linear-gradient(135deg, #DC2626 0%, #EA580C 38%, #F97316 68%, #FACC15 100%)',
+            'linear-gradient(135deg, #991B1B 0%, #DC2626 36%, #EA580C 68%, #FACC15 100%)',
         }}
       >
-        {/* Depth glow layers visible behind the frosted glassmorphism frame */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -top-16 -left-14 w-52 h-52 rounded-full bg-[#FEF08A]/50 blur-2xl"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -bottom-16 -right-12 w-56 h-56 rounded-full bg-[#991B1B]/55 blur-2xl"
+          className="pointer-events-none absolute -bottom-16 -right-12 w-56 h-56 rounded-full bg-[#7F1D1D]/55 blur-2xl"
         />
 
-        {/* Frosted Glassmorphism Card (sees red-orange-gold canvas behind) */}
-        <div className="relative rounded-[24px] px-5 pt-6 pb-5 backdrop-blur-2xl bg-black/28 border border-white/30 shadow-[0_18px_46px_rgba(0,0,0,0.38),inset_0_1px_0_rgba(255,255,255,0.4)] flex flex-col items-center text-center">
-          {/* Avatar 1:1 */}
-          <div className="p-1 rounded-full bg-white/25 backdrop-blur-md shadow-lg mb-3">
+        {/* Frosted Glassmorphism Card */}
+        <div className="relative rounded-[24px] px-5 pt-6 pb-5 backdrop-blur-2xl bg-black/28 border border-[#FDE047]/35 shadow-[0_18px_46px_rgba(0,0,0,0.38),inset_0_1px_0_rgba(255,255,255,0.4)] flex flex-col items-center text-center">
+          <div className="p-1 rounded-full bg-[#FDE047]/30 backdrop-blur-md shadow-lg mb-3">
             <Avatar
               src={profile.avatarUrl}
               name={resolvedName}
@@ -238,7 +222,6 @@ export function MyPersonalQrCard({
             />
           </div>
 
-          {/* Display Name */}
           <div className="flex items-center justify-center gap-1.5 max-w-full">
             <h3 className="text-[18px] font-bold text-white tracking-tight truncate">
               {resolvedName}
@@ -252,32 +235,17 @@ export function MyPersonalQrCard({
             )}
           </div>
 
-          {/* @username Handle */}
-          <p className="text-[13px] font-semibold text-white/85 mt-0.5 truncate max-w-full">
+          <p className="text-[13px] font-semibold text-amber-200/90 mt-0.5 truncate max-w-full">
             @{handle}
           </p>
 
-          {/* Auto-generated Scannable QR Code */}
-          <div className="mt-4 relative p-3 rounded-[22px] bg-white shadow-[0_12px_32px_rgba(0,0,0,0.28)]">
-            <canvas
-              ref={qrCanvasRef}
-              width={220}
-              height={220}
-              aria-label={`Mã QR trang cá nhân của ${resolvedName}`}
-              className="block w-[196px] h-[196px] sm:w-[212px] sm:h-[212px] rounded-xl"
+          {/* Elevated Scannable Tết 2027 Styled QR Code */}
+          <div className="mt-4 relative p-2.5 rounded-[22px] bg-[#FFFDF7] border border-[#FDE047]/50 shadow-[0_12px_32px_rgba(0,0,0,0.28)]">
+            <StyledTetQrCanvas
+              value={profileQrUrl}
+              size={204}
+              ariaLabel={`Mã QR trang cá nhân của ${resolvedName}`}
             />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 flex items-center justify-center"
-            >
-              <img
-                src={TAMI_OFFICIAL_LOGO_URL}
-                alt=""
-                referrerPolicy="no-referrer"
-                className="w-9 h-9 object-contain"
-                draggable={false}
-              />
-            </div>
           </div>
 
           <p className="mt-3 text-[11.5px] font-semibold text-white/85">
@@ -292,7 +260,7 @@ export function MyPersonalQrCard({
           type="button"
           onClick={() => void handleDownloadQrCard()}
           disabled={downloading}
-          className="min-h-[44px] px-3 rounded-2xl bg-[#181818] hover:bg-[#222222] border border-white/12 text-[11.5px] sm:text-xs font-bold text-white inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors disabled:opacity-60"
+          className="min-h-[44px] px-3 rounded-full bg-[#181818] hover:bg-[#222222] border border-white/12 text-[11.5px] sm:text-xs font-bold text-white inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors disabled:opacity-60"
         >
           <Download className="w-4 h-4 text-[#FB923C] shrink-0" />
           <span>{downloading ? 'Đang tạo ảnh...' : 'Lưu ảnh QR'}</span>
@@ -301,7 +269,7 @@ export function MyPersonalQrCard({
         <button
           type="button"
           onClick={() => void handleCopyLink()}
-          className="min-h-[44px] px-3 rounded-2xl bg-[#181818] hover:bg-[#222222] border border-white/12 text-[11.5px] sm:text-xs font-bold text-white inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
+          className="min-h-[44px] px-3 rounded-full bg-[#181818] hover:bg-[#222222] border border-white/12 text-[11.5px] sm:text-xs font-bold text-white inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
         >
           {copied ? (
             <Check className="w-4 h-4 text-[#FACC15] shrink-0" />
@@ -316,7 +284,7 @@ export function MyPersonalQrCard({
         <button
           type="button"
           onClick={onOpenScanner}
-          className="w-full min-h-[44px] px-4 rounded-2xl tami-fire-gradient text-white text-xs font-bold inline-flex items-center justify-center gap-2 shadow-lg shadow-orange-600/25 hover:brightness-110 transition-all"
+          className="w-full min-h-[44px] px-4 rounded-full tami-fire-gradient text-white text-xs font-bold inline-flex items-center justify-center gap-2 shadow-lg shadow-orange-600/25 hover:brightness-110 transition-all"
         >
           <ScanLine className="w-4 h-4 shrink-0" />
           <span>Mở trình quét mã QR</span>

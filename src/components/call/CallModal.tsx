@@ -2023,7 +2023,7 @@ export function CallModal({ call, onClose, diagnosticOverride }: CallModalProps)
                         data-testid="call-video-quality-readout"
                         className={`text-[10px] font-semibold tabular-nums px-1.5 py-0.5 rounded-md border whitespace-nowrap ${
                           isMeasuredHdVideo
-                            ? 'bg-emerald-500/25 border-emerald-400/50 text-emerald-100'
+                            ? 'bg-amber-500/25 border-emerald-400/50 text-emerald-100'
                             : 'bg-black/45 border-white/20 text-white/85'
                         }`}
                       >
@@ -2098,14 +2098,14 @@ export function CallModal({ call, onClose, diagnosticOverride }: CallModalProps)
           {cameraError && !isTerminal && (
             <div className="mt-2.5 mx-auto max-w-md px-4 py-3 rounded-2xl bg-black/75 backdrop-blur-md border border-white/20 text-xs text-white shadow-xl flex flex-col sm:flex-row items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 text-center sm:text-left">
-                <Camera className="w-5 h-5 text-[#4ADE80] shrink-0" />
+                <Camera className="w-5 h-5 text-[#FBBF24] shrink-0" />
                 <span className="leading-snug font-medium">{cameraError}</span>
               </div>
               {cameraPermissionState === 'denied' && (
                 <button
                   type="button"
                   onClick={handleRetryCameraPermission}
-                  className="min-h-[40px] px-4 py-1.5 rounded-xl bg-[#16A34A] hover:bg-[#15803D] text-white font-bold text-xs shrink-0 transition-colors"
+                  className="min-h-[40px] px-4 py-1.5 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-white font-bold text-xs shrink-0 transition-colors"
                 >
                   Thử lại
                 </button>
@@ -2319,7 +2319,7 @@ export function CallModal({ call, onClose, diagnosticOverride }: CallModalProps)
                   aria-pressed={speakerOn}
                   className={`w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center ${
                     speakerOn
-                      ? 'bg-white text-[#15803D]'
+                      ? 'bg-white text-[#B91C1C]'
                       : 'bg-black/35 hover:bg-black/50 backdrop-blur-md border border-white/25 text-white'
                   }`}
                 >
@@ -2367,7 +2367,7 @@ export function CallModal({ call, onClose, diagnosticOverride }: CallModalProps)
                   aria-pressed={!camOff}
                   className={`w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center ${
                     !camOff
-                      ? 'bg-white text-[#15803D]'
+                      ? 'bg-white text-[#B91C1C]'
                       : 'bg-black/35 hover:bg-black/50 backdrop-blur-md border border-white/25 text-white'
                   }`}
                 >
@@ -2452,7 +2452,7 @@ export function CallModal({ call, onClose, diagnosticOverride }: CallModalProps)
                       onClick={toggleSpeakerMode}
                       className={`min-h-[40px] px-4 rounded-xl text-xs font-bold transition-colors ${
                         speakerOn
-                          ? 'bg-[#16A34A] text-white'
+                          ? 'bg-[#DC2626] text-white'
                           : 'bg-white/15 text-white'
                       }`}
                     >
@@ -2473,7 +2473,7 @@ export function CallModal({ call, onClose, diagnosticOverride }: CallModalProps)
                       className="w-full min-h-[48px] px-3.5 py-2.5 rounded-2xl bg-white/10 flex items-center justify-between text-xs font-semibold"
                     >
                       <span className="inline-flex items-center gap-2.5">
-                        <Speaker className="w-5 h-5 text-[#4ADE80]" />
+                        <Speaker className="w-5 h-5 text-[#FBBF24]" />
                         <span>Loa mặc định hệ thống</span>
                       </span>
                       <Check className="w-4 h-4 text-emerald-400" />
@@ -2495,9 +2495,9 @@ export function CallModal({ call, onClose, diagnosticOverride }: CallModalProps)
                         >
                           <span className="inline-flex items-center gap-2.5 min-w-0">
                             {isHeadset ? (
-                              <Headphones className="w-5 h-5 text-[#4ADE80] shrink-0" />
+                              <Headphones className="w-5 h-5 text-[#FBBF24] shrink-0" />
                             ) : (
-                              <Speaker className="w-5 h-5 text-[#4ADE80] shrink-0" />
+                              <Speaker className="w-5 h-5 text-[#FBBF24] shrink-0" />
                             )}
                             <span className="truncate">{label}</span>
                           </span>
@@ -2586,7 +2586,7 @@ export function CallModal({ call, onClose, diagnosticOverride }: CallModalProps)
 
                   <div className="min-h-[48px] py-3 px-2.5 rounded-2xl flex items-center justify-between">
                     <span className="inline-flex items-center gap-3 text-sm font-medium">
-                      <Sparkles className="w-5 h-5 text-[#4ADE80]" />
+                      <Sparkles className="w-5 h-5 text-[#FBBF24]" />
                       <span>{dict.calls.beautyMode}</span>
                     </span>
                     <IOSToggleSwitch

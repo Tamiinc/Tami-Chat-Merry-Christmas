@@ -130,7 +130,7 @@ export function ChatLockModal({
     <Modal open={open} onClose={onClose} title={title} maxWidthClass="max-w-md" darkSurface>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="p-3.5 rounded-2xl tami-glass-subtle flex items-start gap-3">
-          <div className="w-10 h-10 rounded-xl tami-gradient-soft flex items-center justify-center text-[#4ADE80] shrink-0">
+          <div className="w-10 h-10 rounded-xl tami-gradient-soft flex items-center justify-center text-[#FBBF24] shrink-0">
             {mode === 'remove_lock' ? (
               <Unlock strokeWidth={TAMI_ICON_STROKE} className="w-5 h-5" />
             ) : (
@@ -156,7 +156,7 @@ export function ChatLockModal({
             type="button"
             disabled={busy}
             onClick={() => void handleBiometricVerify()}
-            className="w-full min-h-[46px] px-4 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-400 text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors"
+            className="w-full min-h-[46px] px-4 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-emerald-400 text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors"
           >
             <Fingerprint strokeWidth={TAMI_ICON_STROKE} className="w-5 h-5" />
             <span>Xác thực bằng Sinh trắc học / Khóa thiết bị</span>
@@ -181,7 +181,7 @@ export function ChatLockModal({
                 value={pin}
                 onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
                 placeholder="••••"
-                className="w-full min-h-[42px] pl-10 pr-4 rounded-xl tami-glass-subtle text-sm tracking-widest text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+                className="w-full min-h-[42px] pl-10 pr-4 rounded-xl tami-glass-subtle text-sm tracking-widest text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
               />
             </div>
           </div>
@@ -200,7 +200,7 @@ export function ChatLockModal({
                   value={confirmPin}
                   onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, ''))}
                   placeholder="••••"
-                  className="w-full min-h-[42px] px-4 rounded-xl tami-glass-subtle text-sm tracking-widest text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+                  className="w-full min-h-[42px] px-4 rounded-xl tami-glass-subtle text-sm tracking-widest text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
                 />
               </div>
 
@@ -214,7 +214,7 @@ export function ChatLockModal({
                     type="checkbox"
                     checked={enableBiometric}
                     onChange={(e) => setEnableBiometric(e.target.checked)}
-                    className="w-4 h-4 accent-[#16A34A]"
+                    className="w-4 h-4 accent-[#DC2626]"
                   />
                 </label>
               )}

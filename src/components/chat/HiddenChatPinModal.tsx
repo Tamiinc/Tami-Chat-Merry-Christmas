@@ -183,7 +183,7 @@ export function HiddenChatPinModal({
   return (
     <Modal open={open} onClose={onClose} title={title} maxWidthClass="max-w-sm" darkSurface>
       <div className="flex flex-col items-center text-center space-y-5 pt-1 pb-2">
-        <div className="w-12 h-12 rounded-full tami-gradient text-white flex items-center justify-center shadow-[0_8px_22px_rgba(22,163,74,0.40)]">
+        <div className="w-12 h-12 rounded-full tami-gradient text-white flex items-center justify-center shadow-[0_8px_22px_rgba(220,38,38,0.40)]">
           {step === 'unlock' ? (
             <Lock className="w-5 h-5" />
           ) : (
@@ -210,7 +210,7 @@ export function HiddenChatPinModal({
                 key={idx}
                 className={`w-4 h-4 rounded-full transition-all duration-150 ${
                   filled
-                    ? 'scale-110 bg-gradient-to-br from-[#4ADE80] via-[#22C55E] to-[#DC2626] shadow-[0_0_12px_rgba(34,197,94,0.65)] ring-2 ring-white/30'
+                    ? 'scale-110 bg-gradient-to-br from-[#FDE047] via-[#F97316] to-[#DC2626] shadow-[0_0_12px_rgba(245,158,11,0.65)] ring-2 ring-white/30'
                     : 'bg-black/55 border border-white/15 shadow-[inset_0_2px_5px_rgba(0,0,0,0.75)]'
                 }`}
               />

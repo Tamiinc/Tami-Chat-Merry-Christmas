@@ -83,7 +83,7 @@ function getDeviceStatusBadge(status: TrackedDevice['status']) {
     default:
       return {
         label: 'Trực tuyến',
-        cls: 'bg-emerald-500/20 text-[#4ADE80] border-emerald-500/35',
+        cls: 'bg-amber-500/20 text-[#FBBF24] border-amber-500/35',
       };
   }
 }
@@ -91,10 +91,10 @@ function getDeviceStatusBadge(status: TrackedDevice['status']) {
 function CellularSignalBars({ level = 4 }: { level?: number }) {
   return (
     <div className="inline-flex items-end gap-[2px] h-4 w-4 shrink-0" aria-label={`Sóng di động: ${level}/4 vạch`}>
-      <span className={`w-[2.5px] rounded-xs h-[30%] ${level >= 1 ? 'bg-[#4ADE80]' : 'bg-white/20'}`} />
-      <span className={`w-[2.5px] rounded-xs h-[50%] ${level >= 2 ? 'bg-[#4ADE80]' : 'bg-white/20'}`} />
-      <span className={`w-[2.5px] rounded-xs h-[75%] ${level >= 3 ? 'bg-[#4ADE80]' : 'bg-white/20'}`} />
-      <span className={`w-[2.5px] rounded-xs h-[100%] ${level >= 4 ? 'bg-[#4ADE80]' : 'bg-white/20'}`} />
+      <span className={`w-[2.5px] rounded-xs h-[30%] ${level >= 1 ? 'bg-[#FBBF24]' : 'bg-white/20'}`} />
+      <span className={`w-[2.5px] rounded-xs h-[50%] ${level >= 2 ? 'bg-[#FBBF24]' : 'bg-white/20'}`} />
+      <span className={`w-[2.5px] rounded-xs h-[75%] ${level >= 3 ? 'bg-[#FBBF24]' : 'bg-white/20'}`} />
+      <span className={`w-[2.5px] rounded-xs h-[100%] ${level >= 4 ? 'bg-[#FBBF24]' : 'bg-white/20'}`} />
     </div>
   );
 }
@@ -519,13 +519,13 @@ export function LocationPage() {
       {/* Top Header & Compact Status Pills (Zero wrapping text) */}
       <div className="flex flex-wrap items-center justify-between gap-3 px-1">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-9 h-9 rounded-2xl bg-gradient-to-tr from-[#16A34A] to-[#22C55E] text-white flex items-center justify-center shrink-0 shadow-md">
+          <div className="w-9 h-9 rounded-2xl bg-gradient-to-tr from-[#DC2626] to-[#F59E0B] text-white flex items-center justify-center shrink-0 shadow-md">
             <Compass strokeWidth={TAMI_ICON_STROKE} className="w-5 h-5" />
           </div>
           <div className="min-w-0">
             <h1 className="text-base sm:text-lg font-extrabold text-white truncate whitespace-nowrap flex items-center gap-1.5">
               <span>Định vị thiết bị</span>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-[#4ADE80] border border-emerald-500/30 shrink-0">
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-[#FBBF24] border border-amber-500/30 shrink-0">
                 OpenStreetMap
               </span>
             </h1>
@@ -552,7 +552,7 @@ export function LocationPage() {
                   setCapturingGps(false);
                 }
               }}
-              className="px-3 py-1.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-[#4ADE80] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+              className="px-3 py-1.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-[#FBBF24] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
             >
               {capturingGps ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Navigation className="w-3.5 h-3.5" />}
               <span>Cấp GPS</span>
@@ -582,7 +582,7 @@ export function LocationPage() {
             type="button"
             disabled={capturingGps}
             onClick={() => void handleUpdateMyGps()}
-            className="px-3 py-1.5 rounded-full bg-gradient-to-r from-[#16A34A] to-[#22C55E] text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shadow-md hover:brightness-110 active:scale-95 transition-all"
+            className="px-3 py-1.5 rounded-full bg-gradient-to-r from-[#DC2626] to-[#F59E0B] text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shadow-md hover:brightness-110 active:scale-95 transition-all"
           >
             {capturingGps ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Navigation className="w-3.5 h-3.5" />}
             <span>GPS của tôi</span>
@@ -619,7 +619,7 @@ export function LocationPage() {
           <div className="absolute top-3 left-3 right-3 sm:right-auto sm:max-w-md z-[500] pointer-events-auto">
             <div className="px-3.5 py-2 rounded-2xl bg-black/85 backdrop-blur-2xl border border-white/15 text-white flex items-center justify-between gap-3 shadow-xl">
               <div className="flex items-center gap-2 min-w-0">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#4ADE80] shrink-0 animate-pulse" />
+                <span className="w-2.5 h-2.5 rounded-full bg-[#FBBF24] shrink-0 animate-pulse" />
                 <span className="text-xs font-bold text-white truncate whitespace-nowrap">
                   {selectedDevice.deviceName}
                 </span>
@@ -635,7 +635,7 @@ export function LocationPage() {
                   href={`https://www.openstreetmap.org/?mlat=${selectedDevice.location.lat}&mlon=${selectedDevice.location.lng}#map=17/${selectedDevice.location.lat}/${selectedDevice.location.lng}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-[11px] font-bold text-[#4ADE80] hover:underline whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-[#FBBF24] hover:underline whitespace-nowrap shrink-0"
                 >
                   <span>Mở OSM</span>
                   <ExternalLink className="w-3 h-3" />
@@ -650,7 +650,7 @@ export function LocationPage() {
       <div className="rounded-3xl bg-[#0D0F16]/92 backdrop-blur-2xl border border-white/10 p-3.5 sm:p-5 space-y-4 shadow-2xl">
         <div className="flex items-center justify-between gap-2 px-1">
           <div className="flex items-center gap-2">
-            <ShieldCheck strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#4ADE80]" />
+            <ShieldCheck strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#FBBF24]" />
             <span className="text-xs sm:text-sm font-bold text-white uppercase tracking-wider whitespace-nowrap">
               Thiết bị đã kết nối ({effectiveDevices.length})
             </span>
@@ -682,7 +682,7 @@ export function LocationPage() {
                   onClick={() => setSelectedDeviceId(dev.deviceId)}
                   className={`min-w-[210px] sm:min-w-[230px] max-w-[270px] p-3 rounded-2xl flex items-center gap-3 text-left transition-all backdrop-blur-xl border select-none shrink-0 cursor-pointer ${
                     isSelected
-                      ? 'bg-black/90 border-[#22C55E]/70 shadow-[0_4px_22px_rgba(34,197,94,0.22)] ring-1 ring-[#22C55E]/40'
+                      ? 'bg-black/90 border-[#F59E0B]/70 shadow-[0_4px_22px_rgba(245,158,11,0.22)] ring-1 ring-[#F59E0B]/40'
                       : 'bg-white/[0.04] hover:bg-white/[0.08] border-white/10 hover:border-white/20'
                   }`}
                 >
@@ -693,7 +693,7 @@ export function LocationPage() {
                         isRestricted
                           ? 'bg-rose-500/20 text-rose-400 border border-rose-500/40'
                           : isSelf
-                            ? 'bg-gradient-to-tr from-[#16A34A] to-[#22C55E] text-white shadow-md'
+                            ? 'bg-gradient-to-tr from-[#DC2626] to-[#F59E0B] text-white shadow-md'
                             : 'bg-white/[0.08] text-white/90 border border-white/12'
                       }`}
                     >
@@ -705,7 +705,7 @@ export function LocationPage() {
                         isAlarmActive
                           ? 'bg-rose-500 animate-ping'
                           : dev.isOnline
-                            ? 'bg-[#4ADE80]'
+                            ? 'bg-[#FBBF24]'
                             : 'bg-[#6B7280]'
                       }`}
                     />
@@ -729,7 +729,7 @@ export function LocationPage() {
                           isRestricted
                             ? 'text-rose-400'
                             : dev.isOnline
-                              ? 'text-[#4ADE80]'
+                              ? 'text-[#FBBF24]'
                               : 'text-[#8E96A8]'
                         }`}
                       >
@@ -833,7 +833,7 @@ export function LocationPage() {
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="w-10 h-10 rounded-xl bg-white/[0.06] border border-white/10 flex items-center justify-center shrink-0">
                         {telem.network.type === 'wifi' ? (
-                          <Wifi className="w-5 h-5 text-[#4ADE80]" />
+                          <Wifi className="w-5 h-5 text-[#FBBF24]" />
                         ) : (
                           <CellularSignalBars level={telem.network.signalStrength || 4} />
                         )}
@@ -847,8 +847,8 @@ export function LocationPage() {
                             ? telem.network.wifiSsid || 'Wi-Fi Văn phòng'
                             : `${telem.network.simSlot || 'SIM 1'} • ${telem.network.carrier || 'Viettel 5G'}`}
                         </p>
-                        <span className="text-[10px] text-[#4ADE80] font-medium flex items-center gap-1 mt-0.5 truncate">
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#4ADE80] shrink-0 animate-pulse" />
+                        <span className="text-[10px] text-[#FBBF24] font-medium flex items-center gap-1 mt-0.5 truncate">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#FBBF24] shrink-0 animate-pulse" />
                           <span className="truncate">Đang có mạng · Tín hiệu mạnh</span>
                         </span>
                       </div>
@@ -894,7 +894,7 @@ export function LocationPage() {
                           <span
                             className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold border whitespace-nowrap ${
                               telem.battery.isCharging
-                                ? 'bg-emerald-500/15 border-emerald-500/30 text-[#4ADE80]'
+                                ? 'bg-amber-500/15 border-amber-500/30 text-[#FBBF24]'
                                 : 'bg-white/10 border-white/15 text-white/80'
                             }`}
                           >
@@ -959,7 +959,7 @@ export function LocationPage() {
                       disabled={syncingTelemetry}
                       onClick={() => handleReloadDeviceTelemetry(selectedDevice)}
                       title="Nhấn để đồng bộ lại thông tin mạng, pin và vị trí của thiết bị"
-                      className="p-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-[#4ADE80] transition-all active:scale-95 disabled:opacity-50 shrink-0"
+                      className="p-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-[#FBBF24] transition-all active:scale-95 disabled:opacity-50 shrink-0"
                     >
                       <RefreshCw className={`w-4 h-4 ${syncingTelemetry ? 'animate-spin' : ''}`} />
                     </button>
@@ -971,7 +971,7 @@ export function LocationPage() {
             {/* Thông tin vị trí tức thời (gọn gàng, không bị vỡ dòng) */}
             <div className="rounded-xl bg-white/[0.03] border border-white/[0.08] p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
               <div className="flex items-start gap-2.5 min-w-0">
-                <MapPin className="w-4 h-4 text-[#4ADE80] shrink-0 mt-0.5" />
+                <MapPin className="w-4 h-4 text-[#FBBF24] shrink-0 mt-0.5" />
                 <div className="min-w-0">
                   <p className="font-semibold text-white truncate whitespace-nowrap">
                     {selectedDevice.location?.address ||
@@ -1009,12 +1009,12 @@ export function LocationPage() {
                 type="button"
                 disabled={Boolean(pingingIds[selectedDevice.deviceId])}
                 onClick={() => void handleRemotePing(selectedDevice)}
-                className="min-h-[46px] px-4 rounded-2xl bg-[#131620] hover:bg-[#1B202F] border border-white/12 hover:border-[#4ADE80]/50 flex items-center justify-center gap-2 text-xs font-bold text-white transition-all shadow-sm disabled:opacity-50"
+                className="min-h-[46px] px-4 rounded-2xl bg-[#131620] hover:bg-[#1B202F] border border-white/12 hover:border-[#FBBF24]/50 flex items-center justify-center gap-2 text-xs font-bold text-white transition-all shadow-sm disabled:opacity-50"
               >
                 {pingingIds[selectedDevice.deviceId] ? (
-                  <Loader2 className="w-4 h-4 text-[#4ADE80] animate-spin" />
+                  <Loader2 className="w-4 h-4 text-[#FBBF24] animate-spin" />
                 ) : (
-                  <Radio className="w-4 h-4 text-[#4ADE80]" />
+                  <Radio className="w-4 h-4 text-[#FBBF24]" />
                 )}
                 <span className="whitespace-nowrap">
                   {selectedDevice.deviceId === currentDeviceId ? 'Cập nhật GPS mới' : 'Định vị thiết bị này'}
@@ -1128,7 +1128,7 @@ export function LocationPage() {
                 </div>
               ) : (
                 <div className="flex items-center gap-1.5 text-[#8E96A8] text-[11px] whitespace-nowrap">
-                  <Wifi className="w-3.5 h-3.5 text-[#4ADE80]" />
+                  <Wifi className="w-3.5 h-3.5 text-[#FBBF24]" />
                   <span>Sẵn sàng nhận lệnh bảo mật & định vị thời gian thực</span>
                 </div>
               )}
@@ -1177,7 +1177,7 @@ export function LocationPage() {
                 maxLength={60}
                 autoFocus
                 placeholder="Ví dụ: iPhone 15 Pro của tôi..."
-                className="w-full min-h-[42px] px-3.5 rounded-xl bg-[#0D0F14] border border-white/15 text-sm text-white focus:outline-none focus:border-[#4ADE80]"
+                className="w-full min-h-[42px] px-3.5 rounded-xl bg-[#0D0F14] border border-white/15 text-sm text-white focus:outline-none focus:border-[#FBBF24]"
               />
             </div>
           )}
@@ -1241,7 +1241,7 @@ export function LocationPage() {
               className={`min-h-[38px] px-5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 text-white shadow-md disabled:opacity-50 ${
                 securityModal?.mode === 'delete' || securityModal?.mode === 'remote_logout'
                   ? 'bg-rose-500 hover:bg-rose-600'
-                  : 'bg-gradient-to-r from-[#16A34A] to-[#22C55E]'
+                  : 'bg-gradient-to-r from-[#DC2626] to-[#F59E0B]'
               }`}
             >
               {actionBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}

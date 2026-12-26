@@ -107,10 +107,10 @@ export function TamiGlobalLoader({ onComplete }: { onComplete?: () => void } = {
         <svg className="tami-intro-aura-svg tami-intro-aura-wide" viewBox="0 0 100 100" preserveAspectRatio="none">
           <defs>
             <linearGradient id="tamiLiveGradWide" x1="0%" y1="100%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="#16A34A" />
-              <stop offset="36%" stopColor="#22C55E" />
-              <stop offset="72%" stopColor="#EF4444" />
-              <stop offset="100%" stopColor="#DC2626" />
+              <stop offset="0%" stopColor="#DC2626" />
+              <stop offset="38%" stopColor="#EA580C" />
+              <stop offset="72%" stopColor="#F59E0B" />
+              <stop offset="100%" stopColor="#FACC15" />
             </linearGradient>
           </defs>
           <rect
@@ -129,10 +129,10 @@ export function TamiGlobalLoader({ onComplete }: { onComplete?: () => void } = {
         <svg className="tami-intro-aura-svg tami-intro-aura-mid" viewBox="0 0 100 100" preserveAspectRatio="none">
           <defs>
             <linearGradient id="tamiLiveGradMid" x1="100%" y1="100%" x2="0%" y2="0%">
-              <stop offset="0%" stopColor="#22C55E" />
-              <stop offset="38%" stopColor="#4ADE80" />
+              <stop offset="0%" stopColor="#FDE047" />
+              <stop offset="36%" stopColor="#F97316" />
               <stop offset="72%" stopColor="#EF4444" />
-              <stop offset="100%" stopColor="#16A34A" />
+              <stop offset="100%" stopColor="#FB7185" />
             </linearGradient>
           </defs>
           <rect

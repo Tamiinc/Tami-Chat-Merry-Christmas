@@ -45,12 +45,12 @@ function createPinIcon(marker: OsmMapMarker, isSelected: boolean): L.DivIcon {
 
   const primaryColor = isLostOrLocked
     ? '#EF4444'
-    : marker.color || (marker.isCurrentDevice ? '#16A34A' : '#22C55E');
+    : marker.color || (marker.isCurrentDevice ? '#DC2626' : '#F59E0B');
 
   const ringColor = isLostOrLocked
     ? 'rgba(239, 68, 68, 0.35)'
     : marker.isOnline !== false
-      ? 'rgba(34, 197, 94, 0.35)'
+      ? 'rgba(245,158,11, 0.35)'
       : 'rgba(148, 163, 184, 0.25)';
 
   const size = isSelected ? 34 : 28;
@@ -205,8 +205,8 @@ export function OsmMapView({
           m.status === 'lost' || m.status === 'locked' || m.status === 'logged_out';
         L.circle([m.lat, m.lng], {
           radius: m.accuracy,
-          color: isRestricted ? '#EF4444' : '#22C55E',
-          fillColor: isRestricted ? '#EF4444' : '#22C55E',
+          color: isRestricted ? '#EF4444' : '#F59E0B',
+          fillColor: isRestricted ? '#EF4444' : '#F59E0B',
           fillOpacity: 0.12,
           weight: 1.5,
           opacity: 0.45,

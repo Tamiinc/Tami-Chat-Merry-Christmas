@@ -247,7 +247,7 @@ export function PostCard({
     <GlassCard padding={compact ? 'sm' : 'md'} className="space-y-4">
       <div ref={cardAnchorRef} className="sr-only" aria-hidden="true" />
       {post.isPinned && (
-        <div className="tami-post-pin-badge inline-flex items-center gap-1.5 text-[11px] font-bold text-[#15803D] dark:text-[#4ADE80] bg-[#16A34A]/12 border border-[#22C55E]/30 px-2.5 py-1 rounded-lg">
+        <div className="tami-post-pin-badge inline-flex items-center gap-1.5 text-[11px] font-bold text-[#B91C1C] dark:text-[#FBBF24] bg-[#DC2626]/12 border border-[#F59E0B]/30 px-2.5 py-1 rounded-lg">
           <Pin strokeWidth={TAMI_ICON_STROKE} className="w-3 h-3" />
           <span>Bài viết đã ghim</span>
         </div>
@@ -258,7 +258,7 @@ export function PostCard({
           <button
             type="button"
             onClick={() => openUserProfile(post.authorId)}
-            className="rounded-full focus:outline-none focus:ring-2 focus:ring-[#22C55E] shrink-0 transition-transform hover:scale-105"
+            className="rounded-full focus:outline-none focus:ring-2 focus:ring-[#F59E0B] shrink-0 transition-transform hover:scale-105"
             aria-label={displayAuthorName}
           >
             <Avatar src={displayAuthorAvatar} name={displayAuthorName} size="md" />
@@ -320,7 +320,7 @@ export function PostCard({
               className={`min-h-[36px] px-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-all active:scale-95 ${
                 isFollowingAuthor
                   ? 'tami-glass-subtle text-[var(--tami-text-secondary)] hover:text-[var(--tami-text-primary)]'
-                  : 'tami-gradient-soft text-[var(--tami-accent-text)] border border-[#22C55E]/35 hover:brightness-110'
+                  : 'tami-gradient-soft text-[var(--tami-accent-text)] border border-[#F59E0B]/35 hover:brightness-110'
               }`}
             >
               {isFollowingAuthor ? (
@@ -343,7 +343,7 @@ export function PostCard({
                 title={post.isPinned ? 'Bỏ ghim bài viết' : 'Ghim bài viết'}
                 className={`min-w-[36px] min-h-[36px] rounded-xl flex items-center justify-center transition-all active:scale-95 ${
                   post.isPinned
-                    ? 'tami-post-pin-btn text-[#15803D] dark:text-[#4ADE80] bg-[#16A34A]/15'
+                    ? 'tami-post-pin-btn text-[#B91C1C] dark:text-[#FBBF24] bg-[#DC2626]/15'
                     : 'text-[var(--tami-text-muted)] hover:text-[var(--tami-text-primary)] hover:bg-[var(--tami-glass-subtle)]'
                 }`}
               >
@@ -426,7 +426,7 @@ export function PostCard({
             rows={3}
             value={editContent}
             onChange={(e) => setEditContent(e.target.value)}
-            className="w-full rounded-xl p-2.5 bg-black/10 dark:bg-white/5 text-sm text-[var(--tami-text-primary)] resize-none focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+            className="w-full rounded-xl p-2.5 bg-black/10 dark:bg-white/5 text-sm text-[var(--tami-text-primary)] resize-none focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
           />
           {editMedia.length > 0 && (
             <div className="flex flex-wrap gap-2">
@@ -439,7 +439,7 @@ export function PostCard({
                     <video src={m.url} className="w-full h-full object-cover" />
                   ) : m.type === 'file' ? (
                     <div className="p-1.5 text-center text-[10px] text-[var(--tami-text-secondary)] truncate w-full">
-                      <FileText className="w-5 h-5 mx-auto mb-0.5 text-[#22C55E]" />
+                      <FileText className="w-5 h-5 mx-auto mb-0.5 text-[#F59E0B]" />
                       <span className="truncate block">{m.name || 'Tệp'}</span>
                     </div>
                   ) : (
@@ -546,7 +546,7 @@ export function PostCard({
                 key={m.id}
                 type="button"
                 onClick={() => setLightboxUrl(m.url)}
-                className="overflow-hidden rounded-xl border border-[var(--tami-glass-border)] block w-full text-left group focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+                className="overflow-hidden rounded-xl border border-[var(--tami-glass-border)] block w-full text-left group focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
               >
                 <SmartImage
                   src={m.url}
@@ -573,7 +573,7 @@ export function PostCard({
                 target="_blank"
                 rel="noopener noreferrer"
                 download={fileItem.name || 'tami-attachment'}
-                className="flex items-center justify-between gap-3 p-3 rounded-xl tami-glass-subtle border border-[var(--tami-glass-border)] hover:border-[#22C55E]/45 transition-colors group"
+                className="flex items-center justify-between gap-3 p-3 rounded-xl tami-glass-subtle border border-[var(--tami-glass-border)] hover:border-[#F59E0B]/45 transition-colors group"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <span
@@ -594,7 +594,7 @@ export function PostCard({
                 </div>
                 <Download
                   strokeWidth={TAMI_ICON_STROKE}
-                  className="w-4 h-4 text-[var(--tami-text-muted)] group-hover:text-[#22C55E] shrink-0"
+                  className="w-4 h-4 text-[var(--tami-text-muted)] group-hover:text-[#F59E0B] shrink-0"
                 />
               </a>
             );
@@ -848,7 +848,7 @@ export function PostCard({
                   ? `Phản hồi ${replyTarget.replyToName}...`
                   : dict.home.commentPlaceholder
               }
-              className="flex-1 min-h-[40px] px-3.5 rounded-xl tami-glass-subtle text-sm text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+              className="flex-1 min-h-[40px] px-3.5 rounded-xl tami-glass-subtle text-sm text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
             />
             <button
               type="submit"

@@ -440,8 +440,8 @@ export function JournalComposerModal({
     >
       <div className="space-y-4 max-h-[75vh] overflow-y-auto pr-1">
         {isBusinessAdmin && (
-          <div className="p-3 rounded-2xl tami-gradient-soft border border-[#22C55E]/30 flex items-center gap-2 text-xs font-semibold">
-            <Building2 strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#16A34A] dark:text-[#4ADE80] shrink-0" />
+          <div className="p-3 rounded-2xl tami-gradient-soft border border-[#F59E0B]/30 flex items-center gap-2 text-xs font-semibold">
+            <Building2 strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#DC2626] dark:text-[#FBBF24] shrink-0" />
             <span>
               Đăng nhật ký cho trang doanh nghiệp <strong>{targetProfile.name}</strong>.
             </span>
@@ -541,7 +541,7 @@ export function JournalComposerModal({
             value={visibility}
             onChange={(e) => setVisibility(e.target.value as JournalVisibility)}
             aria-label="Quyền riêng tư nhật ký"
-            className="min-h-[34px] px-3 rounded-xl tami-glass-subtle text-xs font-bold text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+            className="min-h-[34px] px-3 rounded-xl tami-glass-subtle text-xs font-bold text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
           >
             <option value="public">Công khai</option>
             <option value="followers">Người theo dõi</option>
@@ -559,7 +559,7 @@ export function JournalComposerModal({
               onChange={(e) => setContent(e.target.value)}
               maxLength={8000}
               placeholder="Ghi lại khoảnh khắc, suy nghĩ hoặc nhật ký hành trình của bạn..."
-              className="w-full p-3.5 rounded-2xl tami-glass-subtle text-sm text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] resize-y focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+              className="w-full p-3.5 rounded-2xl tami-glass-subtle text-sm text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] resize-y focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
             />
 
             {/* Custom Audience Picker */}
@@ -577,7 +577,7 @@ export function JournalComposerModal({
                     value={viewerQuery}
                     onChange={(e) => setViewerQuery(e.target.value)}
                     placeholder="Tìm tên hoặc @username..."
-                    className="w-full min-h-[34px] pl-8 pr-3 rounded-xl tami-glass text-xs text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+                    className="w-full min-h-[34px] pl-8 pr-3 rounded-xl tami-glass text-xs text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
                   />
                 </div>
                 {searchingViewers ? (
@@ -781,7 +781,7 @@ export function JournalComposerModal({
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <p className="font-bold text-[var(--tami-text-primary)] inline-flex items-center gap-1.5">
-                      <Clock className="w-3.5 h-3.5 text-[#16A34A] dark:text-[#4ADE80]" />
+                      <Clock className="w-3.5 h-3.5 text-[#DC2626] dark:text-[#FBBF24]" />
                       <span>Tự động ẩn sau thời hạn (mặc định lưu vĩnh viễn)</span>
                     </p>
                     <p className="text-[11px] text-[var(--tami-text-muted)]">
@@ -822,7 +822,7 @@ export function JournalComposerModal({
                         type="checkbox"
                         checked={expiresConfirmed}
                         onChange={(e) => setExpiresConfirmed(e.target.checked)}
-                        className="mt-0.5 accent-[#16A34A]"
+                        className="mt-0.5 accent-[#DC2626]"
                       />
                       <span>
                         Tôi xác nhận đặt thời hạn tự ẩn cho nhật ký này (không tự xóa nếu không chọn).

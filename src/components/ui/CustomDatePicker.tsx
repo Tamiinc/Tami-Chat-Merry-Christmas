@@ -88,7 +88,7 @@ export function CustomDatePicker({ value, onChange, onClose, title = 'Ch·ªçn ng√
       <div className="w-full max-w-sm rounded-3xl tami-glass-strong border border-[var(--tami-glass-border)] shadow-2xl p-6 space-y-5 animate-in fade-in zoom-in-95 duration-150">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 text-[var(--tami-text-primary)]">
-            <CalendarIcon strokeWidth={TAMI_ICON_STROKE} className="w-5 h-5 text-[#22C55E]" />
+            <CalendarIcon strokeWidth={TAMI_ICON_STROKE} className="w-5 h-5 text-[#F59E0B]" />
             <h3 className="font-bold text-base">{title}</h3>
           </div>
           <LiquidGlassCloseButton
@@ -154,7 +154,7 @@ export function CustomDatePicker({ value, onChange, onClose, title = 'Ch·ªçn ng√
                   isSelected
                     ? 'tami-gradient text-white shadow-md font-bold scale-105'
                     : isToday
-                    ? 'border border-[#22C55E] text-[var(--tami-text-primary)] bg-[#16A34A]/15'
+                    ? 'border border-[#F59E0B] text-[var(--tami-text-primary)] bg-[#DC2626]/15'
                     : 'text-[var(--tami-text-primary)] hover:bg-[var(--tami-glass-subtle)]'
                 }`}
               >

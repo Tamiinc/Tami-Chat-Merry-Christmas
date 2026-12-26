@@ -601,7 +601,7 @@ export function FeedPage() {
                     if (composerError) setComposerError('');
                   }}
                   placeholder={dict.home.composerPlaceholder}
-                  className="w-full rounded-xl p-3 tami-glass-subtle text-sm text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] resize-none focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+                  className="w-full rounded-xl p-3 tami-glass-subtle text-sm text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] resize-none focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
                 />
                 {composerError && (
                   <p className="text-xs font-semibold text-red-600 dark:text-red-400" role="alert">
@@ -655,7 +655,7 @@ export function FeedPage() {
                           disabled={isPublishing}
                           aria-label="Thay thế tệp đính kèm"
                           title="Thay thế tệp khác"
-                          className="w-7 h-7 rounded-full bg-black/65 text-white flex items-center justify-center hover:bg-[#16A34A] transition-colors disabled:opacity-40"
+                          className="w-7 h-7 rounded-full bg-black/65 text-white flex items-center justify-center hover:bg-[#DC2626] transition-colors disabled:opacity-40"
                         >
                           <RefreshCw strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5" />
                         </button>
@@ -686,7 +686,7 @@ export function FeedPage() {
                                 type="button"
                                 onClick={() => togglePausePendingMedia(item)}
                                 aria-label={item.status === 'paused' ? 'Tiếp tục tải' : 'Tạm dừng'}
-                                className="p-0.5 rounded hover:bg-white/20 text-[#4ADE80] shrink-0"
+                                className="p-0.5 rounded hover:bg-white/20 text-[#FBBF24] shrink-0"
                               >
                                 {item.status === 'paused' ? (
                                   <Play className="w-3 h-3" />
@@ -810,7 +810,7 @@ export function FeedPage() {
                   aria-label={dict.home.composerCommunity}
                   value={selectedCommunityId}
                   onChange={(e) => setSelectedCommunityId(e.target.value)}
-                  className="min-h-[38px] px-3 rounded-xl tami-glass-subtle text-xs font-semibold text-[var(--tami-text-secondary)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+                  className="min-h-[38px] px-3 rounded-xl tami-glass-subtle text-xs font-semibold text-[var(--tami-text-secondary)] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
                 >
                   <option
                     value=""
@@ -914,7 +914,7 @@ export function FeedPage() {
                 value={memberSearchQuery}
                 onChange={(e) => setMemberSearchQuery(e.target.value)}
                 placeholder="Tìm tên hoặc @username..."
-                className="w-full min-h-[34px] pl-8 pr-9 rounded-xl tami-glass-subtle text-xs text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+                className="w-full min-h-[34px] pl-8 pr-9 rounded-xl tami-glass-subtle text-xs text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
               />
               {memberSearchQuery && (
                 <LiquidGlassCloseButton

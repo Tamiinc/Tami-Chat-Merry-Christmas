@@ -273,7 +273,7 @@ export function CommunityPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={dict.community.searchPlaceholder}
-            className="w-full min-h-[42px] pl-10 pr-4 rounded-xl tami-glass-subtle text-sm text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+            className="w-full min-h-[42px] pl-10 pr-4 rounded-xl tami-glass-subtle text-sm text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
           />
         </div>
 
@@ -365,7 +365,7 @@ export function CommunityPage() {
                       <button
                         type="button"
                         onClick={() => void toggleJoinCommunity(comm.id)}
-                        className="min-h-[38px] px-4 rounded-xl tami-glass-subtle text-xs font-bold text-[var(--tami-text-primary)] hover:border-[#22C55E] transition-colors whitespace-nowrap"
+                        className="min-h-[38px] px-4 rounded-xl tami-glass-subtle text-xs font-bold text-[var(--tami-text-primary)] hover:border-[#F59E0B] transition-colors whitespace-nowrap"
                       >
                         {dict.common.joined}
                       </button>
@@ -440,7 +440,7 @@ export function CommunityPage() {
               value={commName}
               onChange={(e) => setCommName(e.target.value)}
               placeholder="Ví dụ: Cộng đồng Thiết kế Liquid Glass"
-              className="w-full min-h-[40px] px-3.5 rounded-2xl tami-glass-subtle text-sm text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+              className="w-full min-h-[40px] px-3.5 rounded-2xl tami-glass-subtle text-sm text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
             />
           </div>
 
@@ -451,7 +451,7 @@ export function CommunityPage() {
             <select
               value={commCategory}
               onChange={(e) => setCommCategory(e.target.value as CommunityGroup['category'])}
-              className="w-full min-h-[40px] px-3.5 rounded-2xl tami-glass-subtle text-sm text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+              className="w-full min-h-[40px] px-3.5 rounded-2xl tami-glass-subtle text-sm text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
             >
               <option value="tech">Công nghệ</option>
               <option value="design">Thiết kế</option>
@@ -469,7 +469,7 @@ export function CommunityPage() {
               value={commDesc}
               onChange={(e) => setCommDesc(e.target.value)}
               placeholder="Giới thiệu ngắn gọn về cộng đồng..."
-              className="w-full p-3 rounded-2xl tami-glass-subtle text-sm text-[var(--tami-text-primary)] resize-none focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+              className="w-full p-3 rounded-2xl tami-glass-subtle text-sm text-[var(--tami-text-primary)] resize-none focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
             />
           </div>
 
@@ -482,7 +482,7 @@ export function CommunityPage() {
               value={commRules}
               onChange={(e) => setCommRules(e.target.value)}
               placeholder="Ví dụ: Tôn trọng thành viên, không spam..."
-              className="w-full p-3 rounded-2xl tami-glass-subtle text-sm text-[var(--tami-text-primary)] resize-none focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+              className="w-full p-3 rounded-2xl tami-glass-subtle text-sm text-[var(--tami-text-primary)] resize-none focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
             />
           </div>
 
@@ -491,7 +491,7 @@ export function CommunityPage() {
               type="checkbox"
               checked={commApproval}
               onChange={(e) => setCommApproval(e.target.checked)}
-              className="accent-[#16A34A]"
+              className="accent-[#DC2626]"
             />
             <span>Yêu cầu phê duyệt khi thành viên mới tham gia</span>
           </label>
@@ -586,14 +586,14 @@ export function CommunityPage() {
                       value={announcementTitle}
                       onChange={(e) => setAnnouncementTitle(e.target.value)}
                       placeholder="Tiêu đề thông báo..."
-                      className="w-full min-h-[38px] px-3 rounded-xl tami-glass text-xs text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+                      className="w-full min-h-[38px] px-3 rounded-xl tami-glass text-xs text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
                     />
                     <textarea
                       rows={2}
                       value={announcementBody}
                       onChange={(e) => setAnnouncementBody(e.target.value)}
                       placeholder="Nội dung thông báo gửi đến toàn cộng đồng..."
-                      className="w-full p-3 rounded-xl tami-glass text-xs text-[var(--tami-text-primary)] resize-none focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+                      className="w-full p-3 rounded-xl tami-glass text-xs text-[var(--tami-text-primary)] resize-none focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
                     />
                     <div className="flex justify-end">
                       <GradientButton
@@ -647,7 +647,7 @@ export function CommunityPage() {
                       value={subgroupName}
                       onChange={(e) => setSubgroupName(e.target.value)}
                       placeholder="Tên nhóm chat con mới..."
-                      className="flex-1 min-h-[40px] px-3.5 rounded-2xl tami-glass-subtle text-xs text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+                      className="flex-1 min-h-[40px] px-3.5 rounded-2xl tami-glass-subtle text-xs text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
                     />
                     <GradientButton size="sm" type="submit" disabled={!subgroupName.trim() || busyAction}>
                       <Plus className="w-3.5 h-3.5" />
@@ -726,7 +726,7 @@ export function CommunityPage() {
                               });
                               pushToast('Đã duyệt thành viên vào cộng đồng.', 'success');
                             }}
-                            className="p-1.5 rounded-lg bg-emerald-500/15 text-emerald-500"
+                            className="p-1.5 rounded-lg bg-amber-500/15 text-emerald-500"
                           >
                             <Check className="w-3.5 h-3.5" />
                           </button>

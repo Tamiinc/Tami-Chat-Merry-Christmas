@@ -100,7 +100,7 @@ export function ChatUtilityModal({
 
   // Drawing state
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [drawingColor, setDrawingColor] = useState('#22C55E');
+  const [drawingColor, setDrawingColor] = useState('#F59E0B');
   const [brushSize] = useState(3);
   const [isDrawing, setIsDrawing] = useState(false);
   const [undoStack, setUndoStack] = useState<ImageData[]>([]);
@@ -268,7 +268,7 @@ export function ChatUtilityModal({
 
             <div className="w-full p-3.5 rounded-2xl bg-[#1A1E2B] border border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <span className="w-9 h-9 rounded-full bg-[#16A34A]/20 border border-[#22C55E]/40 text-[#4ADE80] flex items-center justify-center shrink-0">
+                <span className="w-9 h-9 rounded-full bg-[#DC2626]/20 border border-[#F59E0B]/40 text-[#FBBF24] flex items-center justify-center shrink-0">
                   <MapPin className="w-4 h-4" />
                 </span>
                 <div className="min-w-0">
@@ -290,9 +290,9 @@ export function ChatUtilityModal({
                 className="min-h-[36px] px-3.5 rounded-xl bg-[#252A3D] hover:bg-[#2F354D] border border-white/[0.1] text-xs font-bold text-white inline-flex items-center gap-1.5 shrink-0 disabled:opacity-50 transition-colors"
               >
                 {locLoading ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#4ADE80]" />
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#FBBF24]" />
                 ) : (
-                  <LocateFixed className="w-3.5 h-3.5 text-[#4ADE80]" />
+                  <LocateFixed className="w-3.5 h-3.5 text-[#FBBF24]" />
                 )}
                 <span>{locLoading ? 'Đang định vị...' : 'Lấy GPS hiện tại'}</span>
               </button>
@@ -314,7 +314,7 @@ export function ChatUtilityModal({
                   value={locTitle}
                   onChange={(e) => setLocTitle(e.target.value)}
                   placeholder="Ví dụ: Vị trí hiện tại, Nhà riêng, Văn phòng..."
-                  className="w-full px-4 py-2.5 rounded-2xl bg-[#1D2130] border border-white/[0.1] text-xs text-[#F4F6FB] placeholder-[#8A93A6] focus:outline-none focus:border-[#22C55E]"
+                  className="w-full px-4 py-2.5 rounded-2xl bg-[#1D2130] border border-white/[0.1] text-xs text-[#F4F6FB] placeholder-[#8A93A6] focus:outline-none focus:border-[#F59E0B]"
                 />
               </div>
               <div>
@@ -326,7 +326,7 @@ export function ChatUtilityModal({
                   value={locAddress}
                   onChange={(e) => setLocAddress(e.target.value)}
                   placeholder="Nhập địa chỉ hoặc chạm bản đồ OpenStreetMap..."
-                  className="w-full px-4 py-2.5 rounded-2xl bg-[#1D2130] border border-white/[0.1] text-xs text-[#F4F6FB] placeholder-[#8A93A6] focus:outline-none focus:border-[#22C55E]"
+                  className="w-full px-4 py-2.5 rounded-2xl bg-[#1D2130] border border-white/[0.1] text-xs text-[#F4F6FB] placeholder-[#8A93A6] focus:outline-none focus:border-[#F59E0B]"
                 />
               </div>
             </div>
@@ -362,7 +362,7 @@ export function ChatUtilityModal({
                 value={remTitle}
                 onChange={(e) => setRemTitle(e.target.value)}
                 placeholder="Nhập tiêu đề để nhắc hẹn..."
-                className="w-full px-4 py-2.5 rounded-2xl bg-[#1D2130] border border-white/[0.1] text-xs text-[#F4F6FB] focus:outline-none focus:border-[#22C55E]"
+                className="w-full px-4 py-2.5 rounded-2xl bg-[#1D2130] border border-white/[0.1] text-xs text-[#F4F6FB] focus:outline-none focus:border-[#F59E0B]"
               />
             </div>
 
@@ -373,7 +373,7 @@ export function ChatUtilityModal({
                   type="time"
                   value={remTime}
                   onChange={(e) => setRemTime(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-2xl bg-[#1D2130] border border-white/[0.1] text-xs text-[#F4F6FB] [color-scheme:dark] focus:outline-none focus:border-[#22C55E]"
+                  className="w-full px-4 py-2.5 rounded-2xl bg-[#1D2130] border border-white/[0.1] text-xs text-[#F4F6FB] [color-scheme:dark] focus:outline-none focus:border-[#F59E0B]"
                 />
               </div>
               <div>
@@ -402,7 +402,7 @@ export function ChatUtilityModal({
                     className="w-full p-2.5 rounded-xl text-xs font-bold text-left hover:bg-white/[0.08] text-[#F4F6FB] flex items-center justify-between transition-colors"
                   >
                     <span>{opt}</span>
-                    {remRepeat === opt && <Check className="w-3.5 h-3.5 text-[#4ADE80]" />}
+                    {remRepeat === opt && <Check className="w-3.5 h-3.5 text-[#FBBF24]" />}
                   </button>
                 ))}
               </div>
@@ -439,7 +439,7 @@ export function ChatUtilityModal({
                 value={fontText}
                 onChange={(e) => setFontText(e.target.value)}
                 placeholder="Nhập nội dung tin nhắn định dạng..."
-                className="w-full p-3 rounded-2xl bg-[#1D2130] border border-white/[0.1] text-xs text-[#F4F6FB] focus:outline-none focus:border-[#22C55E]"
+                className="w-full p-3 rounded-2xl bg-[#1D2130] border border-white/[0.1] text-xs text-[#F4F6FB] focus:outline-none focus:border-[#F59E0B]"
               />
             </div>
 
@@ -453,7 +453,7 @@ export function ChatUtilityModal({
                     onClick={() => setSelectedFont(f.id)}
                     className={`p-3 rounded-2xl text-left border transition-colors ${
                       selectedFont === f.id
-                        ? 'bg-[#252A3D] border-[#22C55E]'
+                        ? 'bg-[#252A3D] border-[#F59E0B]'
                         : 'bg-[#1A1E2B] border-white/[0.08] hover:bg-[#222738]'
                     }`}
                   >
@@ -489,7 +489,7 @@ export function ChatUtilityModal({
                 value={stickerSearch}
                 onChange={(e) => setStickerSearch(e.target.value)}
                 placeholder="Tìm nhãn dán Tami..."
-                className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-[#1D2130] border border-white/[0.1] text-xs text-[#F4F6FB] focus:outline-none focus:border-[#22C55E]"
+                className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-[#1D2130] border border-white/[0.1] text-xs text-[#F4F6FB] focus:outline-none focus:border-[#F59E0B]"
               />
             </div>
 
@@ -504,7 +504,7 @@ export function ChatUtilityModal({
                     onSendGif(stk.id, stk.label);
                     onClose();
                   }}
-                  className="rounded-2xl p-3 bg-[#1A1E2B] border border-white/[0.08] hover:border-[#22C55E]/60 hover:bg-[#222738] flex flex-col items-center gap-2 transition-colors"
+                  className="rounded-2xl p-3 bg-[#1A1E2B] border border-white/[0.08] hover:border-[#F59E0B]/60 hover:bg-[#222738] flex flex-col items-center gap-2 transition-colors"
                 >
                   <TamiStickerArtwork stickerId={stk.id} size={48} />
                   <p className="text-xs font-bold text-[#F4F6FB]">{stk.label}</p>
@@ -533,7 +533,7 @@ export function ChatUtilityModal({
 
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div className="flex items-center gap-1.5">
-                {['#22C55E', '#DC2626', '#10b981', '#3b82f6', '#facc15', '#ec4899', '#ffffff'].map((c) => (
+                {['#F59E0B', '#DC2626', '#10b981', '#3b82f6', '#facc15', '#ec4899', '#ffffff'].map((c) => (
                   <button
                     key={c}
                     type="button"
@@ -611,7 +611,7 @@ export function ChatUtilityModal({
                 value={productTitle}
                 onChange={(e) => setProductTitle(e.target.value)}
                 placeholder="Nhập tên sản phẩm..."
-                className="w-full px-4 py-2.5 rounded-2xl bg-[#1D2130] border border-white/[0.1] text-xs text-[#F4F6FB] focus:outline-none focus:border-[#22C55E]"
+                className="w-full px-4 py-2.5 rounded-2xl bg-[#1D2130] border border-white/[0.1] text-xs text-[#F4F6FB] focus:outline-none focus:border-[#F59E0B]"
               />
             </div>
             <div>
@@ -621,7 +621,7 @@ export function ChatUtilityModal({
                 value={productPrice}
                 onChange={(e) => setProductPrice(e.target.value)}
                 placeholder="Ví dụ: 550.000 đ"
-                className="w-full px-4 py-2.5 rounded-2xl bg-[#1D2130] border border-white/[0.1] text-xs text-[#F4F6FB] focus:outline-none focus:border-[#22C55E]"
+                className="w-full px-4 py-2.5 rounded-2xl bg-[#1D2130] border border-white/[0.1] text-xs text-[#F4F6FB] focus:outline-none focus:border-[#F59E0B]"
               />
             </div>
             <div>
@@ -631,7 +631,7 @@ export function ChatUtilityModal({
                 value={productDesc}
                 onChange={(e) => setProductDesc(e.target.value)}
                 placeholder="Mô tả sản phẩm..."
-                className="w-full p-3 rounded-2xl bg-[#1D2130] border border-white/[0.1] text-xs text-[#F4F6FB] focus:outline-none focus:border-[#22C55E]"
+                className="w-full p-3 rounded-2xl bg-[#1D2130] border border-white/[0.1] text-xs text-[#F4F6FB] focus:outline-none focus:border-[#F59E0B]"
               />
             </div>
 

@@ -306,7 +306,7 @@ export function TamiVideoPlayer({
           type="button"
           onClick={togglePlay}
           aria-label="Phát video"
-          className="absolute inset-0 m-auto w-14 h-14 rounded-full tami-accent-gradient text-white shadow-[0_8px_28px_rgba(22,163,74,0.48)] flex items-center justify-center transition-transform hover:scale-105 active:scale-95"
+          className="absolute inset-0 m-auto w-14 h-14 rounded-full tami-accent-gradient text-white shadow-[0_8px_28px_rgba(220,38,38,0.48)] flex items-center justify-center transition-transform hover:scale-105 active:scale-95"
         >
           <Play strokeWidth={TAMI_ICON_STROKE} className="w-6 h-6 fill-white ml-0.5" />
         </button>
@@ -327,7 +327,7 @@ export function TamiVideoPlayer({
           <button
             type="button"
             onClick={handleRetry}
-            className="min-h-[38px] px-4 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-[#4ADE80] inline-flex items-center gap-1.5 border border-white/15"
+            className="min-h-[38px] px-4 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-[#FBBF24] inline-flex items-center gap-1.5 border border-white/15"
           >
             <RotateCcw strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5" />
             <span>Thử lại</span>
@@ -357,7 +357,7 @@ export function TamiVideoPlayer({
                 style={{ width: `${bufferedPct}%` }}
               />
               <div
-                className="absolute inset-y-0 left-0 bg-gradient-to-r from-[#16A34A] via-[#22C55E] to-[#DC2626] rounded-full"
+                className="absolute inset-y-0 left-0 bg-gradient-to-r from-[#DC2626] via-[#EA580C] to-[#F59E0B] rounded-full"
                 style={{ width: `${progressPct}%` }}
               />
             </div>
@@ -413,7 +413,7 @@ export function TamiVideoPlayer({
                   value={isMuted ? 0 : volume}
                   onChange={handleVolumeChange}
                   aria-label="Âm lượng video"
-                  className="w-16 accent-[#22C55E] cursor-pointer h-1"
+                  className="w-16 accent-[#F59E0B] cursor-pointer h-1"
                 />
               </div>
             </div>

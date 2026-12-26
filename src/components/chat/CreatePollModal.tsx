@@ -71,7 +71,7 @@ export function CreatePollModal({ open, onClose, conversationId }: CreatePollMod
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="space-y-1.5">
           <label className="text-xs font-bold text-[var(--tami-text-secondary)] flex items-center gap-1.5">
-            <BarChart3 strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5 text-[#4ADE80]" />
+            <BarChart3 strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5 text-[#FBBF24]" />
             <span>Câu hỏi bình chọn</span>
           </label>
           <input
@@ -81,7 +81,7 @@ export function CreatePollModal({ open, onClose, conversationId }: CreatePollMod
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             placeholder="Ví dụ: Cuối tuần này nhóm mình họp lúc mấy giờ?"
-            className="w-full min-h-[42px] px-3.5 rounded-2xl tami-glass-subtle text-sm text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+            className="w-full min-h-[42px] px-3.5 rounded-2xl tami-glass-subtle text-sm text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
           />
         </div>
 
@@ -111,7 +111,7 @@ export function CreatePollModal({ open, onClose, conversationId }: CreatePollMod
                   value={opt}
                   onChange={(e) => handleOptionChange(idx, e.target.value)}
                   placeholder={`Lựa chọn ${idx + 1}`}
-                  className="flex-1 min-h-[40px] px-3.5 rounded-xl tami-glass-subtle text-sm text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+                  className="flex-1 min-h-[40px] px-3.5 rounded-xl tami-glass-subtle text-sm text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
                 />
                 {options.length > 2 && (
                   <button

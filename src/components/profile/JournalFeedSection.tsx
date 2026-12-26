@@ -80,7 +80,7 @@ export function JournalFeedSection({
       {/* Section Header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <BookOpenText strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#16A34A] dark:text-[#4ADE80]" />
+          <BookOpenText strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#DC2626] dark:text-[#FBBF24]" />
           <h2 className="text-base font-bold text-[var(--tami-text-primary)]">
             Nhật ký
           </h2>
@@ -120,7 +120,7 @@ export function JournalFeedSection({
               onClick={onCreateJournal}
               className="min-h-[32px] px-3 rounded-xl tami-glass-btn text-xs font-bold text-[var(--tami-text-primary)] inline-flex items-center gap-1"
             >
-              <Plus className="w-3.5 h-3.5 text-[#16A34A] dark:text-[#4ADE80]" />
+              <Plus className="w-3.5 h-3.5 text-[#DC2626] dark:text-[#FBBF24]" />
               <span>Viết nhật ký</span>
             </button>
           )}

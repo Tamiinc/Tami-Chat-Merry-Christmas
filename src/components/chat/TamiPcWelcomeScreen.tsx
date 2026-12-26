@@ -142,13 +142,13 @@ export function TamiPcWelcomeScreen({
       {/* Top Welcome Title & Subtitle */}
       <div className="w-full max-w-xl text-center space-y-2 pt-2 sm:pt-4">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.06] border border-white/[0.08] backdrop-blur-md text-xs font-semibold text-[#B8BFD0] shadow-sm">
-          <Monitor strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5 text-[#4ADE80]" />
+          <Monitor strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5 text-[#FBBF24]" />
           <span>{dict.tamiPc.desktopAppBadge}</span>
         </div>
 
         <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[var(--tami-text-primary)] whitespace-nowrap">
           Chào mừng đến với{' '}
-          <span className="tami-gradient-text drop-shadow-[0_2px_10px_rgba(22,163,74,0.3)]">
+          <span className="tami-gradient-text drop-shadow-[0_2px_10px_rgba(220,38,38,0.3)]">
             Tami PC
           </span>
           !
@@ -248,7 +248,7 @@ export function TamiPcWelcomeScreen({
                 onClick={() => setCurrentSlideIndex(idx)}
                 className={`transition-all duration-300 rounded-full ${
                   isActive
-                    ? 'w-7 h-2 bg-gradient-to-r from-[#16A34A] via-[#22C55E] to-[#DC2626] shadow-[0_0_12px_rgba(22,163,74,0.6)]'
+                    ? 'w-7 h-2 bg-gradient-to-r from-[#DC2626] via-[#EA580C] to-[#F59E0B] shadow-[0_0_12px_rgba(220,38,38,0.6)]'
                     : 'w-2 h-2 bg-white/20 hover:bg-white/40'
                 }`}
               />
@@ -263,7 +263,7 @@ export function TamiPcWelcomeScreen({
             onClick={onSelectFirstChat}
             className="min-h-[38px] px-5 py-2 rounded-full tami-glass hover:bg-[var(--tami-glass-specular)] border border-[var(--tami-glass-border)] text-xs font-semibold text-[var(--tami-text-secondary)] hover:text-[var(--tami-text-primary)] inline-flex items-center gap-2 transition-all hover:scale-[1.02] active:scale-[0.98] shadow-sm whitespace-nowrap"
           >
-            <MessageSquare strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5 text-[#4ADE80]" />
+            <MessageSquare strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5 text-[#FBBF24]" />
             <span>{dict.tamiPc.selectChatPrompt}</span>
           </button>
         )}

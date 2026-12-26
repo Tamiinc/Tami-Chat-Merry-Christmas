@@ -38,9 +38,9 @@ function getDocBadgeIcon(item: AiAttachmentItem) {
     return <FileSpreadsheet strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-emerald-500 shrink-0" />;
   }
   if (item.kind === 'code') {
-    return <FileCode2 strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#4ADE80] shrink-0" />;
+    return <FileCode2 strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#FBBF24] shrink-0" />;
   }
-  return <FileText strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#22C55E] shrink-0" />;
+  return <FileText strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#F59E0B] shrink-0" />;
 }
 
 export function AiAttachmentComposer({
@@ -227,9 +227,9 @@ export function AiAttachmentComposer({
 
       {/* Explicit Privacy Consent Guard */}
       {!consentApproved && (
-        <div className="rounded-2xl px-3.5 py-2.5 tami-glass-subtle border border-[#22C55E]/35 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+        <div className="rounded-2xl px-3.5 py-2.5 tami-glass-subtle border border-[#F59E0B]/35 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
           <div className="flex items-start sm:items-center gap-2.5 min-w-0">
-            <ShieldAlert strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#4ADE80] shrink-0 mt-0.5 sm:mt-0" />
+            <ShieldAlert strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#FBBF24] shrink-0 mt-0.5 sm:mt-0" />
             <p className="text-[var(--tami-text-secondary)] leading-snug">
               Tệp và nội dung chỉ được gửi tới mô hình AI khi bạn cho phép và chủ động bấm Gửi.
             </p>
@@ -237,7 +237,7 @@ export function AiAttachmentComposer({
           <button
             type="button"
             onClick={() => onConsentChange(true)}
-            className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#16A34A] via-[#22C55E] to-[#DC2626] text-white font-bold shrink-0 inline-flex items-center justify-center gap-1.5 shadow-sm hover:brightness-105 active:scale-95 transition-all"
+            className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#DC2626] via-[#EA580C] to-[#F59E0B] text-white font-bold shrink-0 inline-flex items-center justify-center gap-1.5 shadow-sm hover:brightness-105 active:scale-95 transition-all"
           >
             <Check strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5" />
             <span>Cho phép xử lý AI</span>
@@ -261,7 +261,7 @@ export function AiAttachmentComposer({
                     className="w-12 h-12 rounded-xl object-cover shrink-0 border border-white/15"
                   />
                 ) : (
-                  <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#16A34A]/15 via-[#22C55E]/15 to-[#DC2626]/15 border border-[#22C55E]/30 flex flex-col items-center justify-center shrink-0">
+                  <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#DC2626]/15 via-[#EA580C]/15 to-[#F59E0B]/15 border border-[#F59E0B]/30 flex flex-col items-center justify-center shrink-0">
                     {getDocBadgeIcon(att)}
                     <span className="text-[9px] font-extrabold text-[var(--tami-text-secondary)] mt-0.5 leading-none">
                       {att.formatLabel.slice(0, 4)}
@@ -281,7 +281,7 @@ export function AiAttachmentComposer({
                         att.status === 'error'
                           ? 'text-red-400 font-bold'
                           : att.status === 'processing'
-                            ? 'text-[#4ADE80] font-bold'
+                            ? 'text-[#FBBF24] font-bold'
                             : att.status === 'done'
                               ? 'text-emerald-500 font-bold'
                               : 'text-[var(--tami-accent-text)] font-semibold'
@@ -338,7 +338,7 @@ export function AiAttachmentComposer({
             onClick={() => fileInputRef.current?.click()}
             className={`${compact ? 'min-h-[36px] px-3' : 'min-h-[40px] px-3.5'} rounded-xl tami-glass-btn text-xs font-bold inline-flex items-center gap-2 text-[var(--tami-text-primary)]`}
           >
-            <Paperclip strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#22C55E]" />
+            <Paperclip strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#F59E0B]" />
             <span>{acceptImagesOnly ? 'Chọn ảnh' : 'Chọn nhiều tệp / ảnh'}</span>
           </button>
 
@@ -351,7 +351,7 @@ export function AiAttachmentComposer({
             }}
             className={`${compact ? 'min-h-[36px] px-3' : 'min-h-[40px] px-3.5'} rounded-xl tami-glass-btn text-xs font-bold inline-flex items-center gap-2 text-[var(--tami-text-primary)]`}
           >
-            <Camera strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#4ADE80]" />
+            <Camera strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#FBBF24]" />
             <span>Chụp ảnh</span>
           </button>
         </div>
@@ -376,7 +376,7 @@ export function AiAttachmentComposer({
           >
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#16A34A] via-[#22C55E] to-[#DC2626] text-white flex items-center justify-center">
+                <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#DC2626] via-[#EA580C] to-[#F59E0B] text-white flex items-center justify-center">
                   <Camera strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4" />
                 </div>
                 <div>
@@ -408,7 +408,7 @@ export function AiAttachmentComposer({
                   <button
                     type="button"
                     onClick={() => cameraFallbackInputRef.current?.click()}
-                    className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#16A34A] via-[#22C55E] to-[#DC2626] text-white text-xs font-bold inline-flex items-center gap-2"
+                    className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#DC2626] via-[#EA580C] to-[#F59E0B] text-white text-xs font-bold inline-flex items-center gap-2"
                   >
                     <ImageIcon strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4" />
                     <span>Chọn ảnh / Mở camera hệ thống</span>
@@ -442,7 +442,7 @@ export function AiAttachmentComposer({
                   <button
                     type="button"
                     onClick={() => void handleConfirmCaptured()}
-                    className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#16A34A] via-[#22C55E] to-[#DC2626] text-white text-xs font-extrabold inline-flex items-center gap-2 shadow-md"
+                    className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#DC2626] via-[#EA580C] to-[#F59E0B] text-white text-xs font-extrabold inline-flex items-center gap-2 shadow-md"
                   >
                     <Check strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4" />
                     <span>Dùng ảnh này</span>
@@ -475,7 +475,7 @@ export function AiAttachmentComposer({
                     <button
                       type="button"
                       onClick={handleSnapPhoto}
-                      className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#16A34A] via-[#22C55E] to-[#DC2626] text-white text-xs font-extrabold inline-flex items-center gap-2 shadow-md hover:brightness-105 active:scale-95 transition-all"
+                      className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#DC2626] via-[#EA580C] to-[#F59E0B] text-white text-xs font-extrabold inline-flex items-center gap-2 shadow-md hover:brightness-105 active:scale-95 transition-all"
                     >
                       <Camera strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4" />
                       <span>Chụp ngay</span>

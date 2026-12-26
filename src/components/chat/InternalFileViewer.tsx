@@ -326,7 +326,7 @@ function renderSafeDocxNodes(htmlString: string): React.ReactNode {
         return (
           <blockquote
             key={key}
-            className="pl-3 py-1 my-2 border-l-2 border-[#22C55E]/70 text-white/75 italic"
+            className="pl-3 py-1 my-2 border-l-2 border-[#F59E0B]/70 text-white/75 italic"
           >
             {children}
           </blockquote>
@@ -369,7 +369,7 @@ function renderSafeDocxNodes(htmlString: string): React.ReactNode {
       }
       case 'a':
         return (
-          <span key={key} className="text-[#4ADE80] underline decoration-[#4ADE80]/50">
+          <span key={key} className="text-[#FBBF24] underline decoration-[#FBBF24]/50">
             {children}
           </span>
         );
@@ -438,7 +438,7 @@ function renderSafeMarkdown(raw: string): React.ReactNode {
       nodes.push(
         <blockquote
           key={`bq-${idx}`}
-          className="pl-3 py-1 my-1.5 border-l-2 border-[#22C55E]/70 text-sm text-white/75 italic"
+          className="pl-3 py-1 my-1.5 border-l-2 border-[#F59E0B]/70 text-sm text-white/75 italic"
         >
           {line.slice(2)}
         </blockquote>
@@ -1051,7 +1051,7 @@ export function InternalFileViewer({
               <button
                 type="button"
                 onClick={() => setReloadCount((c) => c + 1)}
-                className="h-10 px-4 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-[#4ADE80] inline-flex items-center gap-1.5 border border-white/15"
+                className="h-10 px-4 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-[#FBBF24] inline-flex items-center gap-1.5 border border-white/15"
               >
                 <RotateCcw strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5" />
                 <span>Thử lại</span>
@@ -1116,7 +1116,7 @@ export function InternalFileViewer({
           <div className="max-w-6xl mx-auto space-y-3">
             {/* Multi-sheet tabs */}
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold shrink-0">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-emerald-300 text-xs font-bold shrink-0">
                 <FileSpreadsheet strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5" />
                 <span>{data.sheets.length} trang tính</span>
               </div>
@@ -1216,7 +1216,7 @@ export function InternalFileViewer({
                   style={{ fontSize: `${Math.round(14 * zoom)}px` }}
                 >
                   <div className="flex items-center justify-between border-b border-white/10 pb-2">
-                    <span className="text-xs font-extrabold text-[#4ADE80] tabular-nums">
+                    <span className="text-xs font-extrabold text-[#FBBF24] tabular-nums">
                       Slide {slide.slideNumber}
                     </span>
                     <span className="text-[11px] text-white/50 tabular-nums">

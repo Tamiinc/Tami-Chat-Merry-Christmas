@@ -281,8 +281,8 @@ export function ProfileEventsTab({
                 <div className="p-4 sm:p-5 space-y-3">
                   <div className="flex items-start gap-3.5">
                     {/* Calendar Date Block */}
-                    <div className="w-14 h-14 rounded-2xl tami-gradient-soft border border-[#22C55E]/25 flex flex-col items-center justify-center shrink-0 tabular-nums">
-                      <span className="text-[10px] font-bold uppercase text-[#16A34A] dark:text-[#4ADE80]">
+                    <div className="w-14 h-14 rounded-2xl tami-gradient-soft border border-[#F59E0B]/25 flex flex-col items-center justify-center shrink-0 tabular-nums">
+                      <span className="text-[10px] font-bold uppercase text-[#DC2626] dark:text-[#FBBF24]">
                         {monthLabel}
                       </span>
                       <span className="text-lg font-extrabold text-[var(--tami-text-primary)] leading-none mt-0.5">
@@ -487,7 +487,7 @@ export function ProfileEventsTab({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Ví dụ: Workshop ra mắt Tami Chat..."
-              className="w-full min-h-[40px] px-3 rounded-xl tami-glass-subtle text-sm text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+              className="w-full min-h-[40px] px-3 rounded-xl tami-glass-subtle text-sm text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
             />
           </div>
 
@@ -501,7 +501,7 @@ export function ProfileEventsTab({
                 required
                 value={startStr}
                 onChange={(e) => setStartStr(e.target.value)}
-                className="w-full min-h-[38px] px-3 rounded-xl tami-glass-subtle text-xs text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+                className="w-full min-h-[38px] px-3 rounded-xl tami-glass-subtle text-xs text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
               />
             </div>
 
@@ -513,7 +513,7 @@ export function ProfileEventsTab({
                 type="datetime-local"
                 value={endStr}
                 onChange={(e) => setEndStr(e.target.value)}
-                className="w-full min-h-[38px] px-3 rounded-xl tami-glass-subtle text-xs text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+                className="w-full min-h-[38px] px-3 rounded-xl tami-glass-subtle text-xs text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
               />
             </div>
           </div>
@@ -528,7 +528,7 @@ export function ProfileEventsTab({
               value={location}
               onChange={(e) => setLocation(e.target.value)}
               placeholder="Quận 1, TP. Hồ Chí Minh"
-              className="w-full min-h-[38px] px-3 rounded-xl tami-glass-subtle text-xs text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+              className="w-full min-h-[38px] px-3 rounded-xl tami-glass-subtle text-xs text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
             />
           </div>
 
@@ -541,7 +541,7 @@ export function ProfileEventsTab({
               value={onlineUrl}
               onChange={(e) => setOnlineUrl(e.target.value)}
               placeholder="https://..."
-              className="w-full min-h-[38px] px-3 rounded-xl tami-glass-subtle text-xs text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+              className="w-full min-h-[38px] px-3 rounded-xl tami-glass-subtle text-xs text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
             />
           </div>
 
@@ -555,7 +555,7 @@ export function ProfileEventsTab({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Giới thiệu nội dung, lịch trình sự kiện..."
-              className="w-full p-3 rounded-xl tami-glass-subtle text-xs text-[var(--tami-text-primary)] resize-y focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+              className="w-full p-3 rounded-xl tami-glass-subtle text-xs text-[var(--tami-text-primary)] resize-y focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
             />
           </div>
 

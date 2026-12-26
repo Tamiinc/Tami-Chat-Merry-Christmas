@@ -119,7 +119,7 @@ function AuthorizedMediaThumb({
 
   if (msg.isEncrypted) {
     return (
-      <div className="w-12 h-12 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center shrink-0 border border-emerald-500/20">
+      <div className="w-12 h-12 rounded-xl bg-amber-500/15 text-emerald-400 flex items-center justify-center shrink-0 border border-emerald-500/20">
         <Lock strokeWidth={TAMI_ICON_STROKE} className="w-5 h-5" />
       </div>
     );
@@ -327,7 +327,7 @@ export function MyDocumentsModal({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Tìm theo tên tệp, người gửi hoặc đường dẫn..."
-              className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-[#1D2130] border border-white/[0.1] text-xs text-[#F4F6FB] placeholder-[#8A93A6] focus:outline-none focus:border-[#22C55E]"
+              className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-[#1D2130] border border-white/[0.1] text-xs text-[#F4F6FB] placeholder-[#8A93A6] focus:outline-none focus:border-[#F59E0B]"
             />
           </div>
 
@@ -336,7 +336,7 @@ export function MyDocumentsModal({
             onClick={() => setSortOrder((prev) => (prev === 'newest' ? 'oldest' : 'newest'))}
             className="min-h-[38px] px-3.5 rounded-2xl bg-[#1D2130] hover:bg-[#252A3D] border border-white/[0.1] text-xs font-semibold text-[#F4F6FB] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
           >
-            <ArrowDownUp strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5 text-[#4ADE80]" />
+            <ArrowDownUp strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5 text-[#FBBF24]" />
             <span>{sortOrder === 'newest' ? 'Mới nhất trước' : 'Cũ nhất trước'}</span>
           </button>
         </div>
@@ -446,7 +446,7 @@ export function MyDocumentsModal({
                         onClick={() => onPreviewMessage?.(item.msg)}
                         title={item.type === 'video' ? 'Phát video' : 'Xem trước'}
                         aria-label={item.type === 'video' ? 'Phát video' : 'Xem trước'}
-                        className="w-9 h-9 rounded-xl bg-white/[0.06] hover:bg-white/[0.14] text-[#F4F6FB] hover:text-[#4ADE80] flex items-center justify-center transition-colors"
+                        className="w-9 h-9 rounded-xl bg-white/[0.06] hover:bg-white/[0.14] text-[#F4F6FB] hover:text-[#FBBF24] flex items-center justify-center transition-colors"
                       >
                         {item.type === 'video' ? (
                           <Play strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4" />
@@ -465,7 +465,7 @@ export function MyDocumentsModal({
                         }
                         title="Tải xuống"
                         aria-label="Tải xuống"
-                        className="w-9 h-9 rounded-xl bg-white/[0.06] hover:bg-white/[0.14] text-[#F4F6FB] hover:text-[#4ADE80] flex items-center justify-center disabled:opacity-50 transition-colors"
+                        className="w-9 h-9 rounded-xl bg-white/[0.06] hover:bg-white/[0.14] text-[#F4F6FB] hover:text-[#FBBF24] flex items-center justify-center disabled:opacity-50 transition-colors"
                       >
                         {downloadingId === item.id ? (
                           <TamiGradientSpinner size={15} />
@@ -484,7 +484,7 @@ export function MyDocumentsModal({
                         }}
                         title="Chuyển tiếp"
                         aria-label="Chuyển tiếp"
-                        className="w-9 h-9 rounded-xl bg-white/[0.06] hover:bg-white/[0.14] text-[#F4F6FB] hover:text-[#4ADE80] flex items-center justify-center transition-colors"
+                        className="w-9 h-9 rounded-xl bg-white/[0.06] hover:bg-white/[0.14] text-[#F4F6FB] hover:text-[#FBBF24] flex items-center justify-center transition-colors"
                       >
                         <Forward strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4" />
                       </button>
@@ -497,7 +497,7 @@ export function MyDocumentsModal({
                         rel="noopener noreferrer"
                         title="Mở liên kết"
                         aria-label="Mở liên kết"
-                        className="w-9 h-9 rounded-xl bg-white/[0.06] hover:bg-white/[0.14] text-[#F4F6FB] hover:text-[#4ADE80] flex items-center justify-center transition-colors"
+                        className="w-9 h-9 rounded-xl bg-white/[0.06] hover:bg-white/[0.14] text-[#F4F6FB] hover:text-[#FBBF24] flex items-center justify-center transition-colors"
                       >
                         <ExternalLink strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4" />
                       </a>

@@ -8,6 +8,7 @@ import React, {
 import { DOCK_FRAGMENT_SHADER, DOCK_VERTEX_SHADER } from '@/src/lib/liquidGlass/dockShader';
 import {
   captureBottomDockStrip,
+  captureElementBackdropStrip,
   getLatestCapturedStrip,
   requestStripCapture,
   subscribeBackdropStrip,
@@ -34,6 +35,8 @@ interface DockWebGLSurfaceProps {
   isDark: boolean;
   paddingPx?: number;
   triggerKey?: string;
+  captureMode?: 'bottom-dock' | 'element';
+  excludeSelector?: string;
   onWebGLReadyChange?: (ready: boolean) => void;
   className?: string;
 }
@@ -94,6 +97,8 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
       isDark,
       paddingPx = 44,
       triggerKey,
+      captureMode = 'bottom-dock',
+      excludeSelector = '.tami-webgl-switcher-shell',
       onWebGLReadyChange,
       className = '',
     },
@@ -101,6 +106,11 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
   ) {
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const glResRef = useRef<GlResources | null>(null);
+    const localCaptureCanvasRef = useRef<HTMLCanvasElement | null>(null);
+    const lastElementCaptureRef = useRef<{ ts: number; strip: CapturedStrip | null }>({
+      ts: 0,
+      strip: null,
+    });
     const uploadedVersionRef = useRef<number>(-1);
     const renderScheduledRef = useRef(false);
 
@@ -116,8 +126,8 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
       velocity: 0,
     });
 
-    const propsRef = useRef({ isDark, paddingPx });
-    propsRef.current = { isDark, paddingPx };
+    const propsRef = useRef({ isDark, paddingPx, captureMode, excludeSelector });
+    propsRef.current = { isDark, paddingPx, captureMode, excludeSelector };
 
     const onReadyRef = useRef(onWebGLReadyChange);
     onReadyRef.current = onWebGLReadyChange;
@@ -146,7 +156,36 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
           gl.viewport(0, 0, targetW, targetH);
         }
 
-        const captured: CapturedStrip | null = getLatestCapturedStrip() ?? captureBottomDockStrip();
+        const {
+          isDark: darkMode,
+          paddingPx: pad,
+          captureMode: mode,
+          excludeSelector: exclSel,
+        } = propsRef.current;
+
+        let captured: CapturedStrip | null = null;
+        if (mode === 'element') {
+          const now = performance.now();
+          const cached = lastElementCaptureRef.current;
+          if (cached.strip && now - cached.ts < 80) {
+            captured = cached.strip;
+          } else {
+            const shellEl =
+              (canvas.closest(exclSel) as HTMLElement | null) ??
+              canvas.parentElement?.parentElement ??
+              canvas;
+            if (!localCaptureCanvasRef.current) {
+              localCaptureCanvasRef.current = document.createElement('canvas');
+            }
+            captured = captureElementBackdropStrip(shellEl, localCaptureCanvasRef.current, exclSel);
+            if (captured) {
+              lastElementCaptureRef.current = { ts: now, strip: captured };
+            }
+          }
+        } else {
+          captured = getLatestCapturedStrip() ?? captureBottomDockStrip();
+        }
+
         if (!captured) {
           requestStripCapture(0);
           return;
@@ -156,7 +195,7 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, texture);
 
-        if (uploadedVersionRef.current !== captured.version) {
+        if (mode === 'element' || uploadedVersionRef.current !== captured.version) {
           gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 1);
           gl.texImage2D(
             gl.TEXTURE_2D,
@@ -169,7 +208,6 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
           uploadedVersionRef.current = captured.version;
         }
 
-        const { isDark: darkMode, paddingPx: pad } = propsRef.current;
         const o = overrideOptics ?? opticsRef.current;
         const dockW = Math.max(40, cssW - pad * 2);
         const dockH = Math.max(24, cssH - pad * 2);

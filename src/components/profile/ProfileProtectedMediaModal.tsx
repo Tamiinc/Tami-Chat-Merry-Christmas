@@ -31,16 +31,16 @@ function SoftRoundedPadlockIcon({ size = 34 }: { size?: number }) {
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
-      className="shrink-0 drop-shadow-[0_4px_12px_rgba(22,163,74,0.32)]"
+      className="shrink-0 drop-shadow-[0_4px_12px_rgba(220,38,38,0.32)]"
     >
       <defs>
         <linearGradient id={shackleGradId} x1="12" y1="4" x2="28" y2="18" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#4ADE80" />
-          <stop offset="100%" stopColor="#22C55E" />
+          <stop offset="0%" stopColor="#FBBF24" />
+          <stop offset="100%" stopColor="#F59E0B" />
         </linearGradient>
         <linearGradient id={bodyGradId} x1="8" y1="15" x2="32" y2="36" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#16A34A" />
-          <stop offset="52%" stopColor="#22C55E" />
+          <stop offset="0%" stopColor="#DC2626" />
+          <stop offset="52%" stopColor="#F59E0B" />
           <stop offset="100%" stopColor="#DC2626" />
         </linearGradient>
       </defs>

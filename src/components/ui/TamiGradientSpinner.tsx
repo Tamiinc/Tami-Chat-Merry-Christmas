@@ -40,9 +40,9 @@ const FPS = 30;
 const N = S.length - 1;
 const DUR = (N / FPS) * 1000;
 const STOPS: readonly [number, number, number][] = [
-  [22, 163, 74],
-  [34, 197, 94],
   [220, 38, 38],
+  [249, 115, 22],
+  [250, 204, 21],
 ];
 
 function colorAt(t: number): string {

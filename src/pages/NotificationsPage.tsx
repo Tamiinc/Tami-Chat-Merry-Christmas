@@ -162,7 +162,7 @@ export function NotificationsPage() {
                     </span>
                   </div>
                 ) : (
-                  <div className="w-10 h-10 rounded-full tami-glass-subtle flex items-center justify-center text-[#4ADE80] shrink-0">
+                  <div className="w-10 h-10 rounded-full tami-glass-subtle flex items-center justify-center text-[#FBBF24] shrink-0">
                     <TypeIcon strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4" />
                   </div>
                 )}

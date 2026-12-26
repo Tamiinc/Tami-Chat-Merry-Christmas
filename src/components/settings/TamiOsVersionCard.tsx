@@ -215,37 +215,37 @@ export function TamiOsVersionCard() {
       aria-label="TamiOS version and update check"
       className="relative overflow-hidden rounded-[30px] border border-white/25 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.68)] px-5 py-7 sm:px-8 sm:py-9 text-center"
     >
-      {/* Crisp artwork backdrop */}
+      {/* Crisp Tết 2027 silk liquid wave backdrop */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 bg-cover bg-center opacity-100 scale-[1.02]"
         style={{
           backgroundImage:
-            "url('/assets/aistudio/file_000000002c70820694e13a6751c2720f_40b33671.png')",
+            "url('/assets/tami-tet-2027-backdrop.jpg')",
         }}
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/25 via-black/35 to-black/70"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/25 via-black/35 to-black/72"
       />
 
       <div className="relative z-10 flex flex-col items-center space-y-4">
         {/* Top OS Label */}
-        <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-black/45 border border-white/20 text-[11px] font-bold tracking-[0.18em] uppercase text-white shadow-sm">
-          <ShieldCheck strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5 text-[#4ADE80]" />
+        <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-black/45 border border-[#F59E0B]/35 text-[11px] font-bold tracking-[0.18em] uppercase text-white shadow-sm">
+          <ShieldCheck strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5 text-[#FBBF24]" />
           <span>{detectPlatform().isDesktop ? 'TAMI PC · 27 DESKTOP' : dict.tamiOs.badgeLabel}</span>
         </span>
 
-        {/* Prominent Hero Major Version Number "27" in Christmas Green-Red Gradient */}
-        <div className="py-1 select-none drop-shadow-[0_10px_28px_rgba(22,163,74,0.55)]">
-          <span className="text-7xl sm:text-8xl font-black tracking-tight leading-none bg-gradient-to-r from-[#4ADE80] via-[#22C55E] to-[#EF4444] bg-clip-text text-transparent">
+        {/* Prominent Hero Major Version Number "27" in Tết 2027 Crimson-Gold Gradient */}
+        <div className="py-1 select-none drop-shadow-[0_10px_28px_rgba(220,38,38,0.58)]">
+          <span className="text-7xl sm:text-8xl font-black tracking-tight leading-none bg-gradient-to-r from-[#FB7185] via-[#F97316] to-[#FDE047] bg-clip-text text-transparent">
             {majorVersion}
           </span>
         </div>
 
         {/* Clean Version & Build Identifier */}
-        <p className="text-xs font-semibold tracking-wide text-white/80 tabular-nums">
-          Phiên bản {CLIENT_VERSION} · {buildId}
+        <p className="text-xs font-semibold tracking-wide text-amber-100/85 tabular-nums">
+          Phiên bản {CLIENT_VERSION} · Tết 2027 · {buildId}
         </p>
 
         {/* Fast Update Check Status */}
@@ -257,9 +257,9 @@ export function TamiOsVersionCard() {
         )}
 
         {status === 'update_available' && (
-          <div className="w-full max-w-md rounded-3xl bg-black/68 border border-emerald-400/50 px-4 py-3.5 text-left space-y-2.5 shadow-xl">
+          <div className="w-full max-w-md rounded-3xl bg-black/68 border border-amber-400/50 px-4 py-3.5 text-left space-y-2.5 shadow-xl">
             <div className="flex items-start gap-2.5">
-              <Sparkles className="w-4 h-4 text-[#4ADE80] shrink-0 mt-0.5" />
+              <Sparkles className="w-4 h-4 text-[#FBBF24] shrink-0 mt-0.5" />
               <div className="min-w-0 flex-1 space-y-0.5">
                 <p className="text-sm font-bold text-white">{dict.tamiOs.updateAvailable}</p>
                 <p className="text-xs text-white/80 leading-relaxed">
@@ -271,7 +271,7 @@ export function TamiOsVersionCard() {
               type="button"
               onClick={() => void handleReloadNow()}
               disabled={reloading}
-              className="w-full min-h-[40px] px-4 rounded-full bg-gradient-to-r from-[#16A34A] via-[#22C55E] to-[#DC2626] text-white text-xs font-bold inline-flex items-center justify-center gap-2 hover:brightness-110 active:scale-[0.99] transition-all disabled:opacity-60 cursor-pointer"
+              className="w-full min-h-[40px] px-4 rounded-full bg-gradient-to-r from-[#DC2626] via-[#EA580C] to-[#F59E0B] text-white text-xs font-bold inline-flex items-center justify-center gap-2 hover:brightness-110 active:scale-[0.99] transition-all disabled:opacity-60 cursor-pointer"
             >
               {reloading ? (
                 <TamiGradientSpinner size={14} />
@@ -284,8 +284,8 @@ export function TamiOsVersionCard() {
         )}
 
         {status === 'up_to_date' && (
-          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-500/25 border border-emerald-300/40 text-xs font-bold text-white shadow-sm">
-            <CheckCircle2 strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-emerald-300 shrink-0" />
+          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-amber-500/20 border border-amber-300/40 text-xs font-bold text-white shadow-sm">
+            <CheckCircle2 strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-amber-300 shrink-0" />
             <span>{dict.tamiOs.upToDate}</span>
           </div>
         )}
@@ -312,7 +312,7 @@ export function TamiOsVersionCard() {
               </>
             ) : (
               <>
-                <RefreshCw strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#4ADE80]" />
+                <RefreshCw strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#FBBF24]" />
                 <span>Kiểm tra cập nhật</span>
               </>
             )}
@@ -334,7 +334,7 @@ export function TamiOsVersionCard() {
           <div className="w-full max-w-md rounded-2xl bg-black/55 border border-white/15 px-4 py-3 text-left space-y-1.5">
             {releaseNotes.map((note, idx) => (
               <p key={idx} className="text-[11.5px] text-white/85 leading-relaxed flex gap-2">
-                <span className="text-[#4ADE80] shrink-0">•</span>
+                <span className="text-[#FBBF24] shrink-0">•</span>
                 <span>{note}</span>
               </p>
             ))}

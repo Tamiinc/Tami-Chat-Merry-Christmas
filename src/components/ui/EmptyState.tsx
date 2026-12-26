@@ -44,7 +44,7 @@ export function EmptyState({
 
   return (
     <GlassCard padding="lg" className="flex flex-col items-center text-center py-12">
-      <div className="w-12 h-12 rounded-2xl tami-gradient-soft border border-[var(--tami-glass-border)] flex items-center justify-center text-[#16A34A] dark:text-[#4ADE80] mb-4">
+      <div className="w-12 h-12 rounded-2xl tami-gradient-soft border border-[var(--tami-glass-border)] flex items-center justify-center text-[#DC2626] dark:text-[#FBBF24] mb-4">
         {icon}
       </div>
       <h3 className="text-base font-bold text-[var(--tami-text-primary)] mb-1.5">{title}</h3>

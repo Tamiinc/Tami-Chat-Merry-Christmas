@@ -25,14 +25,14 @@ export function OfflineIndicator() {
               setLogoSrc('/assets/tami-logo.png');
             }
           }}
-          className="w-16 h-16 sm:w-20 sm:h-20 object-contain"
+          className="w-16 h-16 sm:w-20 sm:h-20 object-cover rounded-[24%] border border-[#F59E0B]/40 shadow-lg"
           draggable={false}
         />
 
         <TamiLiquidDots size={140} transparent={true} />
 
         <div className="space-y-2">
-          <p className="text-base sm:text-lg font-extrabold bg-gradient-to-r from-[#4ADE80] via-[#22C55E] to-[#EF4444] bg-clip-text text-transparent">
+          <p className="text-base sm:text-lg font-extrabold bg-gradient-to-r from-[#FB7185] via-[#F97316] to-[#FDE047] bg-clip-text text-transparent">
             Tami Chat™
           </p>
           <p className="text-sm sm:text-base font-bold text-white leading-relaxed">

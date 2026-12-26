@@ -221,9 +221,9 @@ export function ImageCropModal({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="w-full py-12 rounded-2xl border-2 border-dashed border-[var(--tami-glass-border)] hover:border-[#22C55E] transition-colors flex flex-col items-center justify-center gap-3 text-center px-4"
+            className="w-full py-12 rounded-2xl border-2 border-dashed border-[var(--tami-glass-border)] hover:border-[#F59E0B] transition-colors flex flex-col items-center justify-center gap-3 text-center px-4"
           >
-            <div className="w-12 h-12 rounded-2xl tami-gradient-soft flex items-center justify-center text-[#16A34A] dark:text-[#4ADE80]">
+            <div className="w-12 h-12 rounded-2xl tami-gradient-soft flex items-center justify-center text-[#DC2626] dark:text-[#FBBF24]">
               <UploadCloud className="w-6 h-6" />
             </div>
             <div>

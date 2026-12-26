@@ -11,7 +11,7 @@ interface LiquidPlusButtonProps {
 
 /**
  * Restored Liquid Glass Interactive Plus Button
- * Features Christmas green-red gradient (#16A34A -> #22C55E -> #DC2626), optical specular sheen,
+ * Features Tết 2027 crimson-gold gradient (#DC2626 -> #EA580C -> #F59E0B), optical specular sheen,
  * and tactile elastic drag-and-snap spring physics on touch/drag.
  */
 export function LiquidPlusButton({
@@ -100,12 +100,12 @@ export function LiquidPlusButton({
       }}
       aria-label={ariaLabel}
       title={title}
-      className="relative w-10 h-10 rounded-full flex items-center justify-center shrink-0 cursor-grab active:cursor-grabbing select-none touch-none overflow-hidden shadow-[0_8px_22px_-4px_rgba(22,163,74,0.55),0_2px_6px_rgba(0,0,0,0.22)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80]"
+      className="relative w-10 h-10 rounded-full flex items-center justify-center shrink-0 cursor-grab active:cursor-grabbing select-none touch-none overflow-hidden shadow-[0_8px_22px_-4px_rgba(220,38,38,0.52),0_2px_6px_rgba(0,0,0,0.22)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FBBF24]"
     >
-      {/* Saturated Brand Gradient Layer */}
+      {/* Saturated Tết 2027 Brand Gradient Layer */}
       <span
         aria-hidden="true"
-        className="absolute inset-0 bg-gradient-to-br from-[#16A34A] via-[#22C55E] to-[#DC2626]"
+        className="absolute inset-0 bg-gradient-to-br from-[#DC2626] via-[#EA580C] to-[#F59E0B]"
       />
       {/* Optical Top Liquid Glass Specular Reflection */}
       <span

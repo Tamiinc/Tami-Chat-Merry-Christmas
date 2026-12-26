@@ -23,7 +23,7 @@ export function GradientButton({
   return (
     <button
       disabled={disabled}
-      className={`inline-flex items-center justify-center gap-2 rounded-xl font-bold text-white tami-gradient shadow-[0_8px_24px_-8px_rgba(22,163,74,0.45)] hover:brightness-105 active:scale-[0.98] transition-all duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22C55E] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--tami-canvas)] disabled:opacity-50 disabled:cursor-not-allowed ${sizeMap[size]} ${fullWidth ? 'w-full' : ''} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-xl font-bold text-white tami-gradient shadow-[0_8px_24px_-8px_rgba(220,38,38,0.45)] hover:brightness-105 active:scale-[0.98] transition-all duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--tami-canvas)] disabled:opacity-50 disabled:cursor-not-allowed ${sizeMap[size]} ${fullWidth ? 'w-full' : ''} ${className}`}
       {...rest}
     >
       {children}

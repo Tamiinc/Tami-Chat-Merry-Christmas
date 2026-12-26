@@ -33,10 +33,10 @@ export function ToastContainer() {
             toast.tone === 'success'
               ? 'text-emerald-400'
               : toast.tone === 'warning'
-                ? 'text-[#4ADE80]'
+                ? 'text-[#FBBF24]'
                 : toast.tone === 'error'
                   ? 'text-[#EF4444]'
-                  : 'text-[#22C55E]';
+                  : 'text-[#F59E0B]';
 
           return (
             <motion.div
@@ -45,7 +45,7 @@ export function ToastContainer() {
               animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
               exit={{ opacity: 0, x: -14, y: -4, scale: 0.94 }}
               transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-              className="pointer-events-auto relative overflow-hidden rounded-full px-4 py-2.5 flex items-center gap-2.5 text-[13px] text-[var(--tami-text-primary)] bg-white/[0.14] dark:bg-white/[0.08] backdrop-blur-[7px] backdrop-saturate-[190%] backdrop-contrast-[108%] border border-white/40 dark:border-white/25 shadow-[0_12px_32px_-8px_rgba(0,0,0,0.45),inset_0_1.5px_2px_rgba(255,255,255,0.6),inset_2px_0_5px_rgba(34,197,94,0.28),inset_-2px_0_5px_rgba(220,38,38,0.28)] max-w-full"
+              className="pointer-events-auto relative overflow-hidden rounded-full px-4 py-2.5 flex items-center gap-2.5 text-[13px] text-[var(--tami-text-primary)] bg-white/[0.14] dark:bg-white/[0.08] backdrop-blur-[7px] backdrop-saturate-[190%] backdrop-contrast-[108%] border border-white/40 dark:border-white/25 shadow-[0_12px_32px_-8px_rgba(0,0,0,0.45),inset_0_1.5px_2px_rgba(255,255,255,0.6),inset_2px_0_5px_rgba(245,158,11,0.28),inset_-2px_0_5px_rgba(220,38,38,0.28)] max-w-full"
             >
               {/* Optical top glass specular sheen */}
               <span

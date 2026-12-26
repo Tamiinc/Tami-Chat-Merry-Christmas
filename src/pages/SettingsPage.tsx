@@ -745,7 +745,7 @@ export function SettingsPage() {
 
         {/* Fixed Ringtone Details */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <div className="p-3 rounded-2xl bg-[var(--tami-canvas-elevated)] border border-emerald-500/40 flex items-center justify-between gap-2">
+          <div className="p-3 rounded-2xl bg-[var(--tami-canvas-elevated)] border border-amber-500/40 flex items-center justify-between gap-2">
             <div className="flex-1 min-w-0">
               <p className="text-xs font-bold text-[var(--tami-text-primary)] truncate">
                 Rock Top Lemonade
@@ -773,7 +773,7 @@ export function SettingsPage() {
             </button>
           </div>
 
-          <div className="p-3 rounded-2xl bg-[var(--tami-canvas-elevated)] border border-emerald-500/30 flex items-center justify-between gap-2">
+          <div className="p-3 rounded-2xl bg-[var(--tami-canvas-elevated)] border border-amber-500/30 flex items-center justify-between gap-2">
             <div className="flex-1 min-w-0">
               <p className="text-xs font-bold text-[var(--tami-text-primary)] truncate">
                 Clear Morning Time
@@ -795,7 +795,7 @@ export function SettingsPage() {
               {previewingSound === 'preset:waiting' ? (
                 <Square className="w-3 h-3 text-red-500" />
               ) : (
-                <Play className="w-3 h-3 text-emerald-400" />
+                <Play className="w-3 h-3 text-[var(--tami-accent-text)]" />
               )}
               <span>{previewingSound === 'preset:waiting' ? 'Dừng' : 'Thử'}</span>
             </button>
@@ -826,7 +826,7 @@ export function SettingsPage() {
                   volume: Number(e.target.value) / 100,
                 }))
               }
-              className="w-full accent-[#16A34A] cursor-pointer h-2 rounded-lg"
+              className="w-full accent-[#DC2626] cursor-pointer h-2 rounded-lg"
             />
           </div>
 
@@ -978,7 +978,7 @@ export function SettingsPage() {
                 }}
                 className={`min-h-[46px] px-3 py-2 rounded-2xl text-left flex items-center justify-between gap-2 transition-all ${
                   active
-                    ? 'bg-[var(--tami-canvas-elevated)] text-[var(--tami-text-primary)] border border-[#22C55E] ring-1 ring-[#22C55E]/35 shadow-sm'
+                    ? 'bg-[var(--tami-canvas-elevated)] text-[var(--tami-text-primary)] border border-[#F59E0B] ring-1 ring-[#F59E0B]/35 shadow-sm'
                     : 'tami-glass-subtle text-[var(--tami-text-secondary)] hover:text-[var(--tami-text-primary)] border border-[var(--tami-glass-border)]'
                 }`}
               >

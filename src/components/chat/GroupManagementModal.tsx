@@ -508,7 +508,7 @@ export function GroupManagementModal({
                   onClose();
                   openUserProfile(directPeerUid);
                 }}
-                className="min-h-[34px] px-3 rounded-xl tami-glass-subtle text-xs font-bold text-[var(--tami-text-primary)] hover:border-[#22C55E]"
+                className="min-h-[34px] px-3 rounded-xl tami-glass-subtle text-xs font-bold text-[var(--tami-text-primary)] hover:border-[#F59E0B]"
               >
                 Hồ sơ
               </button>
@@ -532,7 +532,7 @@ export function GroupManagementModal({
                   value={aliasInput}
                   onChange={(e) => setAliasInput(e.target.value)}
                   placeholder={`Đặt tên gợi nhớ cho ${directPeerOriginalName}...`}
-                  className="flex-1 min-h-[38px] px-3 rounded-xl bg-white/10 text-xs text-[#F4F6FB] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+                  className="flex-1 min-h-[38px] px-3 rounded-xl bg-white/10 text-xs text-[#F4F6FB] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
                 />
                 <GradientButton
                   size="sm"
@@ -569,7 +569,7 @@ export function GroupManagementModal({
                 }}
                 className={`w-full min-h-[42px] px-4 rounded-2xl text-xs font-bold flex items-center justify-center gap-2 transition-colors ${
                   blocked
-                    ? 'tami-glass-subtle text-emerald-400 border border-emerald-500/30'
+                    ? 'tami-glass-subtle text-emerald-400 border border-amber-500/30'
                     : 'bg-red-500/12 text-red-400 border border-red-500/25 hover:bg-red-500/20'
                 }`}
               >
@@ -622,7 +622,7 @@ export function GroupManagementModal({
         <div className="space-y-4">
           {/* Role indicator & Tabs */}
           <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--tami-divider)]">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full tami-gradient-soft border border-[#22C55E]/35 text-[11px] font-bold text-[var(--tami-accent-text)]">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full tami-gradient-soft border border-[#F59E0B]/35 text-[11px] font-bold text-[var(--tami-accent-text)]">
               <Shield strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5" />
               <span>Vai trò của bạn: {formatGroupRoleLabel(myRole)}</span>
             </span>
@@ -728,13 +728,13 @@ export function GroupManagementModal({
               <div className="p-3.5 rounded-2xl tami-glass-subtle space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-[var(--tami-text-primary)] flex items-center gap-1.5">
-                    <Link2 strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#4ADE80]" />
+                    <Link2 strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#FBBF24]" />
                     <span>Mã mời tham gia nhóm</span>
                   </span>
                   <span
                     className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                       conversation.inviteEnabled !== false
-                        ? 'bg-emerald-500/15 text-emerald-400'
+                        ? 'bg-amber-500/15 text-emerald-400'
                         : 'bg-red-500/15 text-red-400'
                     }`}
                   >
@@ -780,7 +780,7 @@ export function GroupManagementModal({
                     disabled={!isAdmin}
                     value={groupNameInput}
                     onChange={(e) => setGroupNameInput(e.target.value)}
-                    className="w-full min-h-[40px] px-3.5 rounded-xl tami-glass-subtle text-sm text-[var(--tami-text-primary)] disabled:opacity-70 focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+                    className="w-full min-h-[40px] px-3.5 rounded-xl tami-glass-subtle text-sm text-[var(--tami-text-primary)] disabled:opacity-70 focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
                   />
                 </div>
                 <div className="space-y-1">
@@ -793,7 +793,7 @@ export function GroupManagementModal({
                     value={descriptionInput}
                     onChange={(e) => setDescriptionInput(e.target.value)}
                     placeholder="Giới thiệu mục đích nhóm..."
-                    className="w-full p-3 rounded-xl tami-glass-subtle text-xs text-[var(--tami-text-primary)] resize-none disabled:opacity-70 focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+                    className="w-full p-3 rounded-xl tami-glass-subtle text-xs text-[var(--tami-text-primary)] resize-none disabled:opacity-70 focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
                   />
                 </div>
                 <div className="space-y-1">
@@ -806,7 +806,7 @@ export function GroupManagementModal({
                     value={rulesInput}
                     onChange={(e) => setRulesInput(e.target.value)}
                     placeholder="Quy tắc ứng xử trong nhóm..."
-                    className="w-full p-3 rounded-xl tami-glass-subtle text-xs text-[var(--tami-text-primary)] resize-none disabled:opacity-70 focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+                    className="w-full p-3 rounded-xl tami-glass-subtle text-xs text-[var(--tami-text-primary)] resize-none disabled:opacity-70 focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
                   />
                 </div>
 
@@ -905,7 +905,7 @@ export function GroupManagementModal({
                       setMemberPage(0);
                     }}
                     placeholder="Tìm thành viên theo tên hoặc @username..."
-                    className="w-full min-h-[38px] pl-9 pr-3 rounded-xl tami-glass-subtle text-xs text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+                    className="w-full min-h-[38px] pl-9 pr-3 rounded-xl tami-glass-subtle text-xs text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
                   />
                 </div>
                 {isAdmin && (
@@ -921,7 +921,7 @@ export function GroupManagementModal({
               </div>
 
               {addMemberOpen && isAdmin && (
-                <div className="p-3 rounded-2xl tami-glass-subtle space-y-2 border border-[#22C55E]/30">
+                <div className="p-3 rounded-2xl tami-glass-subtle space-y-2 border border-[#F59E0B]/30">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-[var(--tami-text-primary)]">
                       Mời thành viên vào nhóm
@@ -1073,7 +1073,7 @@ export function GroupManagementModal({
                                       type="button"
                                       disabled={busyAction}
                                       onClick={() => void handleUnmuteMember(m.uid)}
-                                      className="px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-400 text-[10px] font-bold"
+                                      className="px-2 py-1 rounded-lg bg-amber-500/15 text-emerald-400 text-[10px] font-bold"
                                     >
                                       Bỏ mute
                                     </button>

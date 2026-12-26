@@ -74,22 +74,22 @@ function paintAmbientOrbs(
   const vw = window.innerWidth;
   const vh = window.innerHeight;
 
-  // Ambient orb 1 (top-right warm glow)
+  // Tết 2027 Orb 1 (top-right golden apricot glow)
   const orb1X = vw * 0.92 - strip.left;
   const orb1Y = vh * 0.08 - strip.top;
   const g1 = ctx.createRadialGradient(orb1X, orb1Y, 10, orb1X, orb1Y, 520);
-  g1.addColorStop(0, isDark ? 'rgba(255, 179, 0, 0.14)' : 'rgba(255, 179, 0, 0.16)');
-  g1.addColorStop(0.5, isDark ? 'rgba(255, 101, 0, 0.05)' : 'rgba(255, 101, 0, 0.06)');
+  g1.addColorStop(0, isDark ? 'rgba(250, 204, 21, 0.16)' : 'rgba(245, 158, 11, 0.18)');
+  g1.addColorStop(0.5, isDark ? 'rgba(249, 115, 22, 0.06)' : 'rgba(249, 115, 22, 0.07)');
   g1.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = g1;
   ctx.fillRect(0, 0, strip.width, strip.height);
 
-  // Ambient orb 2 (bottom-left red-orange glow directly behind Dock)
+  // Tết 2027 Orb 2 (bottom-left vermilion crimson glow)
   const orb2X = vw * 0.12 - strip.left;
   const orb2Y = vh * 0.94 - strip.top;
   const g2 = ctx.createRadialGradient(orb2X, orb2Y, 10, orb2X, orb2Y, 540);
-  g2.addColorStop(0, isDark ? 'rgba(255, 101, 0, 0.16)' : 'rgba(255, 101, 0, 0.12)');
-  g2.addColorStop(0.5, isDark ? 'rgba(255, 22, 0, 0.06)' : 'rgba(255, 22, 0, 0.04)');
+  g2.addColorStop(0, isDark ? 'rgba(220, 38, 38, 0.18)' : 'rgba(220, 38, 38, 0.14)');
+  g2.addColorStop(0.5, isDark ? 'rgba(251, 113, 133, 0.06)' : 'rgba(249, 115, 22, 0.05)');
   g2.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = g2;
   ctx.fillRect(0, 0, strip.width, strip.height);
@@ -126,53 +126,38 @@ function drawImageCover(
   ctx.restore();
 }
 
-export function captureBottomDockStrip(): CapturedStrip | null {
-  if (typeof window === 'undefined' || typeof document === 'undefined') return null;
-
+function paintDomIntoStrip(
+  canvas: HTMLCanvasElement,
+  strip: StripMetrics,
+  excludeSelectors: string[],
+  reuseVersion?: number
+): CapturedStrip | null {
   const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  const dockWrap = document.querySelector('.tami-bottom-bar-wrap') as HTMLElement | null;
-  const dockRect = dockWrap?.getBoundingClientRect();
-
   const scale = 0.5;
-  const pad = 64;
-  const stripLeft = 0;
-  const stripTop = Math.max(0, Math.floor((dockRect ? dockRect.top : vh - 76) - pad));
-  const stripWidth = Math.max(1, vw);
-  const stripHeight = Math.max(64, Math.ceil(vh - stripTop));
-  const canvasWidth = Math.max(2, Math.floor(stripWidth * scale));
-  const canvasHeight = Math.max(2, Math.floor(stripHeight * scale));
+  const canvasWidth = Math.max(2, Math.floor(strip.width * scale));
+  const canvasHeight = Math.max(2, Math.floor(strip.height * scale));
 
-  if (!offscreenCanvas) {
-    offscreenCanvas = document.createElement('canvas');
-  }
-  if (offscreenCanvas.width !== canvasWidth || offscreenCanvas.height !== canvasHeight) {
-    offscreenCanvas.width = canvasWidth;
-    offscreenCanvas.height = canvasHeight;
+  if (canvas.width !== canvasWidth || canvas.height !== canvasHeight) {
+    canvas.width = canvasWidth;
+    canvas.height = canvasHeight;
   }
 
-  const ctx = offscreenCanvas.getContext('2d', { alpha: false });
+  const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) return null;
 
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
 
   const isDark = document.documentElement.classList.contains('dark');
-  const rootBg = getComputedStyle(document.body).backgroundColor || (isDark ? '#08090d' : '#f4f5f8');
+  const rootBg = getComputedStyle(document.body).backgroundColor || (isDark ? '#14161D' : '#f4f5f8');
 
   ctx.fillStyle = rootBg;
-  ctx.fillRect(0, 0, stripWidth, stripHeight);
-
-  const strip: StripMetrics = {
-    left: stripLeft,
-    top: stripTop,
-    width: stripWidth,
-    height: stripHeight,
-  };
+  ctx.fillRect(0, 0, strip.width, strip.height);
 
   paintAmbientOrbs(ctx, strip, isDark);
 
   const mainEl = document.getElementById('root') ?? document.querySelector('main') ?? document.body;
-  const stripBottom = stripTop + stripHeight;
+  const stripBottom = strip.top + strip.height;
+  const stripRight = strip.left + strip.width;
 
   try {
     const walker = document.createTreeWalker(
@@ -182,13 +167,10 @@ export function captureBottomDockStrip(): CapturedStrip | null {
         acceptNode(node) {
           if (node.nodeType === Node.ELEMENT_NODE) {
             const el = node as HTMLElement;
-            if (
-              el.closest('.tami-bottom-bar-wrap') ||
-              el.closest('.floating-search-panel') ||
-              el.closest('.tami-ambient-canvas') ||
-              el.closest('.tami-scrollbar-track')
-            ) {
-              return NodeFilter.FILTER_REJECT;
+            for (const sel of excludeSelectors) {
+              if (el.closest(sel)) {
+                return NodeFilter.FILTER_REJECT;
+              }
             }
             return NodeFilter.FILTER_ACCEPT;
           }
@@ -197,114 +179,181 @@ export function captureBottomDockStrip(): CapturedStrip | null {
       }
     );
 
-  let currentNode = walker.nextNode();
-  while (currentNode) {
-    if (currentNode.nodeType === Node.ELEMENT_NODE) {
-      const el = currentNode as HTMLElement;
-      const rect = el.getBoundingClientRect();
+    let currentNode = walker.nextNode();
+    while (currentNode) {
+      if (currentNode.nodeType === Node.ELEMENT_NODE) {
+        const el = currentNode as HTMLElement;
+        const rect = el.getBoundingClientRect();
 
-      if (
-        rect.width > 0.5 &&
-        rect.height > 0.5 &&
-        rect.bottom >= stripTop &&
-        rect.top <= stripBottom &&
-        rect.right >= 0 &&
-        rect.left <= vw
-      ) {
-        const style = window.getComputedStyle(el);
-        if (style.display !== 'none' && style.visibility !== 'hidden' && parseFloat(style.opacity) > 0.02) {
-          const x = rect.left - stripLeft;
-          const y = rect.top - stripTop;
-          const radius = parseCssRadius(style.borderRadius, rect.width, rect.height);
-          const alpha = parseFloat(style.opacity);
+        if (
+          rect.width > 0.5 &&
+          rect.height > 0.5 &&
+          rect.bottom >= strip.top &&
+          rect.top <= stripBottom &&
+          rect.right >= strip.left &&
+          rect.left <= Math.min(vw, stripRight)
+        ) {
+          const style = window.getComputedStyle(el);
+          if (style.display !== 'none' && style.visibility !== 'hidden' && parseFloat(style.opacity) > 0.02) {
+            const x = rect.left - strip.left;
+            const y = rect.top - strip.top;
+            const radius = parseCssRadius(style.borderRadius, rect.width, rect.height);
+            const alpha = parseFloat(style.opacity);
 
-          ctx.save();
-          ctx.globalAlpha = alpha;
+            ctx.save();
+            ctx.globalAlpha = alpha;
 
-          const gradStops = parseGradientStops(style.backgroundImage);
-          if (gradStops) {
-            drawRoundedRectPath(ctx, x, y, rect.width, rect.height, radius);
-            const grad = ctx.createLinearGradient(x, y, x + rect.width, y + rect.height);
-            gradStops.forEach((stop, idx) => {
-              grad.addColorStop(idx / Math.max(1, gradStops.length - 1), stop);
-            });
-            ctx.fillStyle = grad;
-            ctx.fill();
-          } else if (isOpaqueOrVisibleColor(style.backgroundColor)) {
-            drawRoundedRectPath(ctx, x, y, rect.width, rect.height, radius);
-            ctx.fillStyle = style.backgroundColor;
-            ctx.fill();
-          }
+            const gradStops = parseGradientStops(style.backgroundImage);
+            if (gradStops) {
+              drawRoundedRectPath(ctx, x, y, rect.width, rect.height, radius);
+              const grad = ctx.createLinearGradient(x, y, x + rect.width, y + rect.height);
+              gradStops.forEach((stop, idx) => {
+                grad.addColorStop(idx / Math.max(1, gradStops.length - 1), stop);
+              });
+              ctx.fillStyle = grad;
+              ctx.fill();
+            } else if (isOpaqueOrVisibleColor(style.backgroundColor)) {
+              drawRoundedRectPath(ctx, x, y, rect.width, rect.height, radius);
+              ctx.fillStyle = style.backgroundColor;
+              ctx.fill();
+            }
 
-          const borderW = parseFloat(style.borderTopWidth) || 0;
-          if (borderW > 0 && isOpaqueOrVisibleColor(style.borderTopColor)) {
-            drawRoundedRectPath(ctx, x, y, rect.width, rect.height, radius);
-            ctx.lineWidth = borderW;
-            ctx.strokeStyle = style.borderTopColor;
-            ctx.stroke();
-          }
+            const borderW = parseFloat(style.borderTopWidth) || 0;
+            if (borderW > 0 && isOpaqueOrVisibleColor(style.borderTopColor)) {
+              drawRoundedRectPath(ctx, x, y, rect.width, rect.height, radius);
+              ctx.lineWidth = borderW;
+              ctx.strokeStyle = style.borderTopColor;
+              ctx.stroke();
+            }
 
-          if (el.tagName === 'IMG') {
-            drawImageCover(
-              ctx,
-              el as HTMLImageElement,
-              x,
-              y,
-              rect.width,
-              rect.height,
-              radius
-            );
-          } else if (el.tagName === 'VIDEO') {
-            const video = el as HTMLVideoElement;
-            if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
-              ctx.save();
-              if (radius > 0) {
-                drawRoundedRectPath(ctx, x, y, rect.width, rect.height, radius);
+            if (el.tagName === 'IMG') {
+              drawImageCover(
+                ctx,
+                el as HTMLImageElement,
+                x,
+                y,
+                rect.width,
+                rect.height,
+                radius
+              );
+            } else if (el.tagName === 'VIDEO') {
+              const video = el as HTMLVideoElement;
+              if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+                ctx.save();
+                if (radius > 0) {
+                  drawRoundedRectPath(ctx, x, y, rect.width, rect.height, radius);
+                  ctx.clip();
+                }
+                try {
+                  ctx.drawImage(video, x, y, rect.width, rect.height);
+                } catch {
+                  // Ignore cross-origin video frame errors
+                }
+                ctx.restore();
+              }
+            } else if (el.childElementCount === 0) {
+              const text = el.textContent?.trim();
+              if (text && text.length > 0 && isOpaqueOrVisibleColor(style.color)) {
+                const fontSize = Math.max(10, Math.min(48, parseFloat(style.fontSize) || 14));
+                ctx.save();
+                ctx.fillStyle = style.color;
+                ctx.globalAlpha = Math.min(1, alpha * 0.92);
+                ctx.font = `${style.fontWeight || '500'} ${fontSize}px ${style.fontFamily || 'sans-serif'}`;
+                ctx.textBaseline = 'middle';
+                const padLeft = parseFloat(style.paddingLeft) || 0;
+                ctx.beginPath();
+                ctx.rect(x, y, rect.width, rect.height);
                 ctx.clip();
+                ctx.fillText(text.slice(0, 80), x + padLeft, y + rect.height * 0.5, Math.max(12, rect.width - padLeft));
+                ctx.restore();
               }
-              try {
-                ctx.drawImage(video, x, y, rect.width, rect.height);
-              } catch {
-                // Ignore cross-origin video frame errors
-              }
-              ctx.restore();
             }
-          } else if (el.childElementCount === 0) {
-            const text = el.textContent?.trim();
-            if (text && text.length > 0 && isOpaqueOrVisibleColor(style.color)) {
-              const fontSize = Math.max(10, Math.min(48, parseFloat(style.fontSize) || 14));
-              ctx.save();
-              ctx.fillStyle = style.color;
-              ctx.globalAlpha = Math.min(1, alpha * 0.92);
-              ctx.font = `${style.fontWeight || '500'} ${fontSize}px ${style.fontFamily || 'sans-serif'}`;
-              ctx.textBaseline = 'middle';
-              const padLeft = parseFloat(style.paddingLeft) || 0;
-              ctx.beginPath();
-              ctx.rect(x, y, rect.width, rect.height);
-              ctx.clip();
-              ctx.fillText(text.slice(0, 80), x + padLeft, y + rect.height * 0.5, Math.max(12, rect.width - padLeft));
-              ctx.restore();
-            }
-          }
 
-          ctx.restore();
+            ctx.restore();
+          }
         }
       }
-    }
 
-    currentNode = walker.nextNode();
-  }
+      currentNode = walker.nextNode();
+    }
   } catch {
     // Non-fatal: keep partial canvas strip so dock never crashes render loop
   }
 
   versionCounter += 1;
-  currentCaptured = {
-    canvas: offscreenCanvas,
+  return {
+    canvas,
     rect: strip,
-    version: versionCounter,
+    version: reuseVersion ? reuseVersion + 1 : versionCounter,
   };
+}
+
+export function captureBottomDockStrip(): CapturedStrip | null {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return null;
+
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const dockWrap = document.querySelector('.tami-bottom-bar-wrap') as HTMLElement | null;
+  const dockRect = dockWrap?.getBoundingClientRect();
+
+  const pad = 64;
+  const stripLeft = 0;
+  const stripTop = Math.max(0, Math.floor((dockRect ? dockRect.top : vh - 76) - pad));
+  const stripWidth = Math.max(1, vw);
+  const stripHeight = Math.max(64, Math.ceil(vh - stripTop));
+
+  if (!offscreenCanvas) {
+    offscreenCanvas = document.createElement('canvas');
+  }
+
+  const strip: StripMetrics = {
+    left: stripLeft,
+    top: stripTop,
+    width: stripWidth,
+    height: stripHeight,
+  };
+
+  currentCaptured = paintDomIntoStrip(offscreenCanvas, strip, [
+    '.tami-bottom-bar-wrap',
+    '.floating-search-panel',
+    '.tami-ambient-canvas',
+    '.tami-scrollbar-track',
+  ]);
   return currentCaptured;
+}
+
+export function captureElementBackdropStrip(
+  targetEl: HTMLElement,
+  reuseCanvas?: HTMLCanvasElement | null,
+  excludeSelector = '.tami-webgl-switcher-shell'
+): CapturedStrip | null {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return null;
+  const rect = targetEl.getBoundingClientRect();
+  if (rect.width < 4 || rect.height < 4) return null;
+
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const pad = 64;
+  const stripLeft = Math.max(0, Math.floor(rect.left - pad));
+  const stripTop = Math.max(0, Math.floor(rect.top - pad));
+  const stripRight = Math.min(vw, Math.ceil(rect.right + pad));
+  const stripBottom = Math.min(vh, Math.ceil(rect.bottom + pad));
+
+  const strip: StripMetrics = {
+    left: stripLeft,
+    top: stripTop,
+    width: Math.max(48, stripRight - stripLeft),
+    height: Math.max(48, stripBottom - stripTop),
+  };
+
+  const canvas = reuseCanvas ?? document.createElement('canvas');
+  return paintDomIntoStrip(canvas, strip, [
+    excludeSelector,
+    '.tami-bottom-bar-wrap',
+    '.floating-search-panel',
+    '.tami-ambient-canvas',
+    '.tami-scrollbar-track',
+  ]);
 }
 
 export function getLatestCapturedStrip(): CapturedStrip | null {
@@ -355,6 +404,7 @@ function attachGlobalCaptureWatchers() {
       if (
         target &&
         (target.closest?.('.tami-bottom-bar-wrap') ||
+          target.closest?.('.tami-webgl-switcher-shell') ||
           target.closest?.('.floating-search-panel') ||
           target.closest?.('.tami-scrollbar-track') ||
           target.closest?.('.tami-ambient-canvas'))

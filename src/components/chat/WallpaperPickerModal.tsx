@@ -163,7 +163,7 @@ export function WallpaperPickerModal({
                   onClick={() => setSelectedUrl(wp.url)}
                   className={`group relative rounded-xl overflow-hidden border text-left transition-all ${
                     active
-                      ? 'border-[#22C55E] ring-2 ring-[#22C55E]/40'
+                      ? 'border-[#F59E0B] ring-2 ring-[#F59E0B]/40'
                       : 'border-white/[0.1] hover:border-white/30'
                   }`}
                 >
@@ -178,7 +178,7 @@ export function WallpaperPickerModal({
                     <span className="text-[11px] font-semibold text-[#F4F6FB] truncate">
                       {wp.name}
                     </span>
-                    {active && <Check className="w-3.5 h-3.5 text-[#4ADE80] shrink-0" />}
+                    {active && <Check className="w-3.5 h-3.5 text-[#FBBF24] shrink-0" />}
                   </div>
                 </button>
               );
@@ -200,7 +200,7 @@ export function WallpaperPickerModal({
             }}
           />
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-white/[0.06] flex items-center justify-center text-[#4ADE80] shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-white/[0.06] flex items-center justify-center text-[#FBBF24] shrink-0">
               {uploading ? <TamiGradientSpinner size={18} /> : <ImagePlus className="w-4 h-4" />}
             </div>
             <div className="min-w-0">

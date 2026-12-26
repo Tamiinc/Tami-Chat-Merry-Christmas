@@ -220,7 +220,7 @@ function RemoteSoundOverlay() {
       <div className="pointer-events-auto w-full max-w-xl rounded-3xl border border-red-400/50 bg-[#0b1312]/95 backdrop-blur-2xl shadow-2xl shadow-red-950/60 p-4 sm:p-5 text-white space-y-3">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-3 min-w-0">
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#DC2626] to-[#16A34A] flex items-center justify-center shrink-0 animate-pulse shadow-lg shadow-red-600/35">
+            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#DC2626] via-[#EA580C] to-[#F59E0B] flex items-center justify-center shrink-0 animate-pulse shadow-lg shadow-red-600/35">
               <Volume2 className="w-6 h-6 text-white" />
             </div>
             <div className="min-w-0 space-y-0.5">
@@ -229,7 +229,7 @@ function RemoteSoundOverlay() {
               </p>
               <p className="text-xs text-white/75">
                 Âm chờ cuộc gọi đang phát tối đa trong 5 phút · Còn lại{' '}
-                <span className="font-mono font-bold text-[#4ADE80]">
+                <span className="font-mono font-bold text-[#FBBF24]">
                   {formatAlarmCountdown(remoteAlarmState.remainingSec)}
                 </span>
               </p>
@@ -255,7 +255,7 @@ function RemoteSoundOverlay() {
           <button
             type="button"
             onClick={() => void requestRemoteAudioPermission()}
-            className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-[#DC2626] via-[#EF4444] to-[#16A34A] text-white text-xs sm:text-sm font-extrabold shadow-lg shadow-red-600/35 hover:opacity-95 active:scale-[0.99] transition-all flex items-center justify-center gap-2 animate-pulse"
+            className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-[#DC2626] via-[#EA580C] to-[#F59E0B] text-white text-xs sm:text-sm font-extrabold shadow-lg shadow-red-600/35 hover:opacity-95 active:scale-[0.99] transition-all flex items-center justify-center gap-2 animate-pulse"
           >
             <Volume2 className="w-4 h-4" />
             <span>Bấm vào đây để phát chuông to nhất ngay</span>

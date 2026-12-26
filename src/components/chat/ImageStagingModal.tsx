@@ -47,7 +47,7 @@ export const ImageStagingModal: React.FC<ImageStagingModalProps> = ({
         {/* Header */}
         <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <span className="w-9 h-9 rounded-xl bg-[#16A34A]/20 text-[#4ADE80] flex items-center justify-center">
+            <span className="w-9 h-9 rounded-xl bg-[#DC2626]/20 text-[#FBBF24] flex items-center justify-center">
               <ImageIcon className="w-5 h-5" />
             </span>
             <div>
@@ -95,7 +95,7 @@ export const ImageStagingModal: React.FC<ImageStagingModalProps> = ({
             ))}
 
             {/* Add More Button */}
-            <label className="rounded-2xl border-2 border-dashed border-white/[0.15] hover:border-[#22C55E]/60 bg-white/[0.02] hover:bg-[#16A34A]/[0.06] flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-all aspect-square text-[#9AA2B2] hover:text-white">
+            <label className="rounded-2xl border-2 border-dashed border-white/[0.15] hover:border-[#F59E0B]/60 bg-white/[0.02] hover:bg-[#DC2626]/[0.06] flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-all aspect-square text-[#9AA2B2] hover:text-white">
               <span className="w-8 h-8 rounded-full bg-white/[0.08] flex items-center justify-center">
                 +
               </span>
@@ -127,13 +127,13 @@ export const ImageStagingModal: React.FC<ImageStagingModalProps> = ({
                 onClick={() => setQuality('standard')}
                 className={`p-3 rounded-2xl border text-left transition-all flex flex-col justify-between ${
                   quality === 'standard'
-                    ? 'bg-[#16A34A]/18 border-[#22C55E] text-white shadow-lg shadow-[#16A34A]/15'
+                    ? 'bg-[#DC2626]/18 border-[#F59E0B] text-white shadow-lg shadow-[#DC2626]/15'
                     : 'bg-white/[0.03] hover:bg-white/[0.06] border-white/[0.08] text-[#9AA2B2]'
                 }`}
               >
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold">Standard</span>
-                  {quality === 'standard' && <Check className="w-3.5 h-3.5 text-[#4ADE80]" />}
+                  {quality === 'standard' && <Check className="w-3.5 h-3.5 text-[#FBBF24]" />}
                 </div>
                 <span className="text-[10px] text-[#8E96A8] mt-1 leading-tight">
                   Tiêu chuẩn · Nhẹ, tiết kiệm mạng
@@ -146,18 +146,18 @@ export const ImageStagingModal: React.FC<ImageStagingModalProps> = ({
                 onClick={() => setQuality('hd')}
                 className={`p-3 rounded-2xl border text-left transition-all flex flex-col justify-between ${
                   quality === 'hd'
-                    ? 'bg-[#16A34A]/22 border-[#22C55E] text-white shadow-lg shadow-[#16A34A]/20 ring-1 ring-[#22C55E]/50'
+                    ? 'bg-[#DC2626]/22 border-[#F59E0B] text-white shadow-lg shadow-[#DC2626]/20 ring-1 ring-[#F59E0B]/50'
                     : 'bg-white/[0.03] hover:bg-white/[0.06] border-white/[0.08] text-[#9AA2B2]'
                 }`}
               >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5">
                     <span className="text-xs font-bold">HD</span>
-                    <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-gradient-to-r from-[#16A34A] to-[#DC2626] text-white font-semibold">
+                    <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-gradient-to-r from-[#DC2626] to-[#F59E0B] text-white font-semibold">
                       Mặc định
                     </span>
                   </div>
-                  {quality === 'hd' && <Check className="w-3.5 h-3.5 text-[#4ADE80]" />}
+                  {quality === 'hd' && <Check className="w-3.5 h-3.5 text-[#FBBF24]" />}
                 </div>
                 <span className="text-[10px] text-[#A8B2C4] mt-1 leading-tight">
                   Chất lượng cao · Cân bằng tối ưu
@@ -170,13 +170,13 @@ export const ImageStagingModal: React.FC<ImageStagingModalProps> = ({
                 onClick={() => setQuality('original')}
                 className={`p-3 rounded-2xl border text-left transition-all flex flex-col justify-between ${
                   quality === 'original'
-                    ? 'bg-[#16A34A]/18 border-[#22C55E] text-white shadow-lg shadow-[#16A34A]/15'
+                    ? 'bg-[#DC2626]/18 border-[#F59E0B] text-white shadow-lg shadow-[#DC2626]/15'
                     : 'bg-white/[0.03] hover:bg-white/[0.06] border-white/[0.08] text-[#9AA2B2]'
                 }`}
               >
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold">Original</span>
-                  {quality === 'original' && <Check className="w-3.5 h-3.5 text-[#4ADE80]" />}
+                  {quality === 'original' && <Check className="w-3.5 h-3.5 text-[#FBBF24]" />}
                 </div>
                 <span className="text-[10px] text-[#8E96A8] mt-1 leading-tight">
                   Ảnh gốc · Giữ nguyên vẹn 100%
@@ -192,7 +192,7 @@ export const ImageStagingModal: React.FC<ImageStagingModalProps> = ({
               value={caption}
               onChange={(e) => setCaption(e.target.value)}
               placeholder="Thêm chú thích cho ảnh (tùy chọn)..."
-              className="w-full px-4 py-3 rounded-2xl bg-white/[0.05] border border-white/[0.1] text-sm text-white placeholder:text-[#7D8596] focus:outline-none focus:border-[#22C55E] transition-colors"
+              className="w-full px-4 py-3 rounded-2xl bg-white/[0.05] border border-white/[0.1] text-sm text-white placeholder:text-[#7D8596] focus:outline-none focus:border-[#F59E0B] transition-colors"
             />
           </div>
         </div>
@@ -211,7 +211,7 @@ export const ImageStagingModal: React.FC<ImageStagingModalProps> = ({
             onClick={() => {
               onSend(quality, caption);
             }}
-            className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-[#16A34A] via-[#22C55E] to-[#DC2626] text-sm font-bold text-white shadow-lg shadow-[#16A34A]/30 hover:opacity-95 transition-all flex items-center gap-2"
+            className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-[#DC2626] via-[#EA580C] to-[#F59E0B] text-sm font-bold text-white shadow-lg shadow-[#DC2626]/30 hover:opacity-95 transition-all flex items-center gap-2"
           >
             <Send className="w-4 h-4" />
             <span>Gửi {images.length} ảnh</span>

@@ -157,7 +157,7 @@ export function CallsPage() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={dict.common.search}
-            className="w-full min-h-[42px] pl-11 pr-4 rounded-full tami-glass-subtle border border-[var(--tami-glass-border)] text-sm text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]/50"
+            className="w-full min-h-[42px] pl-11 pr-4 rounded-full tami-glass-subtle border border-[var(--tami-glass-border)] text-sm text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]/50"
           />
         </div>
       </GlassCard>
@@ -253,7 +253,7 @@ export function CallsPage() {
                     }
                     aria-label={dict.calls.videoCall}
                     title={dict.calls.videoCall}
-                    className="p-1.5 bg-transparent border-0 rounded-none flex items-center justify-center text-[var(--tami-text-primary)] hover:text-[#4ADE80] transition-transform active:scale-90 disabled:opacity-50"
+                    className="p-1.5 bg-transparent border-0 rounded-none flex items-center justify-center text-[var(--tami-text-primary)] hover:text-[#FBBF24] transition-transform active:scale-90 disabled:opacity-50"
                   >
                     <SolidVideoSvgIcon size={19} />
                   </button>
@@ -385,7 +385,7 @@ export function CallsPage() {
                       }
                       aria-label={dict.calls.videoCall}
                       title={dict.calls.videoCall}
-                      className="p-1.5 bg-transparent border-0 rounded-none flex items-center justify-center text-[var(--tami-text-secondary)] hover:text-[#4ADE80] transition-transform active:scale-90 disabled:opacity-50"
+                      className="p-1.5 bg-transparent border-0 rounded-none flex items-center justify-center text-[var(--tami-text-secondary)] hover:text-[#FBBF24] transition-transform active:scale-90 disabled:opacity-50"
                     >
                       <SolidVideoSvgIcon size={20} />
                     </button>

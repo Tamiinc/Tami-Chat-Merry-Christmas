@@ -156,7 +156,7 @@ export function QrLoginApprovalModal({
               className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
                 isUnknown
                   ? 'bg-red-500/20 text-red-400 border border-red-500/40'
-                  : 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/35'
+                  : 'bg-amber-500/15 text-emerald-400 border border-amber-500/35'
               }`}
             >
               {isUnknown ? (
@@ -224,7 +224,7 @@ export function QrLoginApprovalModal({
             </div>
           ) : approvedSuccess ? (
             <div className="py-8 flex flex-col items-center justify-center gap-3 text-center">
-              <div className="w-12 h-12 rounded-full bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400">
+              <div className="w-12 h-12 rounded-full bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-emerald-400">
                 <CheckCircle2 className="w-6 h-6" />
               </div>
               <p className="text-sm font-extrabold text-white">
@@ -309,7 +309,7 @@ export function QrLoginApprovalModal({
                       ? isWaitLocked
                         ? 'bg-red-950/80 border-2 border-red-500/50 text-red-200 cursor-not-allowed'
                         : 'bg-gradient-to-r from-[#DC2626] to-[#B91C1C] hover:brightness-110 shadow-lg shadow-red-600/35'
-                      : 'bg-gradient-to-r from-[#16A34A] to-[#DC2626] hover:brightness-110 shadow-lg shadow-emerald-600/30'
+                      : 'bg-gradient-to-r from-[#DC2626] to-[#F59E0B] hover:brightness-110 shadow-lg shadow-amber-500/30'
                   } disabled:opacity-80`}
                 >
                   {submitting === 'approve' && <Loader2 className="w-4 h-4 animate-spin" />}

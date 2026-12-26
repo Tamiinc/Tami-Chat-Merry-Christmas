@@ -346,7 +346,7 @@ export function NewConversationModal({
               value={inviteCode}
               onChange={(e) => setInviteCode(e.target.value)}
               placeholder="Nhập mã mời nhóm..."
-              className="w-full min-h-[42px] px-3.5 rounded-2xl tami-glass-subtle text-sm font-mono text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+              className="w-full min-h-[42px] px-3.5 rounded-2xl tami-glass-subtle text-sm font-mono text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
             />
             <GradientButton fullWidth size="md" type="submit" disabled={!inviteCode.trim() || submitting}>
               {submitting ? 'Đang tham gia...' : 'Tham gia nhóm bằng mã'}
@@ -360,7 +360,7 @@ export function NewConversationModal({
                 value={groupName}
                 onChange={(e) => setGroupName(e.target.value)}
                 placeholder="Nhập tên nhóm trò chuyện..."
-                className="w-full min-h-[40px] px-3.5 rounded-xl tami-glass-subtle text-sm text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+                className="w-full min-h-[40px] px-3.5 rounded-xl tami-glass-subtle text-sm text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
               />
             )}
 
@@ -380,7 +380,7 @@ export function NewConversationModal({
             value={queryText}
             onChange={(e) => setQueryText(e.target.value)}
             placeholder="Tìm theo tên hiển thị, @username hoặc email công khai..."
-            className="w-full min-h-[42px] pl-10 pr-9 rounded-xl tami-glass-subtle text-sm text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+            className="w-full min-h-[42px] pl-10 pr-9 rounded-xl tami-glass-subtle text-sm text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
           />
           {queryText && (
             <LiquidGlassCloseButton
@@ -396,7 +396,7 @@ export function NewConversationModal({
         <div className="max-h-72 overflow-y-auto divide-y divide-[var(--tami-divider)]">
           {loading ? (
             <div className="py-8 flex items-center justify-center gap-2 text-xs text-[var(--tami-text-muted)]">
-              <Loader2 className="w-4 h-4 animate-spin text-[#22C55E]" />
+              <Loader2 className="w-4 h-4 animate-spin text-[#F59E0B]" />
               <span>Đang tìm tài khoản trên Tami Chat...</span>
             </div>
           ) : searchError ? (

@@ -142,7 +142,7 @@ export function E2EEModal({
         {/* Enable/Disable Toggle for Conversation */}
         <div className="p-3.5 rounded-2xl tami-glass-subtle flex items-center justify-between gap-3">
           <div className="flex items-start gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl tami-gradient-soft flex items-center justify-center text-[#4ADE80] shrink-0">
+            <div className="w-9 h-9 rounded-xl tami-gradient-soft flex items-center justify-center text-[#FBBF24] shrink-0">
               <Lock className="w-4 h-4" />
             </div>
             <div className="min-w-0">
@@ -258,7 +258,7 @@ export function E2EEModal({
             value={backupPassphrase}
             onChange={(e) => setBackupPassphrase(e.target.value)}
             placeholder="Nhập mật khẩu bảo vệ bản sao lưu (≥ 6 ký tự)"
-            className="w-full min-h-[38px] px-3 rounded-xl tami-glass-subtle text-xs text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#22C55E]"
+            className="w-full min-h-[38px] px-3 rounded-xl tami-glass-subtle text-xs text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
           />
           <div className="flex flex-wrap gap-2">
             <button

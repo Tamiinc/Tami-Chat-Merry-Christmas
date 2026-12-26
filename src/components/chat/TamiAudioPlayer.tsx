@@ -446,7 +446,7 @@ export function TamiAudioPlayer({
             <button
               type="button"
               onClick={handleRetry}
-              className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold text-[#4ADE80] inline-flex items-center gap-1 shrink-0"
+              className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold text-[#FBBF24] inline-flex items-center gap-1 shrink-0"
             >
               <RotateCcw strokeWidth={TAMI_ICON_STROKE} className="w-3 h-3" />
               <span>Thử lại</span>
@@ -572,7 +572,7 @@ export function TamiAudioPlayer({
           <button
             type="button"
             onClick={handleRetry}
-            className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold text-[#4ADE80] inline-flex items-center gap-1 shrink-0"
+            className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold text-[#FBBF24] inline-flex items-center gap-1 shrink-0"
           >
             <RotateCcw strokeWidth={TAMI_ICON_STROKE} className="w-3 h-3" />
             <span>Thử lại</span>
@@ -640,7 +640,7 @@ export function TamiAudioPlayer({
                   value={isMuted ? 0 : volume}
                   onChange={handleVolumeChange}
                   aria-label="Âm lượng"
-                  className="w-24 accent-[#22C55E] cursor-pointer h-1"
+                  className="w-24 accent-[#F59E0B] cursor-pointer h-1"
                 />
               </div>
 
@@ -651,7 +651,7 @@ export function TamiAudioPlayer({
                 title={isLooping ? 'Đang bật lặp lại' : 'Lặp lại'}
                 className={`h-7 px-2.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 transition-colors ${
                   isLooping
-                    ? 'bg-[#16A34A]/25 text-[#4ADE80] border border-[#22C55E]/45'
+                    ? 'bg-[#DC2626]/25 text-[#FBBF24] border border-[#F59E0B]/45'
                     : 'bg-white/5 hover:bg-white/15 text-[var(--tami-text-muted)]'
                 }`}
               >

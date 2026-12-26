@@ -110,7 +110,7 @@ function renderHighlightedLine(line: string, lineIdx: number): React.ReactNode {
       );
     } else if (CODE_KEYWORDS.has(token)) {
       nodes.push(
-        <span key={key} className="text-[#4ADE80] font-semibold">
+        <span key={key} className="text-[#FBBF24] font-semibold">
           {token}
         </span>
       );
@@ -291,7 +291,7 @@ export function AiRichOutput({
               title={trace.summary}
               className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border inline-flex items-center gap-1.5 ${
                 trace.ok
-                  ? 'bg-emerald-500/12 border-emerald-500/30 text-emerald-400'
+                  ? 'bg-emerald-500/12 border-amber-500/30 text-emerald-400'
                   : 'bg-red-500/12 border-red-500/30 text-red-400'
               }`}
             >

@@ -373,7 +373,7 @@ export function ContactInfoDrawer({
                 value={aliasInput}
                 onChange={(e) => setAliasInput(e.target.value)}
                 placeholder="Để trống để khôi phục tên gốc..."
-                className="w-full min-h-[36px] px-3 rounded-xl bg-[#11141E] border border-white/[0.1] text-xs text-white focus:outline-none focus:border-[#22C55E]"
+                className="w-full min-h-[36px] px-3 rounded-xl bg-[#11141E] border border-white/[0.1] text-xs text-white focus:outline-none focus:border-[#F59E0B]"
               />
               <div className="flex items-center justify-end gap-2">
                 <button
@@ -489,7 +489,7 @@ export function ContactInfoDrawer({
             >
               <span className="flex items-center gap-2.5 text-xs font-semibold text-[#F4F6FB]">
                 {conversation.isPinned ? (
-                  <PinOff strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#4ADE80]" />
+                  <PinOff strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#FBBF24]" />
                 ) : (
                   <Pin strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#9CA3AF]" />
                 )}
@@ -511,7 +511,7 @@ export function ContactInfoDrawer({
                   {conversation.isMuted ? (
                     <BellOff strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#8A93A6]" />
                   ) : (
-                    <Bell strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#4ADE80]" />
+                    <Bell strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#FBBF24]" />
                   )}
                   <span>Thông báo cuộc trò chuyện</span>
                 </span>
@@ -531,7 +531,7 @@ export function ContactInfoDrawer({
                     <button
                       type="button"
                       onClick={() => void onRequestBrowserNotifications()}
-                      className="text-[#4ADE80] font-semibold hover:underline shrink-0"
+                      className="text-[#FBBF24] font-semibold hover:underline shrink-0"
                     >
                       Bật ngay
                     </button>
@@ -747,7 +747,7 @@ export function ContactInfoDrawer({
                 </span>
                 <span
                   className={`text-[11px] font-semibold ${
-                    disappearingActive ? 'text-[#4ADE80]' : 'text-[#8A93A6]'
+                    disappearingActive ? 'text-[#FBBF24]' : 'text-[#8A93A6]'
                   }`}
                 >
                   {disappearingActive ? `Đang bật · ${disappearingLabel}` : 'Đang tắt'}
@@ -771,12 +771,12 @@ export function ContactInfoDrawer({
                         }
                         className={`w-full px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between transition-colors ${
                           selected
-                            ? 'bg-[#252A3D] text-[#4ADE80]'
+                            ? 'bg-[#252A3D] text-[#FBBF24]'
                             : 'text-[#B8BFD0] hover:bg-white/[0.06] hover:text-white'
                         }`}
                       >
                         <span>{opt.label}</span>
-                        {selected && <Check className="w-3.5 h-3.5 text-[#4ADE80]" />}
+                        {selected && <Check className="w-3.5 h-3.5 text-[#FBBF24]" />}
                       </button>
                     );
                   })}

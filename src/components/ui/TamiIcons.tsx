@@ -267,7 +267,7 @@ export function CallOutlineSvgIcon({
 }
 
 /**
- * Official Tami Verified Gradient Badge (#16A34A -> #22C55E -> #EF4444 -> #DC2626)
+ * Official Tami Verified Gradient Badge (#DC2626 -> #F97316 -> #FACC15 · Tết 2027)
  * Visually distinguishes Personal verification (starburst seal) vs Business verification (shield seal)
  */
 export function VerifiedGradientBadge({
@@ -313,10 +313,9 @@ export function VerifiedGradientBadge({
       >
         <defs>
           <linearGradient id={gradId} x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#16A34A" />
-            <stop offset="38%" stopColor="#22C55E" />
-            <stop offset="72%" stopColor="#EF4444" />
-            <stop offset="100%" stopColor="#DC2626" />
+            <stop offset="0%" stopColor="#DC2626" />
+            <stop offset="50%" stopColor="#F97316" />
+            <stop offset="100%" stopColor="#FACC15" />
           </linearGradient>
         </defs>
         <path
