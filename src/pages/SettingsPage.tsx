@@ -103,6 +103,14 @@ export function SettingsPage() {
   const [logoutAllError, setLogoutAllError] = useState<string | null>(null);
   const [showAudioCues, setShowAudioCues] = useState(false);
   const [showBlockedList, setShowBlockedList] = useState(false);
+  const [clientIp, setClientIp] = useState<string | null>(null);
+  const [ipFirewallGuard, setIpFirewallGuard] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('tami_ip_firewall_strict') !== 'false';
+    } catch {
+      return true;
+    }
+  });
 
   useEffect(() => {
     void inspectWebPushStatus().then(setWebPushStatus);
@@ -110,6 +118,19 @@ export function SettingsPage() {
       callAudioManager.stopAll();
     };
   }, [notificationPermission]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`/api/ip-location?_=${Date.now()}`, { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { ip?: string } | null) => {
+        if (!cancelled && data?.ip) setClientIp(data.ip);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (blockedUserIds.length === 0) return;
@@ -551,6 +572,36 @@ export function SettingsPage() {
               checked={currentUser.allowEmailSearch ?? false}
               onChange={(val) => updateProfile({ allowEmailSearch: val })}
               ariaLabel="Cho phép tìm kiếm tài khoản bằng Email"
+              size="md"
+            />
+          </div>
+
+          {/* Tường lửa bảo vệ IP lạ & VPN */}
+          <div className="py-2.5 flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-[var(--tami-text-primary)]">
+                Tường lửa bảo vệ IP lạ &amp; VPN
+              </p>
+              <p className="text-xs text-[var(--tami-text-muted)]">
+                Tự động chặn kết nối từ IP đáng ngờ, VPN hoặc vùng mạng rủi ro cao.
+              </p>
+            </div>
+            <IOSToggleSwitch
+              checked={ipFirewallGuard}
+              onChange={(val) => {
+                setIpFirewallGuard(val);
+                try {
+                  localStorage.setItem('tami_ip_firewall_strict', val ? 'true' : 'false');
+                  window.dispatchEvent(new Event('tami-firewall-pref-changed'));
+                } catch {}
+                pushToast(
+                  val
+                    ? 'Đã bật chế độ tường lửa bảo vệ IP nghiêm ngặt.'
+                    : 'Đã chuyển tường lửa sang chế độ tiêu chuẩn.',
+                  'info'
+                );
+              }}
+              ariaLabel="Tường lửa bảo vệ IP lạ và VPN"
               size="md"
             />
           </div>
@@ -1057,6 +1108,14 @@ export function SettingsPage() {
 
       {/* Mục 8 (Cuối Cài đặt): Tài khoản và bảo mật → Vô hiệu hóa hoặc xóa tài khoản */}
       <AccountLifecycleSection />
+
+      {/* Bottom Client IP Address */}
+      <div className="pt-1 pb-2 flex items-center justify-center gap-1.5 text-xs text-[var(--tami-text-muted)] tabular-nums">
+        <span>{dict.tamiOs.ipAddressLabel || 'Địa chỉ IP'}:</span>
+        <span className="font-mono font-semibold text-[var(--tami-text-secondary)]">
+          {clientIp || 'Đang xác định...'}
+        </span>
+      </div>
 
       <PolicyModal
         open={policyModalTab !== null}

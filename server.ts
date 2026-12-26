@@ -21,6 +21,11 @@ import { handleGroupsRequest } from './lib/server/groupsHandler.js';
 import { handleVersionRequest } from './lib/server/versionHandler.js';
 import { handleIpLocationRequest } from './lib/server/ipLocationHandler.js';
 import {
+  applySecurityHeadersMiddleware,
+  firewallProtectionMiddleware,
+  handleSecurityFirewallCheckRequest,
+} from './lib/server/firewallHandler.js';
+import {
   handleDeviceRequest,
   handleReverseGeocodeRequest,
 } from './lib/server/deviceLocationHandler.js';
@@ -41,6 +46,9 @@ const __dirname = path.dirname(__filename);
 
 async function startServer() {
   const app = express();
+  app.set('trust proxy', true);
+  app.use(applySecurityHeadersMiddleware);
+  app.use(firewallProtectionMiddleware);
   app.use(express.json({ limit: '50mb' }));
 
   // LiveKit Token generation endpoint (shares exact verification & issuance logic with Vercel Function)
@@ -349,6 +357,22 @@ async function startServer() {
       httpMethod: req.method.toUpperCase(),
       headers: req.headers as Record<string, string | string[] | undefined>,
       clientIp: req.ip || req.socket?.remoteAddress || null,
+    });
+    for (const [k, v] of Object.entries(result.headers)) {
+      res.setHeader(k, v);
+    }
+    return res.status(result.statusCode).send(result.body);
+  });
+
+  // Strict Website Firewall Check (VPN / Tor / High-Risk Country / Suspicious IP)
+  app.all('/api/security/check', async (req, res) => {
+    const rawTz = req.query?.tz || (req.body && typeof req.body === 'object' ? (req.body as any).tz : undefined);
+    const timezone = Array.isArray(rawTz) ? String(rawTz[0] || '') : typeof rawTz === 'string' ? rawTz : null;
+    const result = await handleSecurityFirewallCheckRequest({
+      httpMethod: req.method.toUpperCase(),
+      headers: req.headers as Record<string, string | string[] | undefined>,
+      clientIp: req.ip || req.socket?.remoteAddress || null,
+      timezone,
     });
     for (const [k, v] of Object.entries(result.headers)) {
       res.setHeader(k, v);

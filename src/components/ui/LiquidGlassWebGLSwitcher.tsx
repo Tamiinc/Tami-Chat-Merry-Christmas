@@ -3,11 +3,15 @@ import {
   DockWebGLSurface,
   type DockWebGLSurfaceHandle,
 } from '@/src/components/navigation/DockWebGLSurface';
+import { useTheme } from '@/src/context/ThemeContext';
 
-export interface WebGLSwitcherOption<T extends string> {
+export interface WebGLSwitcherOption<T extends string = string> {
   id: T;
   label: string;
+  badge?: number;
   icon?: React.ReactNode;
+  disabled?: boolean;
+  title?: string;
 }
 
 interface SlotMetric<T extends string> {
@@ -15,34 +19,55 @@ interface SlotMetric<T extends string> {
   left: number;
   width: number;
   center: number;
+  disabled?: boolean;
 }
 
-interface LiquidGlassWebGLSwitcherProps<T extends string> {
+export interface LiquidGlassWebGLSwitcherProps<T extends string = string> {
   options: WebGLSwitcherOption<T>[];
   value: T;
   onChange: (next: T) => void;
   isDark?: boolean;
+  tone?: 'auto' | 'dark' | 'light';
+  size?: 'xs' | 'sm' | 'md';
+  fullWidth?: boolean;
+  equalWidth?: boolean;
+  pillAccent?: 'crystal' | 'brand';
   ariaLabel?: string;
   className?: string;
 }
 
 const SWITCHER_WEBGL_PAD = 40;
 
-export function LiquidGlassWebGLSwitcher<T extends string>({
+export function LiquidGlassWebGLSwitcher<T extends string = string>({
   options,
   value,
   onChange,
-  isDark = true,
+  isDark: isDarkProp,
+  tone = 'auto',
+  size = 'md',
+  fullWidth = true,
+  equalWidth = true,
   ariaLabel = 'Chuyển chế độ',
   className = '',
 }: LiquidGlassWebGLSwitcherProps<T>) {
+  const { theme } = useTheme();
+  const isDark =
+    typeof isDarkProp === 'boolean'
+      ? isDarkProp
+      : tone === 'dark'
+        ? true
+        : tone === 'light'
+          ? false
+          : theme === 'dark' || theme === 'night';
+
   const shellRef = useRef<HTMLDivElement | null>(null);
   const pillRef = useRef<HTMLDivElement | null>(null);
   const rowRef = useRef<HTMLDivElement | null>(null);
   const surfaceRef = useRef<DockWebGLSurfaceHandle | null>(null);
   const itemRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
-  const [pillWidth, setPillWidth] = useState(140);
+  const defaultHeight = size === 'xs' ? 34 : size === 'sm' ? 40 : 46;
+  const [pillWidth, setPillWidth] = useState(110);
   const [isHeld, setIsHeld] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [isLensActive, setIsLensActive] = useState(false);
@@ -51,7 +76,7 @@ export function LiquidGlassWebGLSwitcher<T extends string>({
   const [webGLReady, setWebGLReady] = useState(true);
 
   const hasPositionedRef = useRef(false);
-  const heightRef = useRef(46);
+  const heightRef = useRef(defaultHeight);
   const valueRef = useRef(value);
   const onChangeRef = useRef(onChange);
   valueRef.current = value;
@@ -74,7 +99,7 @@ export function LiquidGlassWebGLSwitcher<T extends string>({
     targetX: 80,
     restX: 80,
     targetRestX: 80,
-    restWidth: 140,
+    restWidth: 110,
     lensActive: 0,
     targetLensActive: 0,
     tapGliding: false,
@@ -98,10 +123,12 @@ export function LiquidGlassWebGLSwitcher<T extends string>({
     const shell = shellRef.current;
     if (!shell) return [];
     const shellRect = shell.getBoundingClientRect();
-    heightRef.current = shell.offsetHeight || Math.round(shellRect.height) || 46;
+    heightRef.current = shell.offsetHeight || Math.round(shellRect.height) || defaultHeight;
     return options.map((opt) => {
       const btn = itemRefs.current[opt.id];
-      if (!btn) return { id: opt.id, left: 4, width: 120, center: 64 };
+      if (!btn) {
+        return { id: opt.id, left: 4, width: 96, center: 52, disabled: opt.disabled };
+      }
       const btnRect = btn.getBoundingClientRect();
       const left = btnRect.left - shellRect.left;
       return {
@@ -109,15 +136,16 @@ export function LiquidGlassWebGLSwitcher<T extends string>({
         left,
         width: btnRect.width,
         center: left + btnRect.width * 0.5,
+        disabled: opt.disabled,
       };
     });
-  }, [options]);
+  }, [defaultHeight, options]);
 
   const applyOptics = useCallback(() => {
     const s = springRef.current;
-    const dockH = heightRef.current || 46;
-    const restH = Math.max(28, dockH - 8);
-    const restW = Math.max(48, s.restWidth);
+    const dockH = heightRef.current || defaultHeight;
+    const restH = Math.max(24, dockH - 8);
+    const restW = Math.max(40, s.restWidth);
     const raisedW = restW * 1.14;
     const raisedH = dockH * 1.32;
     const stretch = Math.min(12, Math.abs(s.vx) * 0.014);
@@ -138,8 +166,8 @@ export function LiquidGlassWebGLSwitcher<T extends string>({
     });
 
     if (rowRef.current) {
-      const breathX = 1 - s.lensActive * 0.06;
-      const breathY = 1 - s.lensActive * 0.11;
+      const breathX = 1 - s.lensActive * 0.05;
+      const breathY = 1 - s.lensActive * 0.09;
       rowRef.current.style.transform =
         s.lensActive > 0.001 ? `scale(${breathX.toFixed(4)}, ${breathY.toFixed(4)})` : '';
     }
@@ -154,7 +182,7 @@ export function LiquidGlassWebGLSwitcher<T extends string>({
       pillEl.style.transform = `translate3d(${left.toFixed(2)}px, 0, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
       pillEl.style.setProperty('--dock-lens-pulse', s.lensActive.toFixed(3));
     }
-  }, []);
+  }, [defaultHeight]);
 
   const stopSpringLoop = useCallback(() => {
     if (springRef.current.rafId !== null) {
@@ -273,7 +301,7 @@ export function LiquidGlassWebGLSwitcher<T extends string>({
       updateTargetForId(activeId, !hasPositionedRef.current);
       hasPositionedRef.current = true;
     }
-  }, [activeId, updateTargetForId]);
+  }, [activeId, options, updateTargetForId]);
 
   useEffect(() => {
     const shell = shellRef.current;
@@ -299,10 +327,12 @@ export function LiquidGlassWebGLSwitcher<T extends string>({
   }, [stopSpringLoop]);
 
   const findNearestSlot = (slots: SlotMetric<T>[], centerX: number): SlotMetric<T> | null => {
-    if (slots.length === 0) return null;
-    let nearest = slots[0];
+    const enabled = slots.filter((sl) => !sl.disabled);
+    const pool = enabled.length > 0 ? enabled : slots;
+    if (pool.length === 0) return null;
+    let nearest = pool[0];
     let minDist = Infinity;
-    for (const slot of slots) {
+    for (const slot of pool) {
       const dist = Math.abs(slot.center - centerX);
       if (dist < minDist) {
         minDist = dist;
@@ -331,12 +361,14 @@ export function LiquidGlassWebGLSwitcher<T extends string>({
     const slots = measureSlots();
     if (slots.length === 0) return;
 
-    const minCenter = slots[0].center;
-    const maxCenter = slots[slots.length - 1].center;
     const targetEl = e.target as HTMLElement | null;
     const btn = targetEl?.closest?.('[data-switcher-id]') as HTMLElement | null;
     const downId = (btn?.getAttribute('data-switcher-id') as T | null) ?? null;
+    const downSlot = downId ? slots.find((sl) => sl.id === downId) : null;
+    if (downSlot?.disabled) return;
 
+    const minCenter = slots[0].center;
+    const maxCenter = slots[slots.length - 1].center;
     const localX = clampDragCenter(e.clientX - shellRect.left, minCenter, maxCenter);
 
     dragRef.current = {
@@ -432,10 +464,13 @@ export function LiquidGlassWebGLSwitcher<T extends string>({
 
     let chosenId: T = valueRef.current;
     if (!wasMoved && downId) {
-      chosenId = downId;
+      const downSlot = slots.find((sl) => sl.id === downId);
+      if (downSlot && !downSlot.disabled) {
+        chosenId = downId;
+      }
     } else {
       const nearest = findNearestSlot(slots, s.targetX);
-      if (nearest) chosenId = nearest.id;
+      if (nearest && !nearest.disabled) chosenId = nearest.id;
     }
 
     const slot = slots.find((sl) => sl.id === chosenId);
@@ -461,22 +496,65 @@ export function LiquidGlassWebGLSwitcher<T extends string>({
     }
   };
 
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      const dir = e.key === 'ArrowRight' ? 1 : -1;
+      for (let step = 1; step <= options.length; step++) {
+        const idx = (index + dir * step + options.length) % options.length;
+        const candidate = options[idx];
+        if (candidate && !candidate.disabled) {
+          onChange(candidate.id);
+          itemRefs.current[candidate.id]?.focus();
+          break;
+        }
+      }
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      const opt = options[index];
+      if (opt && !opt.disabled && opt.id !== value) {
+        e.preventDefault();
+        onChange(opt.id);
+      }
+    }
+  };
+
   const lensActiveClass = isHeld || isDragging || isLensActive;
+  const sizeClass =
+    size === 'xs'
+      ? 'is-size-xs !min-h-[34px] !h-[34px] !p-[3px]'
+      : size === 'sm'
+        ? 'is-size-sm !min-h-[40px] !h-[40px] !p-[3.5px]'
+        : 'is-size-md !min-h-[46px] !h-[46px] !p-[4px]';
+
+  const itemSizeClass =
+    size === 'xs'
+      ? '!min-h-[28px] !py-0.5 !px-2.5 text-[11px]'
+      : size === 'sm'
+        ? '!min-h-[33px] !py-0.5 !px-3 text-xs'
+        : '!min-h-[38px] !py-1 !px-3.5 text-xs sm:text-[13px]';
+
+  const labelSizeClass =
+    size === 'xs'
+      ? '!text-[11px]'
+      : size === 'sm'
+        ? '!text-xs'
+        : '!text-xs sm:!text-[13px]';
 
   return (
     <div
       ref={shellRef}
       role="tablist"
       aria-label={ariaLabel}
+      data-swipe-ignore="true"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={(e) => finishInteraction(e, false)}
       onPointerCancel={(e) => finishInteraction(e, true)}
-      className={`tami-webgl-switcher-shell liquid-dock-shell !w-full !max-w-none !h-[46px] rounded-full ${
-        isDark ? 'is-tone-dark' : ''
-      } ${webGLReady ? 'dock-webgl-active' : 'dock-webgl-fallback'} ${
-        isHeld ? 'dock-held' : ''
-      } ${isDragging ? 'dock-dragging' : ''} ${className}`}
+      className={`tami-webgl-switcher-shell liquid-dock-shell ${sizeClass} ${
+        fullWidth ? '!w-full !max-w-none' : '!w-auto !max-w-full inline-flex !mx-0'
+      } rounded-full ${isDark ? 'is-tone-dark' : 'is-tone-light'} ${
+        webGLReady ? 'dock-webgl-active' : 'dock-webgl-fallback'
+      } ${isHeld ? 'dock-held' : ''} ${isDragging ? 'dock-dragging' : ''} ${className}`}
     >
       {/* Unified Padded WebGL Optical Liquid Glass Stage */}
       <div
@@ -488,7 +566,7 @@ export function LiquidGlassWebGLSwitcher<T extends string>({
           ref={surfaceRef}
           isDark={isDark}
           paddingPx={SWITCHER_WEBGL_PAD}
-          triggerKey={`${value}-${isDark ? 'dark' : 'light'}`}
+          triggerKey={`${value}-${options.length}-${size}-${isDark ? 'dark' : 'light'}`}
           captureMode="element"
           excludeSelector=".tami-webgl-switcher-shell"
           onWebGLReadyChange={setWebGLReady}
@@ -513,10 +591,23 @@ export function LiquidGlassWebGLSwitcher<T extends string>({
       {/* Crisp Foreground Tab Items */}
       <div
         ref={rowRef}
-        className="dock-tabs-row !grid"
-        style={{ gridTemplateColumns: `repeat(${options.length}, 1fr)` }}
+        onScroll={() => {
+          if (!dragRef.current.active) {
+            updateTargetForId(activeId, true);
+          }
+        }}
+        className={`dock-tabs-row ${
+          equalWidth
+            ? '!grid overflow-hidden rounded-full'
+            : '!flex items-center overflow-x-auto no-scrollbar rounded-full'
+        }`}
+        style={
+          equalWidth
+            ? { gridTemplateColumns: `repeat(${Math.max(1, options.length)}, minmax(0, 1fr))` }
+            : undefined
+        }
       >
-        {options.map((opt) => {
+        {options.map((opt, idx) => {
           const isActive = activeId === opt.id;
           const isMagnified = isActive && lensActiveClass;
 
@@ -528,26 +619,39 @@ export function LiquidGlassWebGLSwitcher<T extends string>({
               }}
               type="button"
               role="tab"
-              aria-selected={isActive}
+              aria-selected={value === opt.id}
+              aria-disabled={opt.disabled || undefined}
+              disabled={opt.disabled}
+              title={opt.title || opt.label}
               data-switcher-id={opt.id}
-              onKeyDown={(e) => {
-                if ((e.key === 'Enter' || e.key === ' ') && opt.id !== value) {
-                  e.preventDefault();
-                  onChange(opt.id);
-                }
-              }}
-              className={`dock-item !flex-row !gap-1.5 !min-h-[38px] !py-1 !px-3 text-xs font-extrabold rounded-full ${
-                isActive ? 'is-active' : ''
-              } ${isMagnified ? 'is-magnified' : ''}`}
+              onKeyDown={(e) => handleKeyDown(e, idx)}
+              className={`dock-item !flex-row !gap-1.5 font-extrabold rounded-full ${itemSizeClass} ${
+                equalWidth ? 'w-full' : '!flex-none shrink-0'
+              } ${isActive ? 'is-active' : ''} ${isMagnified ? 'is-magnified' : ''} ${
+                opt.disabled ? 'opacity-40 cursor-not-allowed' : ''
+              }`}
             >
               {opt.icon && (
                 <span className="dock-item-icon flex items-center justify-center shrink-0">
                   {opt.icon}
                 </span>
               )}
-              <span className="dock-item-label !text-xs !max-h-none font-extrabold tracking-tight">
+              <span
+                className={`dock-item-label ${labelSizeClass} !max-h-none font-extrabold tracking-tight whitespace-nowrap`}
+              >
                 {opt.label}
               </span>
+              {typeof opt.badge === 'number' && opt.badge > 0 && (
+                <span
+                  className={`shrink-0 min-w-[17px] h-[17px] px-1 rounded-full text-[10px] font-bold inline-flex items-center justify-center tabular-nums ${
+                    isActive
+                      ? 'bg-[#B91C1C] text-white dark:bg-[#F59E0B] dark:text-[#0B1116]'
+                      : 'bg-black/10 text-[var(--tami-text-secondary)] dark:bg-white/15 dark:text-white/85'
+                  }`}
+                >
+                  {opt.badge > 99 ? '99+' : opt.badge}
+                </span>
+              )}
             </button>
           );
         })}

@@ -10,6 +10,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { GlassCard } from '@/src/components/ui/GlassCard';
+import { IOSToggleSwitch } from '@/src/components/ui/IOSToggleSwitch';
 import { Modal } from '@/src/components/ui/Modal';
 import { useAppState } from '@/src/context/AppStateContext';
 import { auth } from '@/src/lib/firebase/config';
@@ -428,17 +429,19 @@ export function AccountLifecycleSection() {
                   </div>
                 </div>
 
-                <label className="flex items-start gap-2.5 cursor-pointer p-3 rounded-2xl tami-glass-subtle border border-white/10">
-                  <input
-                    type="checkbox"
-                    checked={deleteWarningChecked}
-                    onChange={(e) => setDeleteWarningChecked(e.target.checked)}
-                    className="mt-0.5 accent-red-600 w-4 h-4 shrink-0"
-                  />
+                <div className="flex items-start justify-between gap-3 p-3 rounded-2xl tami-glass-subtle border border-white/10">
                   <span className="text-xs text-[var(--tami-text-secondary)] leading-relaxed">
                     Tôi đã hiểu tài khoản sẽ bị đăng xuất khỏi tất cả thiết bị, tạm ngưng quyền sử dụng trong 30 ngày và sẽ bị xóa vĩnh viễn không thể khôi phục vào ngày {scheduledDateLabel} nếu tôi không khôi phục.
                   </span>
-                </label>
+                  <div className="pt-0.5 shrink-0">
+                    <IOSToggleSwitch
+                      checked={deleteWarningChecked}
+                      onChange={setDeleteWarningChecked}
+                      ariaLabel="Xác nhận hiểu quy trình bảo mật xóa tài khoản"
+                      size="sm"
+                    />
+                  </div>
+                </div>
 
                 {errorText && (
                   <p role="alert" className="text-xs font-bold text-red-400 bg-red-500/10 border border-red-500/30 px-3 py-2 rounded-2xl">

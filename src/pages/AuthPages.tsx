@@ -14,6 +14,7 @@ import {
 import { motion } from 'motion/react';
 import { TAMI_OFFICIAL_LOGO_URL } from '@/src/components/ui/TamiLogo';
 import { TamiLiquidDots } from '@/src/components/ui/TamiLiquidDots';
+import { IOSToggleSwitch } from '@/src/components/ui/IOSToggleSwitch';
 import { LiquidGlassWebGLSwitcher } from '@/src/components/ui/LiquidGlassWebGLSwitcher';
 import { StyledTetQrCanvas } from '@/src/components/qr/StyledTetQrCanvas';
 import { PolicyModal } from '@/src/components/legal/PolicyModal';
@@ -109,6 +110,7 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
   >('pending');
   const [qrUnknownNotice, setQrUnknownNotice] = useState(false);
   const [qrRemainingSec, setQrRemainingSec] = useState(0);
+  const [clientIp, setClientIp] = useState<string | null>(null);
   const consumingQrTokenRef = useRef(false);
 
   useEffect(() => {
@@ -116,6 +118,39 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
     setError('');
     setStatusMessage('');
   }, [initialMode]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const resolveIp = async () => {
+      try {
+        const res = await fetch(`/api/ip-location?_=${Date.now()}`, { cache: 'no-store' });
+        if (res.ok) {
+          const data = (await res.json().catch(() => null)) as { ip?: string } | null;
+          if (!cancelled && data?.ip) {
+            setClientIp(data.ip);
+            return;
+          }
+        }
+      } catch {
+        // Fallback to security check endpoint
+      }
+      try {
+        const res = await fetch(`/api/security/check?_=${Date.now()}`, { cache: 'no-store' });
+        if (res.ok) {
+          const data = (await res.json().catch(() => null)) as { maskedIp?: string } | null;
+          if (!cancelled && data?.maskedIp) {
+            setClientIp(data.maskedIp);
+          }
+        }
+      } catch {
+        // Ignore
+      }
+    };
+    void resolveIp();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const initQrSession = useCallback(async () => {
     setQrLoading(true);
@@ -364,7 +399,7 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
 
   return (
     <div className="relative w-full min-h-[calc(100dvh-3rem)] flex items-center justify-center px-1">
-      {/* Tết 2027 Imperial Crimson & Lucky Gold Ambient Background */}
+      {/* Imperial Crimson & Lucky Gold Ambient Background */}
       <div className="fixed inset-0 overflow-hidden pointer-events-none z-0" aria-hidden="true">
         <div
           className="absolute w-[440px] h-[440px] -top-28 -left-24 rounded-full blur-[110px] opacity-48"
@@ -394,7 +429,7 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
           </div>
         )}
 
-        {/* Minimal Brand Header (Tết 2027 Crest, Zero Messenger Logo) */}
+        {/* Minimal Brand Header */}
         <div className="flex items-center justify-between gap-2 mb-5">
           <div className="flex items-center gap-2.5">
             <img
@@ -454,48 +489,50 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
 
         {/* LOGIN VIEW */}
         {mode === 'login' && (
-          <div className="space-y-4">
+          <div className="space-y-5">
             {/* WebGL Optical Liquid Glass Pill Switcher: Tài khoản <-> Mã QR (Press-Hold & Drag Sliding) */}
-            <LiquidGlassWebGLSwitcher<LoginMethod>
-              ariaLabel="Chọn phương thức đăng nhập"
-              isDark={isDark}
-              value={loginMethod}
-              onChange={(next) => {
-                setLoginMethod(next);
-                setError('');
-              }}
-              options={[
-                {
-                  id: 'account',
-                  label: 'Tài khoản',
-                  icon: <User className="w-3.5 h-3.5" />,
-                },
-                {
-                  id: 'qr',
-                  label: 'Mã QR',
-                  icon: <QrCode className="w-3.5 h-3.5" />,
-                },
-              ]}
-            />
+            <div className="pb-0.5">
+              <LiquidGlassWebGLSwitcher<LoginMethod>
+                ariaLabel="Chọn phương thức đăng nhập"
+                isDark={isDark}
+                value={loginMethod}
+                onChange={(next) => {
+                  setLoginMethod(next);
+                  setError('');
+                }}
+                options={[
+                  {
+                    id: 'account',
+                    label: 'Tài khoản',
+                    icon: <User className="w-3.5 h-3.5" />,
+                  },
+                  {
+                    id: 'qr',
+                    label: 'Mã QR',
+                    icon: <QrCode className="w-3.5 h-3.5" />,
+                  },
+                ]}
+              />
+            </div>
 
             {loginMethod === 'qr' ? (
               <div className="flex flex-col items-center text-center space-y-3.5 py-1">
-                {/* Elevated Tết 2027 Styled QR Frame */}
+                {/* Elevated Styled QR Frame */}
                 <div className="relative p-3.5 rounded-[28px] bg-gradient-to-br from-[#B91C1C] via-[#DC2626] to-[#D97706] shadow-[0_18px_42px_-12px_rgba(220,38,38,0.48)] border border-[#FDE047]/45">
-                  <div className="relative rounded-[20px] bg-[#FFFDF7] p-2 shadow-[inset_0_1px_2px_rgba(0,0,0,0.06)]">
+                  <div className="relative rounded-[20px] bg-white p-2 shadow-[inset_0_1px_2px_rgba(0,0,0,0.06)]">
                     {qrLoading ? (
-                      <div className="w-[204px] h-[204px] flex flex-col items-center justify-center gap-2 text-[#7F1D1D]">
+                      <div className="w-[212px] h-[212px] flex flex-col items-center justify-center gap-2 text-[#7F1D1D]">
                         <Loader2 className="w-7 h-7 animate-spin text-[#DC2626]" />
                         <span className="text-xs font-bold">Đang tạo mã QR...</span>
                       </div>
                     ) : qrSession && qrLoginUrl ? (
                       <StyledTetQrCanvas
                         value={qrLoginUrl}
-                        size={204}
+                        size={212}
                         ariaLabel="Mã QR đăng nhập Tami ID"
                       />
                     ) : (
-                      <div className="w-[204px] h-[204px] flex flex-col items-center justify-center gap-2 text-slate-700 px-3">
+                      <div className="w-[212px] h-[212px] flex flex-col items-center justify-center gap-2 text-slate-700 px-3">
                         <p className="text-xs font-semibold text-[#B91C1C]">
                           {qrError || 'Không thể tải mã QR.'}
                         </p>
@@ -561,7 +598,7 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
             ) : (
               <>
                 {/* Google & GitHub Pill Buttons (bo tròn hai đầu) */}
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-2 gap-3">
                   <button
                     type="button"
                     disabled={isLoading}
@@ -816,6 +853,13 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
             </button>
           </div>
         )}
+        {/* Bottom Client IP Display */}
+        <div className="mt-4 pt-3 border-t border-[var(--tami-divider)]/70 flex items-center justify-center gap-1.5 text-[11px] text-[var(--tami-text-muted)] tabular-nums">
+          <span>{dict.tamiOs.ipAddressLabel || 'Địa chỉ IP'}:</span>
+          <span className="font-mono font-semibold text-[var(--tami-text-secondary)]">
+            {clientIp || 'Đang xác định...'}
+          </span>
+        </div>
       </motion.div>
 
       <PolicyModal
@@ -838,25 +882,13 @@ function TermsCheckbox({
   onOpenTerms: (tab: PolicyDocumentId) => void;
 }) {
   return (
-    <div className="flex items-center gap-2">
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-label="Đồng ý Điều khoản và Bảo mật"
-        onClick={() => onChange(!checked)}
-        className={`relative w-8 h-[18px] rounded-full transition-all shrink-0 border ${
-          checked
-            ? 'bg-gradient-to-r from-[#DC2626] to-[#F59E0B] border-amber-300/70'
-            : 'bg-black/50 border-white/20'
-        }`}
-      >
-        <span
-          className={`block w-3 h-3 rounded-full transition-transform ${
-            checked ? 'translate-x-[15px] bg-white' : 'translate-x-[2px] bg-slate-400'
-          }`}
-        />
-      </button>
+    <div className="flex items-center gap-2.5">
+      <IOSToggleSwitch
+        checked={checked}
+        onChange={onChange}
+        ariaLabel="Đồng ý Điều khoản và Bảo mật"
+        size="sm"
+      />
       <span className="text-[11px] text-[var(--tami-text-muted)]">
         Đồng ý{' '}
         <button

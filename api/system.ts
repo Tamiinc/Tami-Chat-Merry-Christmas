@@ -2,6 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { handleVersionRequest } from '../lib/server/versionHandler.js';
 import { handleIpLocationRequest } from '../lib/server/ipLocationHandler.js';
 import { handleCleanupExpiredRequest } from '../lib/server/cleanupExpiredMessages.js';
+import { handleSecurityFirewallCheckRequest } from '../lib/server/firewallHandler.js';
 
 function normalizeBody(body: unknown): string | null {
   if (body == null) return null;
@@ -12,22 +13,21 @@ function normalizeBody(body: unknown): string | null {
 
 function resolveSystemEndpoint(
   req: VercelRequest
-): 'version' | 'ip-location' | 'cleanup' {
+): 'version' | 'ip-location' | 'cleanup' | 'security-check' {
   const endpoint = req.query?.endpoint || req.query?.target;
   if (endpoint === 'cleanup') return 'cleanup';
   if (endpoint === 'ip-location' || endpoint === 'location') return 'ip-location';
+  if (endpoint === 'security-check') return 'security-check';
   if (endpoint === 'version') return 'version';
   const url = typeof req.url === 'string' ? req.url.toLowerCase() : '';
   if (url.includes('cleanup')) return 'cleanup';
   if (url.includes('ip-location')) return 'ip-location';
+  if (url.includes('security/check')) return 'security-check';
   return 'version';
 }
 
 /**
- * Unified System, Diagnostics & Cleanup Serverless Function:
- * - GET /api/version | /api/system?endpoint=version -> returns live build version metadata
- * - GET /api/ip-location | /api/system?endpoint=ip-location -> resolves client IP & geolocation for TamiOS
- * - /api/cleanup | /api/cleanup-expired -> executes expired messages & files cleanup
+ * Unified System, Security Firewall, Diagnostics & Cleanup Serverless Function
  */
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const endpoint = resolveSystemEndpoint(req);
@@ -45,6 +45,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       },
       source
     );
+  } else if (endpoint === 'security-check') {
+    const rawTz = req.query?.tz;
+    const timezone = Array.isArray(rawTz) ? String(rawTz[0] || '') : typeof rawTz === 'string' ? rawTz : null;
+    result = await handleSecurityFirewallCheckRequest({
+      httpMethod: method,
+      headers: req.headers as Record<string, string | string[] | undefined>,
+      clientIp: typeof req.socket?.remoteAddress === 'string' ? req.socket.remoteAddress : null,
+      timezone,
+    });
   } else if (endpoint === 'ip-location') {
     result = await handleIpLocationRequest({
       httpMethod: method,

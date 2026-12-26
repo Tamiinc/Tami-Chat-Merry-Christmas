@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { FileFormatSvgIcon } from '@/src/components/chat/FileFormatSvgIcon';
 import { LiquidGlassCloseButton } from '@/src/components/ui/LiquidGlassCloseButton';
+import { LiquidGlassSegmentedDock } from '@/src/components/ui/LiquidGlassSegmentedDock';
 import { TAMI_ICON_STROKE } from '@/src/components/ui/TamiIcons';
 import {
   TamiCloudAudioCard,
@@ -254,25 +255,16 @@ export function TamiCloudDocumentsView({
         )}
 
         {/* 7 Category Filter Tabs */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-          {CATEGORY_TABS.map((tab) => {
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-all ${
-                  active
-                    ? 'bg-white text-black shadow-sm'
-                    : 'bg-white/[0.07] text-white/75 hover:bg-white/[0.12] hover:text-white'
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
+        <LiquidGlassSegmentedDock<TamiCloudCategoryTab>
+          ariaLabel="Lọc danh mục Tami Cloud"
+          size="sm"
+          tone="dark"
+          fullWidth={false}
+          equalWidth={false}
+          value={activeTab}
+          onChange={setActiveTab}
+          options={CATEGORY_TABS}
+        />
       </div>
 
       {/* Grouped Content */}

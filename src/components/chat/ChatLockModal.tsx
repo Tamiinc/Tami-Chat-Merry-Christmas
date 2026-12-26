@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Fingerprint, KeyRound, Lock, ShieldCheck, Unlock } from 'lucide-react';
 import { Modal } from '@/src/components/ui/Modal';
 import { GradientButton } from '@/src/components/ui/GradientButton';
+import { IOSToggleSwitch } from '@/src/components/ui/IOSToggleSwitch';
 import { TAMI_ICON_STROKE } from '@/src/components/ui/TamiIcons';
 import {
   isPlatformBiometricSupported,
@@ -205,18 +206,18 @@ export function ChatLockModal({
               </div>
 
               {biometricSupported && (
-                <label className="flex items-center justify-between gap-3 p-3 rounded-xl tami-glass-subtle cursor-pointer text-xs">
+                <div className="flex items-center justify-between gap-3 p-3 rounded-xl tami-glass-subtle text-xs">
                   <span className="flex items-center gap-2 font-semibold text-[var(--tami-text-primary)]">
-                    <Fingerprint strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-emerald-500" />
+                    <Fingerprint strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-emerald-500 shrink-0" />
                     <span>Kích hoạt thêm mở khóa sinh trắc học trên thiết bị này</span>
                   </span>
-                  <input
-                    type="checkbox"
+                  <IOSToggleSwitch
                     checked={enableBiometric}
-                    onChange={(e) => setEnableBiometric(e.target.checked)}
-                    className="w-4 h-4 accent-[#DC2626]"
+                    onChange={setEnableBiometric}
+                    ariaLabel="Kích hoạt mở khóa sinh trắc học trên thiết bị này"
+                    size="sm"
                   />
-                </label>
+                </div>
               )}
             </>
           )}

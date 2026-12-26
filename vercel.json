@@ -102,6 +102,10 @@
       "destination": "/api/system?endpoint=ip-location"
     },
     {
+      "source": "/api/security/check",
+      "destination": "/api/system?endpoint=security-check"
+    },
+    {
       "source": "/api/geocode/reverse",
       "destination": "/api/devices?action=reverse-geocode"
     },

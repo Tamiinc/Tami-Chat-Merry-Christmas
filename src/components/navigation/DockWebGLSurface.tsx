@@ -399,8 +399,14 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
         canvas.removeEventListener('webglcontextrestored', handleContextRestored);
         if (glResRef.current) {
           const { gl, program, texture } = glResRef.current;
-          gl.deleteTexture(texture);
-          gl.deleteProgram(program);
+          try {
+            gl.deleteTexture(texture);
+            gl.deleteProgram(program);
+            const loseExt = gl.getExtension('WEBGL_lose_context');
+            loseExt?.loseContext();
+          } catch {
+            // Ignore WebGL cleanup errors
+          }
           glResRef.current = null;
         }
       };

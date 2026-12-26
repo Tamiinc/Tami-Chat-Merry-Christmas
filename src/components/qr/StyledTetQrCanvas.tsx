@@ -8,6 +8,30 @@ interface RenderTetQrOptions {
   logoImg?: HTMLImageElement | null;
 }
 
+let cachedLogoPromise: Promise<HTMLImageElement | null> | null = null;
+
+function loadOfficialLogo(): Promise<HTMLImageElement | null> {
+  if (typeof window === 'undefined') return Promise.resolve(null);
+  if (cachedLogoPromise) return cachedLogoPromise;
+  cachedLogoPromise = new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = async () => {
+      try {
+        if (typeof img.decode === 'function') {
+          await img.decode();
+        }
+      } catch {
+        // Ignore decode warning
+      }
+      resolve(img);
+    };
+    img.onerror = () => resolve(null);
+    img.src = TAMI_OFFICIAL_LOGO_URL;
+  });
+  return cachedLogoPromise;
+}
+
 function drawSquircle(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -45,22 +69,19 @@ function drawFinderPattern(
 ) {
   const size = cell * 7;
 
-  // Outer vermilion-to-gold ring
   const ringGrad = ctx.createLinearGradient(ox, oy, ox + size, oy + size);
   ringGrad.addColorStop(0, '#991B1B');
   ringGrad.addColorStop(0.55, '#DC2626');
-  ringGrad.addColorStop(1, '#D97706');
+  ringGrad.addColorStop(1, '#EA580C');
 
-  drawSquircle(ctx, ox, oy, size, size, cell * 2.15);
+  drawSquircle(ctx, ox, oy, size, size, cell * 1.35);
   ctx.fillStyle = ringGrad;
   ctx.fill();
 
-  // Warm ivory cutout ring
-  drawSquircle(ctx, ox + cell, oy + cell, cell * 5, cell * 5, cell * 1.45);
-  ctx.fillStyle = '#FFFDF7';
+  drawSquircle(ctx, ox + cell, oy + cell, cell * 5, cell * 5, cell * 0.85);
+  ctx.fillStyle = '#FFFFFF';
   ctx.fill();
 
-  // Inner dark crimson core jewel
   const coreGrad = ctx.createLinearGradient(
     ox + cell * 2,
     oy + cell * 2,
@@ -70,7 +91,7 @@ function drawFinderPattern(
   coreGrad.addColorStop(0, '#7F1D1D');
   coreGrad.addColorStop(1, '#B91C1C');
 
-  drawSquircle(ctx, ox + cell * 2, oy + cell * 2, cell * 3, cell * 3, cell * 0.95);
+  drawSquircle(ctx, ox + cell * 2, oy + cell * 2, cell * 3, cell * 3, cell * 0.55);
   ctx.fillStyle = coreGrad;
   ctx.fill();
 }
@@ -81,8 +102,9 @@ export async function renderStyledTetQrToCanvas(
 ): Promise<void> {
   const qr = QRCode.create(value, { errorCorrectionLevel: 'H' });
   const count = qr.modules.size;
-  const dpr = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 2, 3) : 2;
-  const targetPx = Math.round(size * dpr);
+  const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 2 : 2;
+  const targetPx = Math.min(Math.max(Math.round(size * Math.max(dpr, 4)), 960), 1600);
+  const scale = targetPx / size;
 
   if (canvas.width !== targetPx || canvas.height !== targetPx) {
     canvas.width = targetPx;
@@ -92,136 +114,113 @@ export async function renderStyledTetQrToCanvas(
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
   ctx.clearRect(0, 0, size, size);
 
-  // 1. Warm Ivory Silk Backdrop with subtle festive edge glow
-  const bgGrad = ctx.createRadialGradient(
-    size * 0.5,
-    size * 0.45,
-    size * 0.08,
-    size * 0.5,
-    size * 0.5,
-    size * 0.72
-  );
-  bgGrad.addColorStop(0, '#FFFFFF');
-  bgGrad.addColorStop(0.75, '#FFFDF8');
-  bgGrad.addColorStop(1, '#FEF7E8');
-
-  drawSquircle(ctx, 0, 0, size, size, size * 0.08);
-  ctx.fillStyle = bgGrad;
+  // 1. Pure, crisp white surface for razor-sharp QR contrast
+  drawSquircle(ctx, 0, 0, size, size, size * 0.075);
+  ctx.fillStyle = '#FFFFFF';
   ctx.fill();
 
-  // 2. Crisp quiet zone & cell metrics
+  // 2. Crisp quiet zone & grid metrics
   const marginModules = 2;
   const cell = size / (count + marginModules * 2);
   const offset = marginModules * cell;
 
-  // Center safe medallion radius (~13.5% of matrix width -> < 12% module occlusion, well inside 'H' 30% ECC)
+  // Center square safe cutout (~13% of matrix width -> < 8% area, well within 'H' 30% ECC)
   const centerIdx = (count - 1) / 2;
-  const safeRadiusModules = Math.max(2.6, count * 0.145);
+  const safeHalfModules = Math.max(2.6, count * 0.132);
 
-  // Rich crimson-ink gradient for data modules (ultra-high scan contrast)
   const modGrad = ctx.createLinearGradient(0, 0, size, size);
-  modGrad.addColorStop(0, '#2A080C');
-  modGrad.addColorStop(0.5, '#190B0E');
-  modGrad.addColorStop(1, '#58111A');
+  modGrad.addColorStop(0, '#140608');
+  modGrad.addColorStop(0.55, '#1F080C');
+  modGrad.addColorStop(1, '#450A12');
 
   const isDarkModule = (r: number, c: number) => {
     if (r < 0 || c < 0 || r >= count || c >= count) return false;
     if (isInsideFinderZone(r, c, count)) return false;
-    const dist = Math.hypot(r - centerIdx, c - centerIdx);
-    if (dist <= safeRadiusModules) return false;
+    if (
+      Math.abs(r - centerIdx) <= safeHalfModules &&
+      Math.abs(c - centerIdx) <= safeHalfModules
+    ) {
+      return false;
+    }
     return Boolean(qr.modules.get(r, c));
   };
 
-  // 3. Draw smooth pill-connected & circular data modules
+  // 3. Draw razor-sharp precision rounded-square modules & clean adjacent bridges
   ctx.fillStyle = modGrad;
-  const dotRadius = cell * 0.42;
+  const inset = cell * 0.045;
+  const modSize = cell - inset * 2;
+  const modRadius = cell * 0.22;
 
   for (let r = 0; r < count; r += 1) {
     for (let c = 0; c < count; c += 1) {
       if (!isDarkModule(r, c)) continue;
-      const cx = offset + (c + 0.5) * cell;
-      const cy = offset + (r + 0.5) * cell;
+      const x = offset + c * cell + inset;
+      const y = offset + r * cell + inset;
 
       const right = isDarkModule(r, c + 1);
       const down = isDarkModule(r + 1, c);
 
-      ctx.beginPath();
-      ctx.arc(cx, cy, dotRadius, 0, Math.PI * 2);
+      drawSquircle(ctx, x, y, modSize, modSize, modRadius);
       ctx.fill();
 
-      // Connect horizontally adjacent modules cleanly into rounded capsules
       if (right) {
-        ctx.fillRect(cx, cy - dotRadius, cell, dotRadius * 2);
+        ctx.fillRect(x + modSize * 0.45, y, cell - modSize * 0.45 + modSize * 0.55, modSize);
       }
-      // Connect vertically adjacent modules cleanly
       if (down) {
-        ctx.fillRect(cx - dotRadius, cy, dotRadius * 2, cell);
+        ctx.fillRect(x, y + modSize * 0.45, modSize, cell - modSize * 0.45 + modSize * 0.55);
       }
     }
   }
 
-  // 4. Draw styled Tết 2027 corner finder eyes
+  // 4. Crisp corner finder patterns
   drawFinderPattern(ctx, offset, offset, cell);
   drawFinderPattern(ctx, offset + (count - 7) * cell, offset, cell);
   drawFinderPattern(ctx, offset, offset + (count - 7) * cell, cell);
 
-  // 5. Gold filigree corner L-accents along quiet zone perimeter
-  const bPad = cell * 0.85;
-  const bLen = cell * 3.1;
-  ctx.strokeStyle = 'rgba(217, 119, 6, 0.52)';
-  ctx.lineWidth = Math.max(1.5, cell * 0.34);
-  ctx.lineCap = 'round';
-  const corners: [number, number, number, number][] = [
-    [bPad, bPad, 1, 1],
-    [size - bPad, bPad, -1, 1],
-    [bPad, size - bPad, 1, -1],
-    [size - bPad, size - bPad, -1, -1],
-  ];
-  for (const [cx, cy, sx, sy] of corners) {
-    ctx.beginPath();
-    ctx.moveTo(cx + sx * bLen, cy);
-    ctx.lineTo(cx, cy);
-    ctx.lineTo(cx, cy + sy * bLen);
-    ctx.stroke();
-  }
-
-  // 6. Centered Tết 2027 Emblem Medallion (no Messenger speech-bubble!)
-  const medR = safeRadiusModules * cell * 0.92;
+  // 5. Crisp center logo directly embedded with NO circular ring around it
+  const safeBoxHalf = safeHalfModules * cell;
   const center = size / 2;
 
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(center, center, medR, 0, Math.PI * 2);
-  ctx.fillStyle = '#FFFDF7';
+  drawSquircle(
+    ctx,
+    center - safeBoxHalf,
+    center - safeBoxHalf,
+    safeBoxHalf * 2,
+    safeBoxHalf * 2,
+    safeBoxHalf * 0.44
+  );
+  ctx.fillStyle = '#FFFFFF';
   ctx.fill();
 
-  const medBorderGrad = ctx.createLinearGradient(
-    center - medR,
-    center - medR,
-    center + medR,
-    center + medR
-  );
-  medBorderGrad.addColorStop(0, '#DC2626');
-  medBorderGrad.addColorStop(0.5, '#F59E0B');
-  medBorderGrad.addColorStop(1, '#B91C1C');
-  ctx.lineWidth = Math.max(1.6, cell * 0.42);
-  ctx.strokeStyle = medBorderGrad;
-  ctx.stroke();
-
-  if (logoImg && logoImg.complete && logoImg.naturalWidth > 0) {
-    const innerR = medR * 0.88;
-    ctx.drawImage(
-      logoImg,
-      center - innerR,
-      center - innerR,
-      innerR * 2,
-      innerR * 2
+  const resolvedLogo = logoImg ?? (await loadOfficialLogo());
+  if (resolvedLogo && resolvedLogo.complete && resolvedLogo.naturalWidth > 0) {
+    const logoHalf = safeBoxHalf * 0.9;
+    ctx.save();
+    drawSquircle(
+      ctx,
+      center - logoHalf,
+      center - logoHalf,
+      logoHalf * 2,
+      logoHalf * 2,
+      logoHalf * 0.42
     );
+    ctx.clip();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(
+      resolvedLogo,
+      center - logoHalf,
+      center - logoHalf,
+      logoHalf * 2,
+      logoHalf * 2
+    );
+    ctx.restore();
   }
-  ctx.restore();
 }
 
 interface StyledTetQrCanvasProps {
@@ -244,24 +243,23 @@ export function StyledTetQrCanvas({
     if (!canvas || !value) return;
 
     let cancelled = false;
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
+    // Paint crisp QR matrix immediately, then overlay decoded emblem
+    void renderStyledTetQrToCanvas(canvas, {
+      value,
+      size,
+      logoImg: null,
+    }).catch(() => {});
 
-    const draw = (loadedImg: HTMLImageElement | null) => {
-      if (cancelled || !canvasRef.current) return;
-      void renderStyledTetQrToCanvas(canvasRef.current, {
-        value,
-        size,
-        logoImg: loadedImg,
-      }).catch(() => {});
-    };
-
-    img.onload = () => draw(img);
-    img.onerror = () => draw(null);
-    img.src = TAMI_OFFICIAL_LOGO_URL;
-
-    // Paint crisp QR immediately even before emblem image finishes decoding
-    draw(null);
+    void loadOfficialLogo()
+      .then((loadedImg) => {
+        if (cancelled || !canvasRef.current || !loadedImg) return;
+        return renderStyledTetQrToCanvas(canvasRef.current, {
+          value,
+          size,
+          logoImg: loadedImg,
+        });
+      })
+      .catch(() => {});
 
     return () => {
       cancelled = true;
@@ -272,7 +270,7 @@ export function StyledTetQrCanvas({
     <canvas
       ref={canvasRef}
       aria-label={ariaLabel}
-      style={{ width: size, height: size }}
+      style={{ width: size, height: size, imageRendering: 'auto' }}
       className={`block rounded-[18px] ${className}`}
     />
   );

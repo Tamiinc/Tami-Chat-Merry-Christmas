@@ -14,6 +14,7 @@ import { Avatar } from '@/src/components/ui/Avatar';
 import { Modal } from '@/src/components/ui/Modal';
 import { EmptyState } from '@/src/components/ui/EmptyState';
 import { LiquidGlassCloseButton } from '@/src/components/ui/LiquidGlassCloseButton';
+import { LiquidGlassSegmentedDock } from '@/src/components/ui/LiquidGlassSegmentedDock';
 import { PostCard } from '@/src/components/feed/PostCard';
 import { ImageCropModal } from '@/src/components/media/ImageCropModal';
 import { AccountVerificationSection } from '@/src/components/settings/AccountVerificationSection';
@@ -778,31 +779,18 @@ export function ProfilePage() {
       />
 
       {/* 7. Danh mục */}
-      <div className="px-3.5 sm:px-4 py-2.5 bg-[#000000] border-t border-b border-white/[0.08] flex items-center justify-between gap-1.5 sm:gap-2">
-        <div
-          className="flex items-center flex-wrap gap-1 sm:gap-1.5 min-w-0 flex-1"
-          role="tablist"
-          aria-label="Danh mục trang cá nhân"
-        >
-          {categoryItems.map((item) => {
-            const active = tab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setTab(item.id)}
-                className={`min-h-[34px] sm:min-h-[36px] px-2 sm:px-3.5 rounded-full text-[11.5px] sm:text-[13px] font-bold whitespace-nowrap shrink-0 transition-colors ${
-                  active
-                    ? 'tami-fire-gradient text-white shadow-sm'
-                    : 'bg-[#121212] text-[#d4d4d8] hover:text-white border border-white/[0.06]'
-                }`}
-              >
-                {item.label}
-              </button>
-            );
-          })}
+      <div className="px-3.5 sm:px-4 py-2.5 bg-[#000000] border-t border-b border-white/[0.08] flex items-center justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <LiquidGlassSegmentedDock<ProfileTab>
+            ariaLabel="Danh mục trang cá nhân"
+            size="sm"
+            tone="dark"
+            fullWidth={false}
+            equalWidth={false}
+            value={tab}
+            onChange={setTab}
+            options={categoryItems}
+          />
         </div>
 
         <button

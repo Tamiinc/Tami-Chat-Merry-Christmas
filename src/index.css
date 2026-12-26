@@ -417,7 +417,7 @@ html:not(.dark) .tami-ambient-orb-2 {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  margin: 0 auto;
+  margin-inline: auto;
   min-width: 0;
   overflow: visible;
   touch-action: none;
@@ -453,6 +453,56 @@ html:not(.dark) .tami-ambient-orb-2 {
   .tami-bottom-bar-wrap.is-chat-desktop .liquid-dock-shell {
     width: min(344px, calc(100% - 14px));
     max-width: 356px;
+  }
+}
+
+.liquid-dock-shell.tami-webgl-switcher-shell {
+  width: 100%;
+  max-width: none;
+  min-height: 34px;
+  height: 46px;
+  padding: 4px;
+}
+
+.liquid-dock-shell.tami-webgl-switcher-shell.is-size-xs {
+  min-height: 34px;
+  height: 34px;
+  padding: 3px;
+}
+
+.liquid-dock-shell.tami-webgl-switcher-shell.is-size-sm {
+  min-height: 40px;
+  height: 40px;
+  padding: 3.5px;
+}
+
+.liquid-dock-shell.tami-webgl-switcher-shell.is-size-md {
+  min-height: 46px;
+  height: 46px;
+  padding: 4px;
+}
+
+.liquid-dock-shell.tami-webgl-switcher-shell .dock-item {
+  min-height: 28px;
+}
+
+@media (min-width: 640px) {
+  .liquid-dock-shell.tami-webgl-switcher-shell {
+    width: 100%;
+    max-width: none;
+    height: 46px;
+  }
+
+  .liquid-dock-shell.tami-webgl-switcher-shell.is-size-xs {
+    height: 34px;
+  }
+
+  .liquid-dock-shell.tami-webgl-switcher-shell.is-size-sm {
+    height: 40px;
+  }
+
+  .liquid-dock-shell.tami-webgl-switcher-shell.is-size-md {
+    height: 46px;
   }
 }
 

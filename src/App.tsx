@@ -17,6 +17,8 @@ import { AccountLifecycleGateModal } from '@/src/components/auth/AccountLifecycl
 import { QrLoginApprovalModal } from '@/src/components/auth/QrLoginApprovalModal';
 import { QrScannerModal } from '@/src/components/auth/QrScannerModal';
 import { DeviceLostLockScreen } from '@/src/components/device/DeviceLostLockScreen';
+import { LiquidGlassFirewallScreen } from '@/src/components/security/LiquidGlassFirewallScreen';
+import { useSecurityFirewallGuard } from '@/src/hooks/useSecurityFirewallGuard';
 import { detectPlatform } from '@/src/lib/platform/platformDetection';
 import { ChatPage } from '@/src/pages/ChatPage';
 
@@ -266,6 +268,18 @@ function RemoteSoundOverlay() {
   );
 }
 
+function SecurityFirewallOverlay() {
+  const { blockState, checking, recheck } = useSecurityFirewallGuard();
+  if (!blockState?.blocked) return null;
+  return (
+    <LiquidGlassFirewallScreen
+      blockState={blockState}
+      checking={checking}
+      onRecheck={recheck}
+    />
+  );
+}
+
 export default function App() {
   return (
     <MotionConfig reducedMotion="user">
@@ -283,6 +297,7 @@ export default function App() {
               <TamiScrollbar />
               <TamiGlobalLoader />
               <OfflineIndicator />
+              <SecurityFirewallOverlay />
               <ToastContainer />
               <CapabilityNoticeModal />
             </AppStateProvider>
