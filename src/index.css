@@ -957,6 +957,35 @@ html.dark .dock-item:hover:not(.is-active) .dock-item-icon {
 }
 
 /* Active Dock Tab Text & Icon Contrast (Imperial Vermilion on Light Glass, Luminous Crystal White on Dark Glass) */
+/* Gradual pill blend color interpolation on dock items as the sliding pill glides over them */
+html:not(.dark) .liquid-dock-shell:not(.is-tone-dark) .dock-item {
+  color: color-mix(in srgb, #64748b, #B91C1C calc(var(--pill-blend, 0) * 100%));
+}
+html:not(.dark) .liquid-dock-shell:not(.is-tone-dark) .dock-item .dock-item-icon {
+  color: color-mix(in srgb, #64748b, #B91C1C calc(var(--pill-blend, 0) * 100%));
+  stroke: color-mix(in srgb, #64748b, #B91C1C calc(var(--pill-blend, 0) * 100%));
+}
+html:not(.dark) .liquid-dock-shell:not(.is-tone-dark) .dock-item .dock-item-label {
+  color: color-mix(in srgb, #64748b, #B91C1C calc(var(--pill-blend, 0) * 100%));
+}
+
+html.dark .dock-item,
+.dark .dock-item,
+.liquid-dock-shell.is-tone-dark .dock-item {
+  color: color-mix(in srgb, #94a3b8, #FFFFFF calc(var(--pill-blend, 0) * 100%));
+}
+html.dark .dock-item .dock-item-icon,
+.dark .dock-item .dock-item-icon,
+.liquid-dock-shell.is-tone-dark .dock-item .dock-item-icon {
+  color: color-mix(in srgb, #94a3b8, #FFFFFF calc(var(--pill-blend, 0) * 100%));
+  stroke: color-mix(in srgb, #94a3b8, #FFFFFF calc(var(--pill-blend, 0) * 100%));
+}
+html.dark .dock-item .dock-item-label,
+.dark .dock-item .dock-item-label,
+.liquid-dock-shell.is-tone-dark .dock-item .dock-item-label {
+  color: color-mix(in srgb, #94a3b8, #FFFFFF calc(var(--pill-blend, 0) * 100%));
+}
+
 html:not(.dark) .liquid-dock-shell:not(.is-tone-dark) .dock-item.is-active {
   color: #B91C1C !important;
 }

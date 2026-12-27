@@ -236,6 +236,33 @@ export function LiquidGlassDock() {
         s.lensActive > 0.001 ? `scale(${breathX.toFixed(4)}, ${breathY.toFixed(4)})` : '';
     }
 
+    // Gradual color and style appearance as the sliding pill glides over each tab
+    const slots = measureSlots();
+    slots.forEach((slot) => {
+      const btn = itemRefs.current[slot.id];
+      if (!btn) return;
+      const dist = Math.abs(slot.center - s.x);
+      const span = slot.width * 0.90;
+      const blend = Math.max(0, Math.min(1, 1 - dist / span));
+      btn.style.setProperty('--pill-blend', blend.toFixed(3));
+
+      const iconEl = btn.querySelector('.dock-item-icon') as HTMLElement | null;
+      const labelEl = btn.querySelector('.dock-item-label') as HTMLElement | null;
+      const aiWrapEl = btn.querySelector('.dock-ai-badge-wrap') as HTMLElement | null;
+
+      if (iconEl) {
+        iconEl.style.opacity = (0.75 + 0.25 * blend).toFixed(3);
+        iconEl.style.transform = `scale(${(1 + 0.05 * blend).toFixed(3)})`;
+      }
+      if (aiWrapEl) {
+        aiWrapEl.style.transform = `scale(${(1 + 0.06 * blend).toFixed(3)})`;
+      }
+      if (labelEl) {
+        labelEl.style.opacity = (0.8 + 0.2 * blend).toFixed(3);
+        labelEl.style.fontWeight = blend > 0.45 ? '700' : '500';
+      }
+    });
+
     // CSS fallback pill (only mounted when WebGL is unavailable)
     const pillEl = pillRef.current;
     if (pillEl) {
@@ -247,7 +274,7 @@ export function LiquidGlassDock() {
       pillEl.style.transform = `translate3d(${left.toFixed(2)}px, 0, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
       pillEl.style.setProperty('--dock-lens-pulse', s.lensActive.toFixed(3));
     }
-  }, []);
+  }, [measureSlots]);
 
   const stopSpringLoop = useCallback(() => {
     if (springRef.current.rafId !== null) {

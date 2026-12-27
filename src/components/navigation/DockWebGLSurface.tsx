@@ -268,12 +268,18 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
 
       const initWebGL = () => {
         try {
-          const gl = canvas.getContext('webgl', {
+          const gl = (canvas.getContext('webgl', {
             alpha: true,
             antialias: true,
             premultipliedAlpha: true,
-            powerPreference: 'low-power',
-          });
+            powerPreference: 'high-performance',
+            preserveDrawingBuffer: false,
+          }) ||
+            canvas.getContext('experimental-webgl', {
+              alpha: true,
+              antialias: true,
+              premultipliedAlpha: true,
+            })) as WebGLRenderingContext | null;
 
           if (!gl) {
             onReadyRef.current?.(false);
