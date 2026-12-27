@@ -74,7 +74,7 @@ const QUICK_PROMPT_SUGGESTIONS = [
   },
   {
     title: 'Xây dựng kế hoạch triển khai tự động',
-    prompt: 'Thiết kế kế hoạch tự động hóa các tác vụ máy chủ cho Tami AI với mô hình Helium, tính toán tài nguyên và đối sánh các rủi ro kỹ thuật.',
+    prompt: 'Thiết kế kế hoạch tự động hóa các tác vụ máy chủ cho Tami AI, tính toán tài nguyên và đối sánh các rủi ro kỹ thuật.',
   },
   {
     title: 'Tối ưu hóa cuộc gọi & truyền thông đa phương tiện',
@@ -282,10 +282,10 @@ export function HeliumTasksView({ currentUserId, onNavigateToChat }: HeliumTasks
           <div className="flex items-center justify-between">
             <label htmlFor="task-prompt-input" className="text-xs sm:text-sm font-bold text-orange-100 flex items-center gap-2">
               <Zap className="w-4 h-4 text-amber-400" />
-              <span>Giao việc mới cho máy chủ Helium</span>
+              <span>Giao việc mới cho máy chủ Tami AI</span>
             </label>
             <span className="text-[11px] text-orange-300/60 font-mono">
-              Server-Side Worker · gemini-helium
+              Tami AI Worker
             </span>
           </div>
 
@@ -295,7 +295,7 @@ export function HeliumTasksView({ currentUserId, onNavigateToChat }: HeliumTasks
               rows={3}
               value={promptInput}
               onChange={(e) => setPromptInput(e.target.value)}
-              placeholder="Nhập yêu cầu tác vụ cần máy chủ Helium phân tích, lập luận và xuất kết quả (ví dụ: Lập kế hoạch bảo mật, bóc tách giải pháp, tổng hợp báo cáo...)"
+              placeholder="Nhập yêu cầu tác vụ cần Tami AI phân tích, lập luận và xuất kết quả (ví dụ: Lập kế hoạch bảo mật, bóc tách giải pháp, tổng hợp báo cáo...)"
               className="w-full rounded-2xl bg-black/40 border border-orange-300/20 px-4 py-3 text-sm text-white placeholder:text-orange-200/40 focus:outline-none focus:border-orange-400/60 focus:ring-1 focus:ring-orange-400/50 resize-none transition-all leading-relaxed"
             />
           </div>
@@ -399,7 +399,7 @@ export function HeliumTasksView({ currentUserId, onNavigateToChat }: HeliumTasks
                     </div>
 
                     <p className="text-xs font-semibold text-white truncate mb-1">
-                      {task.title || 'Tác vụ Helium'}
+                      {task.title || 'Tác vụ Tami AI'}
                     </p>
 
                     <div className="flex items-center justify-between text-[10px] text-orange-200/60">
@@ -602,7 +602,7 @@ export function HeliumTasksView({ currentUserId, onNavigateToChat }: HeliumTasks
                 <div className="flex items-center justify-between gap-2">
                   <h4 className="text-xs sm:text-sm font-bold text-white flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                    <span>Kết quả tác vụ hoàn chỉnh (Mô hình Helium)</span>
+                    <span>Kết quả tác vụ hoàn chỉnh (Tami AI)</span>
                   </h4>
 
                   <div className="flex items-center gap-1.5">
@@ -660,7 +660,7 @@ export function HeliumTasksView({ currentUserId, onNavigateToChat }: HeliumTasks
               Chưa có tác vụ nào đang chạy
             </h3>
             <p className="text-xs text-orange-200/60 max-w-md mx-auto">
-              Hãy nhập yêu cầu ở ô trên để giao việc cho máy chủ Helium. Tác vụ sẽ tự động lập luận và hiển thị tiến trình dọc.
+              Hãy nhập yêu cầu ở ô trên để giao việc cho máy chủ Tami AI. Tác vụ sẽ tự động lập luận và hiển thị tiến trình dọc.
             </p>
           </div>
         )}

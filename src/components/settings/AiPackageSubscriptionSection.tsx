@@ -1,18 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Ban,
-  Building2,
   Camera,
-  Check,
   CheckCircle2,
   Cloud,
   Copy,
-  Crown,
   Download,
   ImageUp,
   KeyRound,
   Lock,
-  Mail,
   QrCode,
   RefreshCw,
   ShieldCheck,
@@ -22,9 +18,6 @@ import {
 } from 'lucide-react';
 import {
   resolvePlanEntitlements,
-  TAMI_AI_MODES,
-  TAMI_AI_PAID_PLAN_IDS,
-  TAMI_AI_PLANS,
   type TamiAiEntitlements,
 } from '@/lib/shared/tamiAiConfig';
 import {
@@ -37,6 +30,7 @@ import {
   type AiPlanQrCodeItem,
   type TamiAiPaidPlanId,
 } from '@/src/lib/ai/tamiAiClient';
+import { TAMI_MODEL_TIERS } from '@/src/lib/ai/aiPreferences';
 import { GlassCard } from '@/src/components/ui/GlassCard';
 import { GradientButton } from '@/src/components/ui/GradientButton';
 import { TamiGradientSpinner } from '@/src/components/ui/TamiGradientSpinner';
@@ -55,6 +49,33 @@ function formatDateTimeVi(ms?: number | null): string {
   });
 }
 
+const QR_ACTIVATION_PLANS: readonly {
+  backendPlanId: TamiAiPaidPlanId;
+  name: string;
+  priceLabel: string;
+  storageLabel: string;
+}[] = [
+  { backendPlanId: 'plus', name: 'Tami AI Plus', priceLabel: '33.000 đ/tháng', storageLabel: '400 GB' },
+  { backendPlanId: 'pro', name: 'Tami AI Pro', priceLabel: '244.500 đ/tháng', storageLabel: '5 TB' },
+  { backendPlanId: 'max', name: 'Tami AI Ultra', priceLabel: '2.250.000 đ/tháng', storageLabel: '20 TB' },
+];
+
+function formatAiPlanDisplayName(planId?: string | null, fallback?: string): string {
+  switch (planId) {
+    case 'plus':
+      return 'Tami AI Plus';
+    case 'pro':
+      return 'Tami AI Pro';
+    case 'max':
+    case 'business':
+      return 'Tami AI Ultra';
+    case 'free':
+      return 'Tiêu chuẩn';
+    default:
+      return fallback || 'Tiêu chuẩn';
+  }
+}
+
 export function AiPackageSubscriptionSection() {
   const { isAuthenticated, navigate, pushToast } = useAppState();
 
@@ -63,7 +84,6 @@ export function AiPackageSubscriptionSection() {
   const [entitlements, setEntitlements] = useState<TamiAiEntitlements>(() =>
     resolvePlanEntitlements('free', false)
   );
-  const [showEnterpriseContact, setShowEnterpriseContact] = useState(false);
 
   // User QR / Code Activation State
   const [codeIdInput, setCodeIdInput] = useState('');
@@ -244,7 +264,11 @@ export function AiPackageSubscriptionSection() {
     setIssuedQr({ code: res.code, qrDataUrl: res.qrDataUrl });
     setAdminNoteInput('');
     setAdminCodes((prev) => [res.code, ...prev]);
-    pushToast(`Đã tạo mã QR kích hoạt gói ${res.code.planName}.`, 'success');
+    const matchedPlan = QR_ACTIVATION_PLANS.find((p) => p.backendPlanId === res.code.planId);
+    pushToast(
+      `Đã tạo mã QR kích hoạt gói ${matchedPlan?.name || formatAiPlanDisplayName(res.code.planId, res.code.planName)}.`,
+      'success'
+    );
   };
 
   const handleRevokeQr = async (codeId: string) => {
@@ -289,11 +313,11 @@ export function AiPackageSubscriptionSection() {
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--tami-divider)] pb-3">
           <div>
             <h2 className="text-base font-bold text-[var(--tami-text-primary)] flex items-center gap-2">
-              <Crown className="w-4 h-4 text-[var(--tami-accent-text)]" />
-              <span>Gói Tami AI &amp; Kích hoạt QR</span>
+              <QrCode className="w-4 h-4 text-[var(--tami-accent-text)]" />
+              <span>Kích hoạt gói Tami AI bằng mã QR</span>
             </h2>
             <p className="text-xs sm:text-sm text-[var(--tami-text-secondary)] mt-0.5 leading-relaxed">
-              Quản lý quyền mở khóa mô hình Hydrogen, Helium, Neon, Carbon, Titanium và kích hoạt gói bằng mã QR.
+              Quản lý quyền sử dụng Tami Flash, Pro, Ultra và kích hoạt gói Plus, Pro, Ultra bằng mã QR.
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -338,7 +362,11 @@ export function AiPackageSubscriptionSection() {
                     Gói AI đang sử dụng
                   </p>
                   <p className="text-base font-bold text-[var(--tami-text-primary)] mt-0.5 flex items-center gap-2">
-                    <span>{entitlements.planName}</span>
+                    <span>
+                      {entitlements.isAdmin
+                        ? 'Quản trị viên · Toàn quyền Tami AI'
+                        : formatAiPlanDisplayName(entitlements.planId, entitlements.planName)}
+                    </span>
                     {entitlements.unlimited && (
                       <span className="text-xs font-semibold text-emerald-400">
                         · Không giới hạn lượt hỏi
@@ -359,25 +387,22 @@ export function AiPackageSubscriptionSection() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
-                <div className="px-3 py-2 rounded-2xl tami-glass border border-amber-500/35 flex items-center gap-2">
-                  <Sparkles className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                  <span className="text-xs font-bold text-[var(--tami-text-primary)] truncate">
-                    Tự động
-                  </span>
-                </div>
-                {TAMI_AI_MODES.map((m) => {
-                  const unlocked = entitlements.isAdmin || entitlements.unlockedModes.includes(m.id);
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {TAMI_MODEL_TIERS.map((tier) => {
+                  const unlocked =
+                    tier.id === 'auto' ||
+                    entitlements.isAdmin ||
+                    (tier.backendMode !== 'auto' && entitlements.unlockedModes.includes(tier.backendMode));
                   return (
                     <div
-                      key={m.id}
+                      key={tier.id}
                       className={`px-3 py-2 rounded-2xl border flex items-center justify-between gap-1.5 ${
                         unlocked
                           ? 'tami-glass border-amber-500/35 text-[var(--tami-text-primary)]'
                           : 'tami-glass-subtle border-[var(--tami-glass-border)] text-[var(--tami-text-muted)] opacity-75'
                       }`}
                     >
-                      <span className="text-xs font-semibold truncate">{m.shortName}</span>
+                      <span className="text-xs font-semibold truncate">{tier.name}</span>
                       {unlocked ? (
                         <Unlock className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                       ) : (
@@ -387,78 +412,6 @@ export function AiPackageSubscriptionSection() {
                   );
                 })}
               </div>
-            </div>
-
-            {/* 4 Paid Plans Breakdown */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {TAMI_AI_PAID_PLAN_IDS.map((pid) => {
-                const plan = TAMI_AI_PLANS[pid];
-                const isCurrent = entitlements.planId === pid;
-                return (
-                  <div
-                    key={pid}
-                    className={`p-4 rounded-3xl border space-y-2.5 transition-colors ${
-                      isCurrent
-                        ? 'bg-[var(--tami-canvas-elevated)] border-emerald-500/50 shadow-sm'
-                        : 'tami-glass-subtle border-[var(--tami-glass-border)]'
-                    }`}
-                  >
-                    <div className="flex items-baseline justify-between gap-2">
-                      <h3 className="text-sm font-bold text-[var(--tami-text-primary)] flex items-center gap-1.5">
-                        {pid === 'business' && (
-                          <Building2 className="w-4 h-4 text-[var(--tami-accent-text)]" />
-                        )}
-                        <span>{plan.name}</span>
-                      </h3>
-                      <span className="font-mono text-sm font-extrabold text-[var(--tami-accent-text)] tabular-nums">
-                        {plan.priceLabel}
-                      </span>
-                    </div>
-
-                    <p className="text-xs text-[var(--tami-text-muted)]">{plan.tagline}</p>
-
-                    <ul className="space-y-1.5 text-xs text-[var(--tami-text-secondary)]">
-                      {plan.benefits.map((b) => (
-                        <li key={b} className="flex items-start gap-2 leading-snug">
-                          <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
-                          <span>{b}</span>
-                        </li>
-                      ))}
-                    </ul>
-
-                    {plan.enterpriseContactOnly && (
-                      <div className="pt-1 space-y-2">
-                        <button
-                          type="button"
-                          onClick={() => setShowEnterpriseContact((v) => !v)}
-                          className="w-full min-h-[38px] px-3.5 rounded-2xl tami-glass hover:bg-[var(--tami-glass)] border border-[var(--tami-glass-border)] text-xs font-bold text-[var(--tami-text-primary)] inline-flex items-center justify-center gap-2"
-                        >
-                          <Mail className="w-3.5 h-3.5 text-[var(--tami-accent-text)]" />
-                          <span>Liên hệ bộ phận bán hàng</span>
-                        </button>
-                        {showEnterpriseContact && (
-                          <div className="p-3 rounded-2xl bg-[var(--tami-canvas-elevated)] border border-[var(--tami-glass-border)] text-xs text-[var(--tami-text-secondary)] space-y-1">
-                            <p className="font-semibold text-[var(--tami-text-primary)]">
-                              Tư vấn doanh nghiệp Tami Business:
-                            </p>
-                            <p>
-                              Liên hệ quản trị viên hệ thống hoặc email{' '}
-                              <button
-                                type="button"
-                                onClick={() => copyText('sales@tami.chat', 'email bán hàng')}
-                                className="font-bold text-[var(--tami-accent-text)] hover:underline"
-                              >
-                                sales@tami.chat
-                              </button>{' '}
-                              để nhận mã QR kích hoạt dành riêng cho doanh nghiệp.
-                            </p>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
             </div>
 
             {/* User QR / Code Activation Form */}
@@ -637,22 +590,21 @@ export function AiPackageSubscriptionSection() {
                       <span>Bộ tạo mã QR kích hoạt gói AI (Quản trị viên)</span>
                     </h3>
                     <p className="text-xs text-[var(--tami-text-muted)] mt-0.5 leading-relaxed">
-                      Chọn gói Plus, Pro, Max hoặc Tami Business để phát hành mã QR đơn dụng đã ký HMAC. Người nhận chỉ cần quét QR để tự động kích hoạt đúng gói đó.
+                      Chọn 1 trong 3 gói Tami AI Plus, Pro hoặc Ultra để phát hành mã QR đơn dụng đã ký HMAC. Người nhận chỉ cần quét QR để tự động kích hoạt đúng gói đó.
                     </p>
                   </div>
                 </div>
 
-                {/* Plan Picker for QR Issuance */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {TAMI_AI_PAID_PLAN_IDS.map((pid) => {
-                    const p = TAMI_AI_PLANS[pid];
-                    const selected = selectedAdminPlan === pid;
+                {/* Plan Picker for QR Issuance — STRICTLY 3 PLANS */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {QR_ACTIVATION_PLANS.map((p) => {
+                    const selected = selectedAdminPlan === p.backendPlanId;
                     return (
                       <button
-                        key={pid}
+                        key={p.backendPlanId}
                         type="button"
-                        onClick={() => setSelectedAdminPlan(pid)}
-                        className={`min-h-[54px] px-3 py-2 rounded-2xl border text-left transition-all ${
+                        onClick={() => setSelectedAdminPlan(p.backendPlanId)}
+                        className={`min-h-[58px] px-3 py-2 rounded-2xl border text-left transition-all cursor-pointer ${
                           selected
                             ? 'bg-gradient-to-r from-red-600/20 via-orange-500/20 to-amber-400/15 border-red-400 text-[var(--tami-text-primary)] shadow-sm'
                             : 'tami-glass-subtle border-[var(--tami-glass-border)] text-[var(--tami-text-secondary)] hover:bg-[var(--tami-glass)]'
@@ -662,6 +614,7 @@ export function AiPackageSubscriptionSection() {
                         <p className="font-mono text-[11px] text-[var(--tami-accent-text)] tabular-nums">
                           {p.priceLabel}
                         </p>
+                        <p className="text-[10px] text-[var(--tami-text-muted)]">{p.storageLabel}</p>
                       </button>
                     );
                   })}
@@ -673,21 +626,25 @@ export function AiPackageSubscriptionSection() {
                     value={adminNoteInput}
                     onChange={(e) => setAdminNoteInput(e.target.value)}
                     maxLength={140}
-                    placeholder="Ghi chú người nhận / công ty (tùy chọn)..."
+                    placeholder="Ghi chú người nhận (tùy chọn)..."
                     className="flex-1 min-h-[42px] px-3.5 rounded-2xl tami-glass border border-[var(--tami-glass-border)] text-xs sm:text-sm text-[var(--tami-text-primary)] focus:outline-none focus:ring-2 focus:ring-red-400"
                   />
                   <button
                     type="button"
                     disabled={creatingQr}
                     onClick={() => void handleAdminCreateQr()}
-                    className="min-h-[42px] px-4 rounded-2xl bg-gradient-to-r from-red-600 via-orange-500 to-amber-400 text-white text-xs font-extrabold inline-flex items-center justify-center gap-2 shadow-md hover:brightness-105 disabled:opacity-50 shrink-0"
+                    className="min-h-[42px] px-4 rounded-2xl bg-gradient-to-r from-red-600 via-orange-500 to-amber-400 text-white text-xs font-extrabold inline-flex items-center justify-center gap-2 shadow-md hover:brightness-105 disabled:opacity-50 shrink-0 cursor-pointer"
                   >
                     {creatingQr ? (
                       <TamiGradientSpinner size={14} />
                     ) : (
                       <QrCode className="w-4 h-4" />
                     )}
-                    <span>Tạo mã QR {TAMI_AI_PLANS[selectedAdminPlan].name}</span>
+                    <span>
+                      Tạo mã QR{' '}
+                      {QR_ACTIVATION_PLANS.find((p) => p.backendPlanId === selectedAdminPlan)?.name ||
+                        'Tami AI Plus'}
+                    </span>
                   </button>
                 </div>
 
@@ -707,8 +664,11 @@ export function AiPackageSubscriptionSection() {
                           Đã phát hành mã QR đơn dụng
                         </p>
                         <p className="text-sm font-bold text-[var(--tami-text-primary)]">
-                          {issuedQr.code.planName} ·{' '}
-                          <span className="font-mono tabular-nums">{issuedQr.code.priceLabel}</span>
+                          {formatAiPlanDisplayName(issuedQr.code.planId, issuedQr.code.planName)} ·{' '}
+                          <span className="font-mono tabular-nums">
+                            {QR_ACTIVATION_PLANS.find((p) => p.backendPlanId === issuedQr.code.planId)
+                              ?.priceLabel || issuedQr.code.priceLabel}
+                          </span>
                         </p>
                         {issuedQr.code.note && (
                           <p className="text-xs text-[var(--tami-text-muted)]">
@@ -775,7 +735,7 @@ export function AiPackageSubscriptionSection() {
                         >
                           <div className="min-w-0">
                             <p className="font-bold text-[var(--tami-text-primary)]">
-                              {item.planName}{' '}
+                              {formatAiPlanDisplayName(item.planId, item.planName)}{' '}
                               <span className="font-mono text-[11px] text-[var(--tami-text-muted)]">
                                 ({item.codeId})
                               </span>

@@ -57,8 +57,6 @@ import {
   TAMI_AI_AUTO_MODE,
   TAMI_AI_MODE_MAP,
   TAMI_AI_MODES,
-  TAMI_AI_PAID_PLAN_IDS,
-  TAMI_AI_PLANS,
   TAMI_AI_REASONING_LEVELS,
   type TamiAiEntitlements,
   type TamiAiModeId,
@@ -119,6 +117,7 @@ import {
   TAMI_MODEL_TIERS,
   type TamiAiPreferences,
 } from '@/src/lib/ai/aiPreferences';
+import { TamiAiPlanCards } from '@/src/components/settings/TamiAiPlanCards';
 
 // Exact logo used in Tami Chat OTP / account lifecycle emails, with local fallback
 const TAMI_AI_OTP_LOGO_URL =
@@ -866,13 +865,12 @@ export function TamiAiPage() {
     switch (modeId) {
       case 'hydrogen':
       case 'helium':
-        return 'Mở khóa từ gói Tami Plus (50.000đ)';
+        return 'Mở khóa từ gói Tami AI Plus (33.000 đ/tháng)';
       case 'neon':
-        return 'Mở khóa từ gói Tami Pro (200.000đ)';
+        return 'Mở khóa từ gói Tami AI Pro (244.500 đ/tháng)';
       case 'carbon':
-        return 'Mở khóa từ gói Tami Max (500.000đ)';
       case 'titanium':
-        return 'Chỉ dành cho Quản trị viên & Tami Business';
+        return 'Mở khóa từ gói Tami AI Ultra (2.250.000 đ/tháng)';
     }
   }, []);
 
@@ -2067,52 +2065,37 @@ export function TamiAiPage() {
             {activeMode === 'auto' && <Check className="w-3.5 h-3.5 text-amber-300 shrink-0" />}
           </button>
 
-          {TAMI_AI_MODES.map((m) => {
-            const active = activeMode === m.id;
-            const unlocked = isModeUnlocked(m.id);
-            const exhausted = !entitlements.unlimited && isModeExhausted(m.id);
-            const blocked = !unlocked || exhausted || (!entitlements.unlimited && isGloballyLocked);
+          {TAMI_MODEL_TIERS.filter((t) => t.id !== 'auto').map((tier) => {
+            const active = aiPrefs.selectedTier === tier.id;
             return (
               <button
-                key={m.id}
+                key={tier.id}
                 type="button"
-                aria-disabled={blocked || undefined}
                 onClick={() => {
-                  if (selectModeSafe(m.id)) {
-                    setSidebarOpenMobile(false);
-                  }
+                  const next = saveAiPreferences({ selectedTier: tier.id });
+                  setAiPrefs(next);
+                  setSidebarOpenMobile(false);
+                  pushToast(`Đã chọn mô hình: ${tier.name}`, 'info');
                 }}
-                className={`w-full px-2.5 py-2 rounded-2xl flex items-center justify-between gap-2 text-left transition-colors ${
-                  blocked
-                    ? 'opacity-65 text-orange-200/55 hover:bg-white/[0.04] border border-transparent'
-                    : active
-                      ? 'bg-gradient-to-r from-red-500/20 via-orange-500/20 to-amber-400/15 border border-orange-400/35 text-white'
-                      : 'text-orange-100/75 hover:bg-white/[0.05] border border-transparent'
+                className={`w-full px-2.5 py-2 rounded-2xl flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-gradient-to-r from-red-500/20 via-orange-500/20 to-amber-400/15 border border-orange-400/35 text-white'
+                    : 'text-orange-100/75 hover:bg-white/[0.05] border border-transparent'
                 }`}
               >
                 <span className="flex items-center gap-2 min-w-0">
-                  <span
-                    className={`w-6 h-6 rounded-xl flex items-center justify-center shrink-0 ${
-                      blocked
-                        ? 'bg-white/[0.06] border border-orange-200/12 text-orange-200/55'
-                        : 'bg-white/[0.06] text-amber-300'
-                    }`}
-                  >
-                    {!unlocked ? (
-                      <Lock className="w-3 h-3 stroke-[1.9]" />
+                  <span className="w-6 h-6 rounded-xl bg-white/[0.06] text-amber-300 flex items-center justify-center shrink-0">
+                    {tier.id === 'flash' ? (
+                      <Zap className="w-3.5 h-3.5" />
+                    ) : tier.id === 'pro' ? (
+                      <Atom className="w-3.5 h-3.5" />
                     ) : (
-                      <ModeIcon mode={m.id} className="w-3.5 h-3.5" />
+                      <Layers className="w-3.5 h-3.5" />
                     )}
                   </span>
-                  <span className="text-xs font-medium truncate">{m.shortName}</span>
+                  <span className="text-xs font-medium truncate">{tier.name}</span>
                 </span>
-                {!unlocked ? (
-                  <span className="w-6 h-6 rounded-xl bg-white/[0.05] border border-orange-200/10 flex items-center justify-center text-orange-200/50 shrink-0">
-                    <Lock className="w-3 h-3 stroke-[1.9]" />
-                  </span>
-                ) : exhausted ? (
-                  <span className="text-[10px] font-semibold text-red-300/85 shrink-0">Hết</span>
-                ) : null}
+                {active && <Check className="w-3.5 h-3.5 text-amber-300 shrink-0" />}
               </button>
             );
           })}
@@ -2573,65 +2556,45 @@ export function TamiAiPage() {
 
                         <div className="h-px bg-orange-200/10 mx-2 my-1" />
 
-                        {TAMI_AI_MODES.map((m) => {
-                          const selected = m.id === activeMode;
-                          const unlocked = isModeUnlocked(m.id);
-                          const exhausted = !entitlements.unlimited && isModeExhausted(m.id);
-                          const globalBlocked = !entitlements.unlimited && isGloballyLocked;
-                          const blocked = !unlocked || exhausted || globalBlocked;
-
+                        {/* Chỉ hiển thị 3 mô hình: Tami Flash, Tami Pro, Tami Ultra */}
+                        {TAMI_MODEL_TIERS.filter((t) => t.id !== 'auto').map((tier) => {
+                          const selected = aiPrefs.selectedTier === tier.id;
                           return (
                             <button
-                              key={m.id}
+                              key={tier.id}
                               type="button"
-                              aria-disabled={blocked || undefined}
                               onClick={() => {
-                                if (selectModeSafe(m.id)) {
-                                  setModeDropdownOpen(false);
-                                }
+                                const next = saveAiPreferences({ selectedTier: tier.id });
+                                setAiPrefs(next);
+                                setModeDropdownOpen(false);
+                                pushToast(`Đã chọn mô hình: ${tier.name}`, 'info');
                               }}
-                              className={`w-full px-3 py-2.5 rounded-[20px] text-left flex items-center gap-3 transition-colors ${
-                                blocked
-                                  ? 'bg-white/[0.02] hover:bg-white/[0.05] border border-orange-200/8 opacity-80'
-                                  : selected
-                                    ? 'bg-gradient-to-r from-red-500/22 via-orange-500/20 to-amber-400/15 border border-orange-400/35'
-                                    : 'hover:bg-white/[0.05] border border-transparent'
+                              className={`w-full px-3 py-2.5 rounded-[20px] text-left flex items-center gap-3 transition-colors cursor-pointer ${
+                                selected
+                                  ? 'bg-gradient-to-r from-red-500/22 via-orange-500/20 to-amber-400/15 border border-orange-400/35'
+                                  : 'hover:bg-white/[0.05] border border-transparent'
                               }`}
                             >
-                              <div
-                                className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 transition-colors ${
-                                  blocked
-                                    ? 'bg-white/[0.07] border border-orange-200/15 text-orange-200/70'
-                                    : 'bg-gradient-to-br from-red-600/30 via-orange-500/30 to-amber-400/25 text-amber-300'
-                                }`}
-                              >
-                                {!unlocked ? (
-                                  <Lock className="w-4 h-4 stroke-[1.9]" />
+                              <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-red-600/30 via-orange-500/30 to-amber-400/25 text-amber-300 flex items-center justify-center shrink-0">
+                                {tier.id === 'flash' ? (
+                                  <Zap className="w-4 h-4" />
+                                ) : tier.id === 'pro' ? (
+                                  <Atom className="w-4 h-4" />
                                 ) : (
-                                  <ModeIcon mode={m.id} className="w-4 h-4" />
+                                  <Layers className="w-4 h-4" />
                                 )}
                               </div>
                               <div className="min-w-0 flex-1">
                                 <div className="flex items-center justify-between gap-2">
                                   <span className="text-[12.5px] font-semibold text-white truncate">
-                                    {m.displayName}
+                                    {tier.name}
                                   </span>
-                                  {!unlocked ? (
-                                    <span className="w-7 h-7 rounded-2xl bg-white/[0.06] border border-orange-200/15 text-orange-200/65 flex items-center justify-center shrink-0">
-                                      <Lock className="w-3.5 h-3.5 stroke-[1.9]" />
-                                    </span>
-                                  ) : selected && !blocked ? (
+                                  {selected && (
                                     <Check className="w-4 h-4 text-amber-400 shrink-0" />
-                                  ) : null}
+                                  )}
                                 </div>
                                 <p className="text-[10.5px] text-orange-200/58 leading-snug mt-0.5">
-                                  {!unlocked
-                                    ? getLockReasonForModel(m.id)
-                                    : exhausted
-                                      ? 'Đã dùng hết hạn mức · Đã khóa'
-                                      : globalBlocked
-                                        ? 'Tạm khóa do giới hạn sử dụng'
-                                        : m.subtitle}
+                                  {tier.subtitle}
                                 </p>
                               </div>
                             </button>
@@ -3990,8 +3953,8 @@ export function TamiAiPage() {
                       <div className="h-2.5 w-full rounded-full bg-gradient-to-r from-red-500 via-orange-400 to-amber-300" />
                       <p className="text-xs text-amber-100 font-medium">
                         {isAdmin
-                          ? 'Tài khoản quản trị viên có quyền truy cập toàn bộ mô hình (gồm Titanium) không giới hạn lượt trả lời.'
-                          : 'Gói Tami Business mở khóa toàn bộ mô hình doanh nghiệp và lượt trả lời không giới hạn.'}
+                          ? 'Tài khoản quản trị viên có quyền truy cập toàn bộ mô hình Tami Flash, Pro và Ultra không giới hạn.'
+                          : 'Gói Tami AI Ultra mở khóa toàn bộ mô hình và lượt trả lời không giới hạn.'}
                       </p>
                     </div>
                   ) : (
@@ -4164,43 +4127,17 @@ export function TamiAiPage() {
               </div>
 
               <div className="p-5 space-y-4 max-h-[76vh] overflow-y-auto">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {TAMI_AI_PAID_PLAN_IDS.map((pid) => {
-                    const plan = TAMI_AI_PLANS[pid];
-                    const isCurrent = entitlements.planId === pid;
-                    return (
-                      <div
-                        key={pid}
-                        className={`p-4 rounded-3xl border space-y-2.5 ${
-                          isCurrent
-                            ? 'bg-gradient-to-br from-red-500/18 via-orange-500/16 to-amber-400/12 border-orange-400/50'
-                            : 'bg-white/[0.03] border-orange-200/15'
-                        }`}
-                      >
-                        <div className="flex items-baseline justify-between gap-2">
-                          <h4 className="text-sm font-bold text-white">{plan.name}</h4>
-                          <span className="font-mono text-sm font-bold text-amber-300 tabular-nums">
-                            {plan.priceLabel}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-orange-200/70">{plan.tagline}</p>
-                        <ul className="space-y-1 text-[11.5px] text-orange-50/90">
-                          {plan.benefits.map((b) => (
-                            <li key={b} className="flex items-start gap-1.5">
-                              <Check className="w-3.5 h-3.5 text-amber-300 shrink-0 mt-0.5" />
-                              <span>{b}</span>
-                            </li>
-                          ))}
-                        </ul>
-                        {plan.enterpriseContactOnly && (
-                          <p className="text-[11px] font-semibold text-amber-200 pt-1">
-                            Liên hệ bộ phận bán hàng để kích hoạt cho doanh nghiệp.
-                          </p>
-                        )}
-                      </div>
+                <TamiAiPlanCards
+                  selectedPlan={aiPrefs.selectedPlan}
+                  onSelectPlan={(planId) => {
+                    const next = saveAiPreferences({ selectedPlan: planId });
+                    setAiPrefs(next);
+                    pushToast(
+                      `Đã chọn gói Tami AI ${planId === 'plus' ? 'Plus' : planId === 'pro' ? 'Pro' : 'Ultra'}.`,
+                      'success'
                     );
-                  })}
-                </div>
+                  }}
+                />
 
                 {/* Quick Code / QR Activation Box */}
                 <div className="p-4 rounded-3xl bg-white/[0.04] border border-orange-200/15 space-y-3">
