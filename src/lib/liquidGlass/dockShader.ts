@@ -214,22 +214,25 @@ export const DOCK_FRAGMENT_SHADER = `
       glassColAccum = clamp(glassBar, 0.0, 1.0);
     }
 
-    // 3) Resting translucent pill behind the selected tab
+    // 3) Resting translucent pill behind the selected tab (fades cleanly as the overflowing lens lifts)
     if (uShowRest > 0.01 && dockMask > 0.001) {
-      vec2 restHalf = uRestSize * 0.5 * dockScale;
-      float restCenterX = dockCenter.x + (uRestX - dockCenter.x) * dockScale.x;
-      vec2 restP = pos - vec2(restCenterX, dockCenter.y);
-      float rd = sdRoundedBox(restP, restHalf, restHalf.y);
-      float restMask = (1.0 - smoothstep(-1.2, 1.2, rd)) * (1.0 - uLensActive) * uShowRest;
+      float restFade = smoothstep(0.18, 0.0, uLensActive);
+      if (restFade > 0.001) {
+        vec2 restHalf = uRestSize * 0.5 * dockScale;
+        float restCenterX = dockCenter.x + (uRestX - dockCenter.x) * dockScale.x;
+        vec2 restP = pos - vec2(restCenterX, dockCenter.y);
+        float rd = sdRoundedBox(restP, restHalf, restHalf.y);
+        float restMask = (1.0 - smoothstep(-1.2, 1.2, rd)) * restFade * uShowRest;
 
-      if (restMask > 0.001) {
-        vec3 restTint = mix(vec3(0.03, 0.03, 0.045), vec3(1.0, 1.0, 1.0), uLightMode);
-        float restAlpha = mix(0.50, 0.62, uLightMode);
-        glassColAccum = mix(glassColAccum, restTint, restMask * restAlpha);
+        if (restMask > 0.001) {
+          vec3 restTint = mix(vec3(0.03, 0.03, 0.045), vec3(1.0, 1.0, 1.0), uLightMode);
+          float restAlpha = mix(0.50, 0.62, uLightMode);
+          glassColAccum = mix(glassColAccum, restTint, restMask * restAlpha);
 
-        float rRim = smoothstep(-1.6, -0.3, rd) * (1.0 - smoothstep(-0.3, 0.8, rd));
-        glassColAccum += mix(vec3(0.22), vec3(0.45), uLightMode) * rRim * restMask * 0.7;
-        glassColAccum = clamp(glassColAccum, 0.0, 1.0);
+          float rRim = smoothstep(-1.6, -0.3, rd) * (1.0 - smoothstep(-0.3, 0.8, rd));
+          glassColAccum += mix(vec3(0.22), vec3(0.45), uLightMode) * rRim * restMask * 0.7;
+          glassColAccum = clamp(glassColAccum, 0.0, 1.0);
+        }
       }
     }
 

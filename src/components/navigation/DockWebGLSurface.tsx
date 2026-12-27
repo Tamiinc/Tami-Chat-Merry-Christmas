@@ -237,8 +237,10 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
         gl.clear(gl.COLOR_BUFFER_BIT);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       } catch {
-        glResRef.current = null;
-        onReadyRef.current?.(false);
+        if (glResRef.current?.gl.isContextLost()) {
+          glResRef.current = null;
+          onReadyRef.current?.(false);
+        }
       }
     }, []);
 
@@ -370,12 +372,17 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
       const ok = initWebGL();
       if (!ok) return;
 
-      const unsubscribe = subscribeBackdropStrip(() => {
-        scheduleDraw();
-      });
+      const unsubscribe =
+        captureMode === 'bottom-dock'
+          ? subscribeBackdropStrip(() => {
+              scheduleDraw();
+            })
+          : () => {};
 
       const resizeObserver = new ResizeObserver(() => {
-        requestStripCapture(16);
+        if (propsRef.current.captureMode === 'bottom-dock') {
+          requestStripCapture(16);
+        }
         scheduleDraw();
       });
       resizeObserver.observe(canvas);
@@ -388,7 +395,9 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
 
       const handleContextRestored = () => {
         if (initWebGL()) {
-          requestStripCapture(0);
+          if (propsRef.current.captureMode === 'bottom-dock') {
+            requestStripCapture(0);
+          }
           scheduleDraw();
         }
       };
@@ -406,17 +415,17 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
         if (glResRef.current) {
           const { gl, program, texture } = glResRef.current;
           try {
-            gl.deleteTexture(texture);
-            gl.deleteProgram(program);
-            const loseExt = gl.getExtension('WEBGL_lose_context');
-            loseExt?.loseContext();
+            if (!gl.isContextLost()) {
+              gl.deleteTexture(texture);
+              gl.deleteProgram(program);
+            }
           } catch {
             // Ignore WebGL cleanup errors
           }
           glResRef.current = null;
         }
       };
-    }, [scheduleDraw]);
+    }, [captureMode, scheduleDraw]);
 
     useEffect(() => {
       requestStripCapture(0);

@@ -153,12 +153,14 @@ export function LiquidGlassWebGLSwitcher<T extends string = string>({
     const lensW = restW + (raisedW - restW) * s.lensActive + stretch;
     const lensH = restH + (raisedH - restH) * s.lensActive - stretch * 0.35;
 
+    s.restX = s.x;
+
     surfaceRef.current?.syncOptics({
       lensCenterX: s.x,
       lensWidth: lensW,
       lensHeight: lensH,
       lensActive: s.lensActive,
-      restX: s.restX,
+      restX: s.x,
       restWidth: restW,
       restHeight: restH,
       showRest: s.showRest,
@@ -219,8 +221,7 @@ export function LiquidGlassWebGLSwitcher<T extends string = string>({
       s.vx += ax * dt;
       s.x += s.vx * dt;
 
-      const rLerp = 1 - Math.exp(-18 * dt);
-      s.restX += (s.targetRestX - s.restX) * rLerp;
+      s.restX = s.x;
 
       if (s.tapGliding && Math.abs(s.targetX - s.x) < 12) {
         s.tapGliding = false;
@@ -242,15 +243,14 @@ export function LiquidGlassWebGLSwitcher<T extends string = string>({
         !dragRef.current.active &&
         Math.abs(s.targetX - s.x) < 0.08 &&
         Math.abs(s.vx) < 0.25 &&
-        Math.abs(s.targetLensActive - s.lensActive) < 0.005 &&
-        Math.abs(s.targetRestX - s.restX) < 0.08;
+        Math.abs(s.targetLensActive - s.lensActive) < 0.005;
 
       if (!settled) {
         s.rafId = window.requestAnimationFrame(tick);
       } else {
         s.x = s.targetX;
         s.vx = 0;
-        s.restX = s.targetRestX;
+        s.restX = s.targetX;
         s.lensActive = s.targetLensActive;
         setIsLensActive(s.lensActive > 0.08);
         applyOptics();
@@ -576,7 +576,6 @@ export function LiquidGlassWebGLSwitcher<T extends string = string>({
       {/* CSS Fallback Pill if WebGL unavailable */}
       {!webGLReady && (
         <div
-          id="dockSlidingPill"
           ref={pillRef}
           aria-hidden="true"
           className={`tami-sliding-pill pill-webgl-fallback ${
