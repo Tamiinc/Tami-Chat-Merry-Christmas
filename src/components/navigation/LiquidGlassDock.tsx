@@ -374,7 +374,7 @@ export function LiquidGlassDock() {
       const distMoved = Math.abs(slot.center - s.x);
       s.showRest = true;
       s.targetRestWidth = slot.width;
-      setPillWidth(slot.width);
+      setPillWidth((prev) => (Math.abs(prev - slot.width) < 0.5 ? prev : slot.width));
       s.targetX = slot.center;
 
       if (immediate || prefersReducedMotion) {
@@ -404,6 +404,11 @@ export function LiquidGlassDock() {
       hasPositionedRef.current = true;
     }
   }, [activeDockTab, snapToTab]);
+
+  // Immediately sync fallback pill geometry whenever WebGL ready state flips
+  useLayoutEffect(() => {
+    applyOptics();
+  }, [webGLReady, applyOptics]);
 
   useEffect(() => {
     const shell = shellRef.current;
@@ -544,7 +549,9 @@ export function LiquidGlassDock() {
 
     if (d.moved) {
       const nearest = findNearestSlot(d.slots, s.x);
-      if (nearest) setDragHoverTab(nearest.id);
+      if (nearest) {
+        setDragHoverTab((prev) => (prev === nearest.id ? prev : nearest.id));
+      }
     }
 
     runSpringLoop();
@@ -658,7 +665,7 @@ export function LiquidGlassDock() {
               ref={surfaceRef}
               isDark={isDark}
               paddingPx={DOCK_WEBGL_PAD}
-              triggerKey={`${route}-${unreadChatsCount}-${isDark ? 'dark' : 'light'}-${
+              triggerKey={`${route}-${isDark ? 'dark' : 'light'}-${
                 isChatSidebarCollapsed ? 'c' : 'o'
               }`}
               captureMode="bottom-dock"

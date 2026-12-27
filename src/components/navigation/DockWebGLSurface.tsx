@@ -139,14 +139,18 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
         if (!canvas || !res || document.visibilityState === 'hidden') return;
 
         const { gl, program, texture, uniforms } = res;
-        if (gl.isContextLost()) return;
+        if (gl.isContextLost()) {
+          glResRef.current = null;
+          onReadyRef.current?.(false);
+          return;
+        }
 
         const rect = canvas.getBoundingClientRect();
         if (rect.width < 4 || rect.height < 4) return;
 
         const cssW = Math.max(4, canvas.offsetWidth || rect.width);
         const cssH = Math.max(4, canvas.offsetHeight || rect.height);
-        const dpr = Math.min(window.devicePixelRatio || 1, 2.0);
+        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
         const targetW = Math.max(4, Math.round(cssW * dpr));
         const targetH = Math.max(4, Math.round(cssH * dpr));
 
@@ -167,7 +171,7 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
         if (mode === 'element') {
           const now = performance.now();
           const cached = lastElementCaptureRef.current;
-          if (cached.strip && now - cached.ts < 80) {
+          if (cached.strip && now - cached.ts < 140) {
             captured = cached.strip;
           } else {
             const shellEl =
@@ -275,12 +279,13 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
             antialias: true,
             premultipliedAlpha: true,
             powerPreference: 'high-performance',
-            preserveDrawingBuffer: false,
+            preserveDrawingBuffer: true,
           }) ||
             canvas.getContext('experimental-webgl', {
               alpha: true,
               antialias: true,
               premultipliedAlpha: true,
+              preserveDrawingBuffer: true,
             })) as WebGLRenderingContext | null;
 
           if (!gl) {
@@ -383,7 +388,7 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
         if (propsRef.current.captureMode === 'bottom-dock') {
           requestStripCapture(16);
         }
-        scheduleDraw();
+        drawFrame();
       });
       resizeObserver.observe(canvas);
 
@@ -425,7 +430,7 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
           glResRef.current = null;
         }
       };
-    }, [captureMode, scheduleDraw]);
+    }, [captureMode, drawFrame, scheduleDraw]);
 
     useEffect(() => {
       requestStripCapture(0);
