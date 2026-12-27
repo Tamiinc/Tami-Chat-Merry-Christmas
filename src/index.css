@@ -44,8 +44,8 @@
   --tami-glass-border: rgb(255 255 255 / calc(0.08 + var(--glass-border) * 0.18));
   --tami-glass-specular: rgb(255 255 255 / calc(0.12 + var(--glass-highlight) * 0.34));
   --tami-text-primary: #f4f6fb;
-  --tami-text-secondary: #b8bfd0;
-  --tami-text-muted: #8a93a6;
+  --tami-text-secondary: #c5ccdc;
+  --tami-text-muted: #98a1b5;
   --tami-accent-text: #fbbf24;
   --tami-divider: rgba(255, 255, 255, 0.08);
   color-scheme: dark;
@@ -266,13 +266,15 @@ html:not(.dark) .dark .tami-gradient-text,
     inset 0 -1px 0 0 rgb(255 255 255 / calc(0.08 + var(--glass-highlight) * 0.22));
 }
 
-/* Chromium real optical perimeter curvature via sRGB SVG feDisplacementMap */
-html.tami-optics-svg .tami-glass {
-  backdrop-filter: url(#tami-glass-optics-card) blur(var(--glass-blur)) saturate(calc(132% + var(--glass-refraction) * 78%)) contrast(1.04);
-}
+/* Chromium optical perimeter curvature via sRGB SVG feDisplacementMap (desktop only for mobile stability) */
+@media (min-width: 768px) {
+  html.tami-optics-svg .tami-glass {
+    backdrop-filter: url(#tami-glass-optics-card) blur(var(--glass-blur)) saturate(calc(132% + var(--glass-refraction) * 78%)) contrast(1.04);
+  }
 
-html.tami-optics-svg .tami-glass-strong {
-  backdrop-filter: url(#tami-glass-optics-card) blur(calc(var(--glass-blur) * 1.15)) saturate(calc(138% + var(--glass-refraction) * 84%)) contrast(1.05);
+  html.tami-optics-svg .tami-glass-strong {
+    backdrop-filter: url(#tami-glass-optics-card) blur(calc(var(--glass-blur) * 1.15)) saturate(calc(138% + var(--glass-refraction) * 84%)) contrast(1.05);
+  }
 }
 
 /* Lightweight inner surfaces: zero nested backdrop-filter so nested lists/rows stay 60fps */

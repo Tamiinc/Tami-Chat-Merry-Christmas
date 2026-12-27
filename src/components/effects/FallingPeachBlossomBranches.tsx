@@ -683,7 +683,7 @@ export function FallingPeachBlossomBranches() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, window.innerWidth < 768 ? 1.5 : 2);
     const sprites = createPetalSprites(dpr);
 
     let width = window.innerWidth;
@@ -766,12 +766,13 @@ export function FallingPeachBlossomBranches() {
     };
 
     let rafId = 0;
+    let isRunning = false;
     let lastTime = performance.now();
 
     const frame = (now: number) => {
       if (document.visibilityState === 'hidden') {
-        lastTime = now;
-        rafId = window.requestAnimationFrame(frame);
+        isRunning = false;
+        rafId = 0;
         return;
       }
 
@@ -848,9 +849,26 @@ export function FallingPeachBlossomBranches() {
       rafId = window.requestAnimationFrame(frame);
     };
 
+    const startLoop = () => {
+      if (isRunning || document.visibilityState === 'hidden') return;
+      isRunning = true;
+      lastTime = performance.now();
+      rafId = window.requestAnimationFrame(frame);
+    };
+
+    const stopLoop = () => {
+      isRunning = false;
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
-        lastTime = performance.now();
+        startLoop();
+      } else {
+        stopLoop();
       }
     };
 
@@ -858,10 +876,10 @@ export function FallingPeachBlossomBranches() {
     window.addEventListener('pointerdown', handlePointerDown, { passive: true });
     window.addEventListener('pointerup', handlePointerUp, { passive: true });
     document.addEventListener('visibilitychange', handleVisibilityChange);
-    rafId = window.requestAnimationFrame(frame);
+    startLoop();
 
     return () => {
-      window.cancelAnimationFrame(rafId);
+      stopLoop();
       window.removeEventListener('resize', resize);
       window.removeEventListener('pointerdown', handlePointerDown);
       window.removeEventListener('pointerup', handlePointerUp);

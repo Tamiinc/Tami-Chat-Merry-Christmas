@@ -282,6 +282,22 @@ function SecurityFirewallOverlay() {
   );
 }
 
+class SilentErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  componentDidCatch(error: Error) {
+    console.error('[Tami SilentBoundary]', error);
+  }
+  render() {
+    return this.state.hasError ? null : this.props.children;
+  }
+}
+
 export default function App() {
   return (
     <MotionConfig reducedMotion="user">
@@ -292,18 +308,36 @@ export default function App() {
               <AppShell>
                 <TamiRouter />
               </AppShell>
-              <AccountLifecycleOverlay />
-              <DeviceLockOverlay />
-              <QrAuthOverlays />
-              <RemoteSoundOverlay />
-              <TamiScrollbar />
-              <TamiGlobalLoader />
-              <OfflineIndicator />
-              <FallingPeachBlossomBranches />
-              <SecurityFirewallOverlay />
-              <PrivacyBlackoutOverlay />
-              <ToastContainer />
-              <CapabilityNoticeModal />
+              <SilentErrorBoundary>
+                <AccountLifecycleOverlay />
+              </SilentErrorBoundary>
+              <SilentErrorBoundary>
+                <DeviceLockOverlay />
+              </SilentErrorBoundary>
+              <SilentErrorBoundary>
+                <QrAuthOverlays />
+              </SilentErrorBoundary>
+              <SilentErrorBoundary>
+                <RemoteSoundOverlay />
+              </SilentErrorBoundary>
+              <SilentErrorBoundary>
+                <TamiScrollbar />
+                <TamiGlobalLoader />
+                <OfflineIndicator />
+              </SilentErrorBoundary>
+              <SilentErrorBoundary>
+                <FallingPeachBlossomBranches />
+              </SilentErrorBoundary>
+              <SilentErrorBoundary>
+                <SecurityFirewallOverlay />
+              </SilentErrorBoundary>
+              <SilentErrorBoundary>
+                <PrivacyBlackoutOverlay />
+              </SilentErrorBoundary>
+              <SilentErrorBoundary>
+                <ToastContainer />
+                <CapabilityNoticeModal />
+              </SilentErrorBoundary>
             </AppStateProvider>
           </LiquidGlassProvider>
         </LanguageProvider>

@@ -268,9 +268,19 @@ export async function saveLocalConversationKey(
 ): Promise<void> {
   const raw = await exportKey(key);
   const storeKey = `${STORAGE_CONV_KEYS_PREFIX}${uid}`;
-  const existing = JSON.parse(localStorage.getItem(storeKey) || '{}') as Record<string, string>;
+  let existing: Record<string, string> = {};
+  try {
+    const saved = localStorage.getItem(storeKey);
+    if (saved) existing = JSON.parse(saved) as Record<string, string>;
+  } catch {
+    existing = {};
+  }
   existing[conversationId] = raw;
-  localStorage.setItem(storeKey, JSON.stringify(existing));
+  try {
+    localStorage.setItem(storeKey, JSON.stringify(existing));
+  } catch {
+    // Ignore storage quota errors
+  }
 }
 
 export async function loadLocalConversationKey(

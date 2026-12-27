@@ -715,6 +715,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
     let timer: number | undefined;
     const triggerCheck = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
       void refreshCurrentDeviceLockStatus();
     };
     const handleVisibility = () => {
@@ -724,7 +726,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     };
 
     if (shouldPollCheck) {
-      timer = window.setInterval(triggerCheck, 4000);
+      timer = window.setInterval(triggerCheck, 8000);
       window.addEventListener('focus', triggerCheck);
       window.addEventListener('online', triggerCheck);
       document.addEventListener('visibilitychange', handleVisibility);
@@ -4620,9 +4622,11 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       unsubFirestoreDevices = null;
     }
 
-    // Continuous HTTP polling & focus/online safety net when authenticated
+    // Continuous HTTP polling & focus/online safety net when authenticated & visible
     const pollDevices = () => {
       if (!active) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
       void refreshTrackedDevices();
     };
     const handleVisibilityPoll = () => {
@@ -4630,7 +4634,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         pollDevices();
       }
     };
-    const pollIntervalId = window.setInterval(pollDevices, 4000);
+    const pollIntervalId = window.setInterval(pollDevices, 12000);
     window.addEventListener('focus', pollDevices);
     window.addEventListener('online', pollDevices);
     document.addEventListener('visibilitychange', handleVisibilityPoll);

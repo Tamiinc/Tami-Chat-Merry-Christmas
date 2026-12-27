@@ -24,6 +24,15 @@ async function recoverFromStaleChunk() {
 }
 
 if (typeof window !== 'undefined') {
+  // Clear single-shot chunk reload guard once app boots stably so future updates can recover
+  window.setTimeout(() => {
+    try {
+      sessionStorage.removeItem(CHUNK_RELOAD_KEY);
+    } catch {
+      // Ignore storage access errors
+    }
+  }, 5000);
+
   window.addEventListener('vite:preloadError', (event) => {
     event.preventDefault();
     void recoverFromStaleChunk();
@@ -31,6 +40,10 @@ if (typeof window !== 'undefined') {
 
   window.addEventListener('error', (event) => {
     const msg = String(event?.message || '');
+    if (msg.includes('ResizeObserver loop')) {
+      event.preventDefault();
+      return;
+    }
     if (
       msg.includes('Failed to fetch dynamically imported module') ||
       msg.includes('Importing a module script failed') ||
@@ -53,14 +66,17 @@ if (typeof window !== 'undefined') {
       void recoverFromStaleChunk();
       return;
     }
-    if (name === 'AbortError') {
+    if (name === 'AbortError' || msg.includes('ResizeObserver loop')) {
       event.preventDefault();
     }
   });
 }
 
-createRoot(document.getElementById('root')!).render(
-  <ErrorBoundary scope="app">
-    <App />
-  </ErrorBoundary>
-);
+const rootElement = document.getElementById('root');
+if (rootElement) {
+  createRoot(rootElement).render(
+    <ErrorBoundary scope="app">
+      <App />
+    </ErrorBoundary>
+  );
+}
