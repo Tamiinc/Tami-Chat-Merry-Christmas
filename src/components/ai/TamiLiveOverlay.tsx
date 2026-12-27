@@ -27,6 +27,11 @@ import {
   type TamiTtsVoiceId,
 } from '@/src/lib/ai/tamiAiClient';
 import { useGeminiLiveRealtime } from '@/src/hooks/useGeminiLiveRealtime';
+import {
+  extractAndSaveMemoriesFromPrompt,
+  loadAiMemories,
+  loadAiPreferences,
+} from '@/src/lib/ai/aiPreferences';
 import { TamiAmbientGlow, TamiVoiceOrb } from './TamiMotionIcons';
 
 interface LiveTurn {
@@ -83,6 +88,8 @@ export function TamiLiveOverlay({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const isOpenRef = useRef(open);
+  const autoFallbackDoneRef = useRef(false);
+  const speechUnavailableNotifiedRef = useRef(false);
   const stdMicMutedRef = useRef(stdMicMuted);
   const stdPhaseRef = useRef<StandardPhase>(stdPhase);
   const stdTurnsRef = useRef<LiveTurn[]>(stdTurns);
@@ -267,12 +274,27 @@ export function TamiLiveOverlay({
       const controller = new AbortController();
       abortRef.current = controller;
 
+      const prefs = loadAiPreferences();
+      const savedMems = prefs.memoryEnabled && cleaned ? extractAndSaveMemoriesFromPrompt(cleaned) : [];
+      if (savedMems.length > 0) {
+        onToast?.(`Đã ghi nhớ vào Ký ức AI: ${savedMems[0].text}`, 'info');
+      }
+      const memories = prefs.memoryEnabled ? loadAiMemories() : [];
+      const memoryContext =
+        memories.length > 0
+          ? memories
+              .slice(0, 15)
+              .map((m) => `- ${m.text}`)
+              .join('\n')
+          : undefined;
+
       try {
         const res = await fetch('/api/ai/live', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             text: cleaned,
+            memoryContext,
             image: ephemeralFrame || undefined,
             history: stdTurnsRef.current.slice(-6).map((t) => ({ role: t.role, text: t.text })),
           }),
@@ -339,6 +361,13 @@ export function TamiLiveOverlay({
     const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
     if (!SpeechRec) {
       setStdPhase('idle');
+      if (!speechUnavailableNotifiedRef.current) {
+        speechUnavailableNotifiedRef.current = true;
+        onToast?.(
+          'Trình duyệt này chưa hỗ trợ nhận diện giọng nói tự động. Bạn vẫn có thể gõ nhanh bên dưới để trò chuyện Live.',
+          'info'
+        );
+      }
       return;
     }
 
@@ -401,6 +430,8 @@ export function TamiLiveOverlay({
   // Boot & teardown whenever overlay opens/closes or switches engine mode
   useEffect(() => {
     if (!open) {
+      autoFallbackDoneRef.current = false;
+      speechUnavailableNotifiedRef.current = false;
       rt.stop();
       if (abortRef.current) abortRef.current.abort();
       stopStandardRecognition();
@@ -438,6 +469,25 @@ export function TamiLiveOverlay({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, engineMode]);
+
+  // Automatically fall back to built-in standard Live mode on serverless deployments (e.g. Vercel)
+  // or when OpenRouter Realtime WebSocket is unconfigured/unreachable.
+  useEffect(() => {
+    if (!open || engineMode !== 'realtime' || autoFallbackDoneRef.current) return;
+    if (rt.state === 'error') {
+      const canFallback =
+        rt.configured === false ||
+        rt.errorCode === 'VAT-503' ||
+        rt.errorCode === 'VAT-404' ||
+        rt.errorCode === 'VAT-502' ||
+        Boolean(rt.error);
+      if (canFallback) {
+        autoFallbackDoneRef.current = true;
+        setEngineMode('standard');
+        onToast?.('Đã chuyển sang Live tiêu chuẩn để trò chuyện ngay.', 'info');
+      }
+    }
+  }, [open, engineMode, rt.state, rt.configured, rt.errorCode, rt.error, onToast]);
 
   const handleToggleMic = () => {
     if (engineMode === 'realtime') {

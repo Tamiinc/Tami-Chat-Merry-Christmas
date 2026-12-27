@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import { GoogleGenAI } from '@google/genai';
 import { createJsonResponse } from '../firebaseServer.js';
+import { executeSmartAiRoute } from './smartRouter.js';
 
 let cachedLiveAi: GoogleGenAI | null = null;
 let cachedLiveKey = '';
@@ -34,18 +35,25 @@ const ALLOWED_IMAGE_MIME = new Set([
   'image/webp',
 ]);
 
+function stripMarkdownForSpeech(raw: string): string {
+  return raw
+    .replace(/```[\s\S]*?```/g, '')
+    .replace(/[*_`#>~]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 /**
  * Handles ultra-fast Live Voice + Ephemeral Screen/Camera Vision turns.
- * Privacy guarantee:
- * - Always calls Gemini with `store: false`.
- * - Ephemeral image frames are NEVER persisted to disk, Firestore, Storage, or logs.
- * - Base64 frame references are cleared immediately after the request completes.
+ * Uses Gemini Interactions API when available and automatically falls back
+ * to the configured multi-provider router (OpenRouter/Groq/Cloudflare/etc.)
+ * so Live always works reliably in both local and serverless deployments.
  */
 export async function handleTamiLiveRequest(req: Request, res: Response): Promise<void> {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
 
-  if (req.method.toUpperCase() !== 'POST') {
+  if ((req.method || 'GET').toUpperCase() !== 'POST') {
     const resp = createJsonResponse(405, {
       ok: false,
       vatCode: 'VAT-405',
@@ -58,6 +66,8 @@ export async function handleTamiLiveRequest(req: Request, res: Response): Promis
 
   const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
   const rawText = typeof body.text === 'string' ? body.text.trim() : '';
+  const rawMemoryContext =
+    typeof body.memoryContext === 'string' ? body.memoryContext.trim().slice(0, 1200) : '';
   const rawHistory = Array.isArray(body.history) ? body.history : [];
 
   // Ephemeral snapshot (never persisted)
@@ -68,11 +78,9 @@ export async function handleTamiLiveRequest(req: Request, res: Response): Promis
     const imgObj = rawImage as Record<string, unknown>;
     const candidateMime = typeof imgObj.mimeType === 'string' ? imgObj.mimeType.trim().toLowerCase() : '';
     const candidateData = typeof imgObj.data === 'string' ? imgObj.data.trim() : '';
-    // Strip data URL prefix if caller sent one
     const cleanedBase64 = candidateData.includes(',')
       ? candidateData.slice(candidateData.indexOf(',') + 1)
       : candidateData;
-    // Cap payload ~4MB base64 for fast live latency
     if (ALLOWED_IMAGE_MIME.has(candidateMime) && cleanedBase64.length > 0 && cleanedBase64.length <= 5_500_000) {
       ephemeralMime = candidateMime === 'image/jpg' ? 'image/jpeg' : candidateMime;
       ephemeralData = cleanedBase64;
@@ -90,22 +98,6 @@ export async function handleTamiLiveRequest(req: Request, res: Response): Promis
     return;
   }
 
-  const client = getLiveGeminiClient();
-  if (!client) {
-    const resp = createJsonResponse(503, {
-      ok: false,
-      vatCode: 'VAT-503',
-      error: 'GEMINI_KEY_MISSING',
-      message: 'Hệ thống AI chưa sẵn sàng. Vui lòng thử lại sau.',
-    });
-    // Wipe ephemeral refs
-    ephemeralData = null;
-    ephemeralMime = null;
-    res.status(resp.statusCode).send(resp.body);
-    return;
-  }
-
-  // Keep concise rolling context (last 6 turns) for fast response
   const recentHistory: LiveHistoryTurn[] = rawHistory
     .slice(-6)
     .map((item) => {
@@ -121,6 +113,14 @@ export async function handleTamiLiveRequest(req: Request, res: Response): Promis
     .join('\n');
 
   const userPrompt = rawText || 'Hãy mô tả nhanh và rõ ràng những gì đang hiển thị trên màn hình này.';
+  const hadImage = Boolean(ephemeralData);
+
+  const systemInstruction = [
+    'Bạn là Tami AI trong chế độ trò chuyện Live giọng nói trực tiếp. Trả lời bằng tiếng Việt tự nhiên, thân thiện, ngắn gọn (1 đến 3 câu súc tích), đi thẳng vào trọng tâm để đọc thành tiếng ngay lập tức. Không dùng ký tự markdown rườm rà (như **, ###, backtick hay bảng). Nếu có ảnh chụp tạm thời từ màn hình hoặc camera, hãy quan sát kỹ và trả lời chính xác nội dung trên đó.',
+    rawMemoryContext ? `Ký ức đã lưu về người dùng (dùng chính xác khi được hỏi hoặc phù hợp):\n${rawMemoryContext}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
 
   const contentBlocks: Array<
     | { type: 'image'; mime_type: string; data: string }
@@ -136,42 +136,72 @@ export async function handleTamiLiveRequest(req: Request, res: Response): Promis
   }
 
   const finalTextPrompt = historyText
-    ? `Ngữ cảnh trò chuyện gần đây:\n${historyText}\n\n${ephemeralData ? '[Người dùng đang chia sẻ hình ảnh/màn hình tạm thời tại khoảnh khắc câu hỏi này]\n' : ''}Câu nói mới của người dùng: ${userPrompt}`
-    : `${ephemeralData ? '[Người dùng đang chia sẻ hình ảnh/màn hình tạm thời tại khoảnh khắc câu hỏi này]\n' : ''}${userPrompt}`;
+    ? `Ngữ cảnh trò chuyện gần đây:\n${historyText}\n\n${hadImage ? '[Người dùng đang chia sẻ hình ảnh/màn hình tạm thời tại khoảnh khắc câu hỏi này]\n' : ''}Câu nói mới của người dùng: ${userPrompt}`
+    : `${hadImage ? '[Người dùng đang chia sẻ hình ảnh/màn hình tạm thời tại khoảnh khắc câu hỏi này]\n' : ''}${userPrompt}`;
 
-  contentBlocks.push({
-    type: 'text',
-    text: finalTextPrompt,
-  });
+  contentBlocks.push({ type: 'text', text: finalTextPrompt });
 
-  const hadImage = Boolean(ephemeralData);
+  let spokenReply = '';
+  let lastErrorMsg = '';
 
   try {
-    const interaction = await client.interactions.create({
-      model: 'gemini-helium',
-      input: contentBlocks,
-      system_instruction:
-        'Bạn là Tami AI trong chế độ trò chuyện Live giọng nói trực tiếp. Trả lời bằng tiếng Việt tự nhiên, thân thiện, ngắn gọn (1 đến 3 câu súc tích), đi thẳng vào trọng tâm để đọc thành tiếng ngay lập tức. Không dùng ký tự markdown rườm rà (như **, ###, backtick hay bảng). Nếu có ảnh chụp tạm thời từ màn hình hoặc camera, hãy quan sát kỹ và trả lời chính xác nội dung trên đó.',
-      generation_config: {
-        thinking_level: 'minimal',
-      },
-      store: false,
-    });
+    // 1. Primary path: Gemini Interactions API (fast minimal thinking)
+    const client = getLiveGeminiClient();
+    if (client) {
+      try {
+        const interaction = await client.interactions.create({
+          model: 'gemini-helium',
+          input: contentBlocks,
+          system_instruction: systemInstruction,
+          generation_config: {
+            thinking_level: 'minimal',
+          },
+          store: false,
+        });
+        spokenReply = stripMarkdownForSpeech(interaction.output_text?.trim() || '');
+      } catch (err: unknown) {
+        lastErrorMsg = err instanceof Error ? err.message : 'Lỗi Gemini Live.';
+      }
+    }
 
-    const rawReply = interaction.output_text?.trim() || '';
-    // Strip light markdown symbols so TTS sounds crisp & natural
-    const spokenReply = rawReply
-      .replace(/```[\s\S]*?```/g, '')
-      .replace(/[*_`#>~]+/g, '')
-      .replace(/\s+/g, ' ')
-      .trim();
+    // 2. Fallback path: Multi-provider Smart Router (works when Gemini key is absent or busy)
+    if (!spokenReply) {
+      try {
+        const routeRes = await executeSmartAiRoute({
+          mode: 'hydrogen',
+          reasoningLevel: 'none',
+          prompt: rawMemoryContext
+            ? `[Ký ức về người dùng]:\n${rawMemoryContext}\n\n[Câu nói trong Live]: ${userPrompt}`
+            : userPrompt,
+          history: recentHistory,
+          images:
+            ephemeralMime && ephemeralData
+              ? [{ name: 'live-frame.jpg', mimeType: ephemeralMime, base64: ephemeralData }]
+              : undefined,
+          systemContextSuffix:
+            'Chế độ Tami Live giọng nói: Trả lời ngắn gọn 1-3 câu tự nhiên bằng tiếng Việt để đọc thành tiếng ngay, không dùng ký tự markdown.',
+          stream: false,
+        });
+        if (routeRes.ok && routeRes.text?.trim()) {
+          spokenReply = stripMarkdownForSpeech(routeRes.text.trim());
+        } else if (!routeRes.ok && routeRes.message) {
+          lastErrorMsg = routeRes.message;
+        }
+      } catch (err: unknown) {
+        if (!lastErrorMsg && err instanceof Error) {
+          lastErrorMsg = err.message;
+        }
+      }
+    }
 
     if (!spokenReply) {
       const resp = createJsonResponse(502, {
         ok: false,
         vatCode: 'VAT-502',
-        error: 'EMPTY_LIVE_RESPONSE',
-        message: 'Tami chưa thể tạo câu trả lời lúc này. Vui lòng nói lại.',
+        error: 'LIVE_UPSTREAM_ERROR',
+        message: lastErrorMsg.includes('429')
+          ? 'Hệ thống đang bận, vui lòng chờ vài giây rồi nói lại.'
+          : 'Không thể xử lý giọng nói ngay lúc này. Vui lòng thử lại.',
       });
       res.status(resp.statusCode).send(resp.body);
       return;
@@ -184,19 +214,7 @@ export async function handleTamiLiveRequest(req: Request, res: Response): Promis
       usedEphemeralFrame: hadImage,
     });
     res.status(resp.statusCode).send(resp.body);
-  } catch (err: unknown) {
-    const errMsg = err instanceof Error ? err.message : 'Lỗi kết nối AI Live.';
-    const resp = createJsonResponse(502, {
-      ok: false,
-      vatCode: 'VAT-502',
-      error: 'LIVE_UPSTREAM_ERROR',
-      message: errMsg.includes('429')
-        ? 'Hệ thống đang bận, vui lòng chờ vài giây rồi nói lại.'
-        : 'Không thể xử lý giọng nói ngay lúc này. Vui lòng thử lại.',
-    });
-    res.status(resp.statusCode).send(resp.body);
   } finally {
-    // Immediately drop ephemeral image buffer references from memory
     ephemeralData = null;
     ephemeralMime = null;
     contentBlocks.length = 0;

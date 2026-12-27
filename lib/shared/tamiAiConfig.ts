@@ -711,7 +711,7 @@ export function resolvePlanEntitlements(
   if (isAdmin) {
     return {
       planId: 'business',
-      planName: 'Tami Business · Quản trị viên',
+      planName: 'Quản trị viên',
       isAdmin: true,
       unlimited: true,
       autoModeAllowed: true,

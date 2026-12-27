@@ -102,7 +102,6 @@ import { TamiLiveOverlay } from '@/src/components/ai/TamiLiveOverlay';
 import {
   TamiAmbientGlow,
   TamiLiveWaveIcon,
-  TamiSparkIcon,
   TamiTaskSpinnerRing,
 } from '@/src/components/ai/TamiMotionIcons';
 import {
@@ -1520,9 +1519,13 @@ export function TamiAiPage() {
       const assistantMsgId = `a_${now + 1}`;
       const effectivePrompt = rawPrompt || 'Hãy phân tích nội dung đính kèm.';
 
-      // Save memorable facts (e.g. user's name) into AI Memory box
+      // Save memorable facts (name, hobbies, age, location, job) into AI Memory box
       if (aiPrefs.memoryEnabled && rawPrompt) {
-        extractAndSaveMemoriesFromPrompt(rawPrompt);
+        const savedMems = extractAndSaveMemoriesFromPrompt(rawPrompt);
+        if (savedMems.length > 0) {
+          const preview = savedMems.map((m) => m.text).slice(0, 2).join(' · ');
+          pushToast(`Đã ghi nhớ vào Ký ức AI: ${preview}`, 'info');
+        }
       }
 
       // Route prompt according to Auto / Flash / Pro / Ultra tier + Beta fast mode + Memory context
@@ -1910,7 +1913,10 @@ export function TamiAiPage() {
       if (!res.ok) return;
       const data = await res.json();
       if (data?.ok && Array.isArray(data.tasks)) {
-        setTasks(data.tasks);
+        setTasks((prev) => {
+          const pendingLocal = prev.filter((t) => t.id.startsWith('temp_task_'));
+          return [...pendingLocal, ...data.tasks];
+        });
       }
     } catch {
       // silent background sync
@@ -1922,7 +1928,12 @@ export function TamiAiPage() {
   }, [fetchServerTasks]);
 
   const isAnyTaskRunning = useMemo(
-    () => tasks.some((t) => t.status === 'queued' || t.status === 'running'),
+    () =>
+      tasks.some(
+        (t) =>
+          !t.id.startsWith('temp_task_') &&
+          (t.status === 'queued' || t.status === 'running')
+      ),
     [tasks]
   );
 
@@ -1943,30 +1954,100 @@ export function TamiAiPage() {
       setTaskSubmitting(true);
       setActiveView('chat');
       setAiSection('tasks');
+      if (aiPrefs.memoryEnabled && promptToSend) {
+        const savedMems = extractAndSaveMemoriesFromPrompt(promptToSend);
+        if (savedMems.length > 0) {
+          const preview = savedMems.map((m) => m.text).slice(0, 2).join(' · ');
+          pushToast(`Đã ghi nhớ vào Ký ức AI: ${preview}`, 'info');
+        }
+      }
+      const memories = aiPrefs.memoryEnabled ? loadAiMemories() : [];
+      const memoryContext =
+        memories.length > 0
+          ? memories
+              .slice(0, 15)
+              .map((m) => `- ${m.text}`)
+              .join('\n')
+          : undefined;
+      const tempTaskId = `temp_task_${Date.now()}`;
+      const optimisticTask: HeliumServerTask = {
+        id: tempTaskId,
+        uid: currentUser?.id || 'guest',
+        title: promptToSend.slice(0, 50).replace(/[#*`\n]/g, ' ').trim() || 'Đang xử lý nhiệm vụ',
+        prompt: promptToSend,
+        model: 'gemini-helium',
+        status: 'running',
+        progress: 25,
+        currentStepIndex: 0,
+        steps: [
+          {
+            id: 'step-1',
+            stepNumber: 1,
+            title: 'Khởi tạo & Bóc tách yêu cầu',
+            reasoning: 'Đang phân tích nội dung nhiệm vụ và lập kế hoạch thực thi…',
+            status: 'thinking',
+            startedAtMs: Date.now(),
+          },
+          {
+            id: 'step-2',
+            stepNumber: 2,
+            title: 'Lập luận phương án & Đối sánh tối ưu',
+            reasoning: 'Chờ bước phân tích hoàn tất.',
+            status: 'pending',
+          },
+          {
+            id: 'step-3',
+            stepNumber: 3,
+            title: 'Tổng hợp luận điểm & Thực thi cốt lõi',
+            reasoning: 'Chờ bước lập luận hoàn tất.',
+            status: 'pending',
+          },
+          {
+            id: 'step-4',
+            stepNumber: 4,
+            title: 'Kiểm chuẩn chất lượng & Xuất kết quả',
+            reasoning: 'Chờ bước tổng hợp hoàn tất.',
+            status: 'pending',
+          },
+        ],
+        createdAtMs: Date.now(),
+      };
+      setTasks((prev) => [optimisticTask, ...prev]);
+      setSelectedTaskId(tempTaskId);
+      window.requestAnimationFrame(() => {
+        scrollEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      });
       try {
         const headers = await buildTaskHeaders();
         const res = await fetch('/api/ai/tasks', {
           method: 'POST',
           headers,
-          body: JSON.stringify({ prompt: promptToSend }),
+          body: JSON.stringify({ prompt: promptToSend, memoryContext }),
         });
         const data = await res.json().catch(() => ({}));
         if (data?.ok && data?.task) {
-          setTasks((prev) => [data.task, ...prev.filter((t) => t.id !== data.task.id)]);
+          setTasks((prev) => [
+            data.task,
+            ...prev.filter((t) => t.id !== data.task.id && t.id !== tempTaskId),
+          ]);
           setSelectedTaskId(data.task.id);
           window.requestAnimationFrame(() => {
             scrollEndRef.current?.scrollIntoView({ behavior: 'smooth' });
           });
         } else {
+          setTasks((prev) => prev.filter((t) => t.id !== tempTaskId));
+          setSelectedTaskId(null);
           pushToast(data?.message || 'Không thể gửi nhiệm vụ lúc này.', 'error');
         }
       } catch {
+        setTasks((prev) => prev.filter((t) => t.id !== tempTaskId));
+        setSelectedTaskId(null);
         pushToast('Không thể kết nối máy chủ để tạo nhiệm vụ.', 'error');
       } finally {
         setTaskSubmitting(false);
       }
     },
-    [buildTaskHeaders, inputText, pushToast, taskSubmitting]
+    [aiPrefs.memoryEnabled, buildTaskHeaders, currentUser?.id, inputText, pushToast, taskSubmitting]
   );
 
   const displayedTasks = useMemo(() => {
@@ -2847,7 +2928,7 @@ export function TamiAiPage() {
             /* Nhiệm vụ rendered inside the exact same chat window (Video 00:30 - 01:12) */
             displayedTasks.length === 0 ? (
               <div className="min-h-full max-w-xl mx-auto flex flex-col items-center justify-center text-center py-6 gap-4">
-                <TamiSparkIcon size={58} animated />
+                <TamiAiCircularLogo size={64} />
                 <div className="space-y-1.5">
                   <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
                     {firstName} ơi, tôi có thể giúp gì?
@@ -2893,7 +2974,7 @@ export function TamiAiPage() {
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ duration: 0.35 }}
               >
-                <TamiSparkIcon size={62} animated />
+                <TamiAiCircularLogo size={64} />
               </motion.div>
 
               <motion.div
@@ -3294,41 +3375,45 @@ export function TamiAiPage() {
           )}
         </main>
 
-        {/* Bottom Composer — Strictly Sequential Above-Input Toggle (`Chat` | `Nhiệm vụ`) */}
-        <footer className="relative z-20 shrink-0 px-3 sm:px-6 pt-2 pb-[calc(env(safe-area-inset-bottom,0px)+12px)] bg-gradient-to-t from-[#0c0705] via-[#0c0705]/92 to-transparent space-y-2.5">
-          {/* Clean Two-Word Toggle strictly ABOVE the input pill (never overlapping it) */}
-          <div className="max-w-3xl mx-auto flex items-center justify-center">
-            <div className="inline-flex items-center gap-1 p-1 rounded-full bg-white/[0.06] border border-orange-300/18 backdrop-blur-md">
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveView('chat');
-                  setAiSection('chat');
-                }}
-                className={`h-8 px-4 rounded-full text-[13px] font-semibold whitespace-nowrap transition-all ${
-                  aiSection === 'chat'
-                    ? 'bg-gradient-to-r from-red-500 via-orange-500 to-amber-400 text-[#1a0905] shadow-[0_0_16px_rgba(249,115,22,0.38)]'
-                    : 'text-orange-100/75 hover:text-white'
-                }`}
-              >
-                Chat
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveView('chat');
-                  setAiSection('tasks');
-                }}
-                className={`h-8 px-4 rounded-full text-[13px] font-semibold whitespace-nowrap transition-all ${
-                  aiSection === 'tasks'
-                    ? 'bg-gradient-to-r from-red-500 via-orange-500 to-amber-400 text-[#1a0905] shadow-[0_0_16px_rgba(249,115,22,0.38)]'
-                    : 'text-orange-100/75 hover:text-white'
-                }`}
-              >
-                Nhiệm vụ
-              </button>
-            </div>
-          </div>
+        {/* Bottom Composer — Clean bar with NO tall dimming overlay; switcher only shown on empty state */}
+        <footer className="relative z-20 shrink-0 px-3 sm:px-6 pt-1.5 pb-[calc(env(safe-area-inset-bottom,0px)+12px)] space-y-2">
+          {activeView === 'chat' &&
+            (aiSection === 'chat'
+              ? messages.length === 0
+              : !selectedTaskId && !taskSubmitting && displayedTasks.length === 0) && (
+              <div className="max-w-3xl mx-auto flex items-center justify-center">
+                <div className="inline-flex items-center gap-1 p-1 rounded-full bg-white/[0.06] border border-orange-300/18">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveView('chat');
+                      setAiSection('chat');
+                    }}
+                    className={`h-8 px-4 rounded-full text-[13px] font-semibold whitespace-nowrap transition-all ${
+                      aiSection === 'chat'
+                        ? 'bg-gradient-to-r from-red-500 via-orange-500 to-amber-400 text-[#1a0905] shadow-[0_0_16px_rgba(249,115,22,0.38)]'
+                        : 'text-orange-100/75 hover:text-white'
+                    }`}
+                  >
+                    Chat
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveView('chat');
+                      setAiSection('tasks');
+                    }}
+                    className={`h-8 px-4 rounded-full text-[13px] font-semibold whitespace-nowrap transition-all ${
+                      aiSection === 'tasks'
+                        ? 'bg-gradient-to-r from-red-500 via-orange-500 to-amber-400 text-[#1a0905] shadow-[0_0_16px_rgba(249,115,22,0.38)]'
+                        : 'text-orange-100/75 hover:text-white'
+                    }`}
+                  >
+                    Nhiệm vụ
+                  </button>
+                </div>
+              </div>
+            )}
 
           <div className="max-w-3xl mx-auto space-y-2">
             {(attachments.length > 0 || imageGenMode) && (

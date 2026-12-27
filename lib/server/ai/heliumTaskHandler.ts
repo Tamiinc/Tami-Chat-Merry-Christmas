@@ -1,10 +1,10 @@
 import type { Request, Response } from 'express';
 import {
   createHeliumTask,
+  createHeliumTaskAndWait,
   listUserHeliumTasks,
   getHeliumTaskById,
   deleteHeliumTask,
-  type HeliumServerTask,
 } from './heliumTaskRunner.js';
 import {
   verifyFirebaseIdToken,
@@ -13,6 +13,10 @@ import {
   mapCaughtServerError,
   safeParseJsonObject,
 } from '../firebaseServer.js';
+
+const isServerlessEnv = Boolean(
+  process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME
+);
 
 async function resolveUserFromRequest(req: Request): Promise<{ uid: string; email?: string }> {
   const authHeader = req.headers.authorization;
@@ -24,29 +28,38 @@ async function resolveUserFromRequest(req: Request): Promise<{ uid: string; emai
         return { uid: verified.uid, email: verified.email };
       }
     } catch {
-      // Token expired or invalid, fallback to client id header if present
+      // Fallback to client id header if token expired or guest
     }
   }
 
-  // Support client-supplied UID header or query for guest / unauthenticated sessions
-  const uidHeader = (req.headers['x-user-id'] || req.query.uid) as string | undefined;
+  const rawUid = req.headers['x-user-id'] || req.query?.uid;
+  const uidHeader = Array.isArray(rawUid) ? rawUid[0] : rawUid;
   if (uidHeader && typeof uidHeader === 'string' && uidHeader.trim().length > 0) {
     return { uid: uidHeader.trim() };
   }
 
-  // Default guest session so ALL users (free, pro, unauthenticated) can run tasks
   return { uid: 'guest-account' };
 }
 
-export async function handleHeliumTasksRequest(req: Request, res: Response): Promise<void> {
-  const method = req.method.toUpperCase();
-  const urlPath = req.path || '';
-  const user = await resolveUserFromRequest(req);
-
-  // Extract ID if URL has format /api/ai/tasks/:id
+function extractTaskIdFromRequest(req: Request): string | undefined {
+  const rawQueryId = req.query?.id;
+  const qId = Array.isArray(rawQueryId) ? rawQueryId[0] : rawQueryId;
+  if (typeof qId === 'string' && qId.trim().length > 0) {
+    return qId.trim();
+  }
+  const urlPath = (req.path || req.url || '').split('?')[0] || '';
   const pathParts = urlPath.split('/').filter(Boolean);
   const tasksIndex = pathParts.indexOf('tasks');
-  const taskId = tasksIndex !== -1 && pathParts[tasksIndex + 1] ? pathParts[tasksIndex + 1] : undefined;
+  if (tasksIndex !== -1 && pathParts[tasksIndex + 1]) {
+    return pathParts[tasksIndex + 1];
+  }
+  return undefined;
+}
+
+export async function handleHeliumTasksRequest(req: Request, res: Response): Promise<void> {
+  const method = (req.method || 'GET').toUpperCase();
+  const user = await resolveUserFromRequest(req);
+  const taskId = extractTaskIdFromRequest(req);
 
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
@@ -60,7 +73,7 @@ export async function handleHeliumTasksRequest(req: Request, res: Response): Pro
             ok: false,
             vatCode: 'VAT-404',
             error: 'TASK_NOT_FOUND',
-            message: `Không tìm thấy tác vụ [${taskId}].`,
+            message: `Không tìm thấy nhiệm vụ [${taskId}].`,
           });
           res.status(resp.statusCode).send(resp.body);
           return;
@@ -74,7 +87,6 @@ export async function handleHeliumTasksRequest(req: Request, res: Response): Pro
         return;
       }
 
-      // List all tasks for this user
       const tasks = listUserHeliumTasks(user.uid);
       const resp = createJsonResponse(200, {
         ok: true,
@@ -89,30 +101,48 @@ export async function handleHeliumTasksRequest(req: Request, res: Response): Pro
       const body = safeParseJsonObject(req.body);
       const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
       const title = typeof body.title === 'string' ? body.title.trim() : undefined;
+      const memoryContext =
+        typeof body.memoryContext === 'string' ? body.memoryContext.trim().slice(0, 1200) : undefined;
 
       if (!prompt) {
         const resp = createJsonResponse(400, {
           ok: false,
           vatCode: 'VAT-400',
           error: 'EMPTY_TASK_PROMPT',
-          message: 'Nội dung tác vụ không được để trống.',
+          message: 'Nội dung nhiệm vụ không được để trống.',
         });
         res.status(resp.statusCode).send(resp.body);
         return;
       }
 
-      const newTask = createHeliumTask({
-        uid: user.uid,
-        userEmail: user.email,
-        prompt,
-        title,
-      });
+      // Run synchronously on Vercel serverless so the function does not freeze mid-task
+      const wantsSync = isServerlessEnv || body.sync === true || req.query?.sync === '1';
+      const task = wantsSync
+        ? await createHeliumTaskAndWait({
+            uid: user.uid,
+            userEmail: user.email,
+            prompt,
+            title,
+            memoryContext,
+          })
+        : createHeliumTask({
+            uid: user.uid,
+            userEmail: user.email,
+            prompt,
+            title,
+            memoryContext,
+          });
 
       const resp = createJsonResponse(200, {
-        ok: true,
-        vatCode: 'VAT-200',
-        task: newTask,
-        message: 'Tác vụ Helium đã được khởi tạo và đang thực thi ngầm trên máy chủ Tami.',
+        ok: task.status !== 'failed',
+        vatCode: task.status === 'failed' ? 'VAT-TASK-500' : 'VAT-200',
+        task,
+        message:
+          task.status === 'failed'
+            ? task.error || 'Không thể xử lý nhiệm vụ lúc này.'
+            : task.status === 'completed'
+              ? 'Nhiệm vụ đã hoàn tất.'
+              : 'Nhiệm vụ đã được khởi tạo và đang thực thi.',
       });
       res.status(resp.statusCode).send(resp.body);
       return;
@@ -124,7 +154,7 @@ export async function handleHeliumTasksRequest(req: Request, res: Response): Pro
           ok: false,
           vatCode: 'VAT-400',
           error: 'TASK_ID_REQUIRED',
-          message: 'Vui lòng cung cấp mã tác vụ cần xóa.',
+          message: 'Vui lòng cung cấp mã nhiệm vụ cần xóa.',
         });
         res.status(resp.statusCode).send(resp.body);
         return;
@@ -135,13 +165,12 @@ export async function handleHeliumTasksRequest(req: Request, res: Response): Pro
         ok: true,
         vatCode: 'VAT-200',
         deleted,
-        message: 'Đã xóa tác vụ thành công.',
+        message: 'Đã xóa nhiệm vụ thành công.',
       });
       res.status(resp.statusCode).send(resp.body);
       return;
     }
 
-    // Unsupported method
     const resp = createJsonResponse(405, {
       ok: false,
       vatCode: 'VAT-405',
@@ -154,7 +183,7 @@ export async function handleHeliumTasksRequest(req: Request, res: Response): Pro
       requestId: createRequestId(),
       event: 'helium_task_handler_error',
       defaultError: 'HELIUM_TASK_HANDLER_ERROR',
-      defaultMessage: 'Lỗi xử lý tác vụ trên máy chủ.',
+      defaultMessage: 'Lỗi xử lý nhiệm vụ trên máy chủ.',
     });
     res.status(resp.statusCode).send(resp.body);
   }
