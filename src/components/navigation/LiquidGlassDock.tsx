@@ -1,4 +1,8 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  DockWebGLSurface,
+  type DockWebGLSurfaceHandle,
+} from '@/src/components/navigation/DockWebGLSurface';
 import { useAppState } from '@/src/context/AppStateContext';
 import { useLanguage } from '@/src/context/LanguageContext';
 import { useTheme } from '@/src/context/ThemeContext';
@@ -21,6 +25,8 @@ interface TabSlotMetric {
   center: number;
 }
 
+const DOCK_WEBGL_PAD = 44;
+
 function DockSvgIcon({ children }: { children: React.ReactNode }) {
   return (
     <svg
@@ -32,7 +38,7 @@ function DockSvgIcon({ children }: { children: React.ReactNode }) {
       strokeWidth={1.95}
       strokeLinecap="round"
       strokeLinejoin="round"
-      className="tami-dock-svg shrink-0"
+      className="dock-tab-svg shrink-0"
       aria-hidden="true"
     >
       {children}
@@ -52,9 +58,10 @@ export function LiquidGlassDock() {
   const { theme } = useTheme();
   const isDark = theme === 'dark' || theme === 'night' || route === 'chat' || route === 'profile';
 
-  const barRef = useRef<HTMLElement | null>(null);
-  const lensRef = useRef<HTMLDivElement | null>(null);
+  const shellRef = useRef<HTMLElement | null>(null);
+  const pillRef = useRef<HTMLDivElement | null>(null);
   const rowRef = useRef<HTMLDivElement | null>(null);
+  const surfaceRef = useRef<DockWebGLSurfaceHandle | null>(null);
   const itemRefs = useRef<Record<DockTabId, HTMLButtonElement | null>>({
     chat: null,
     ai: null,
@@ -62,14 +69,17 @@ export function LiquidGlassDock() {
     settings: null,
   });
 
-  const [isDragging, setIsDragging] = useState(false);
+  const [pillWidth, setPillWidth] = useState(86);
   const [isHeld, setIsHeld] = useState(false);
-  const [isLensRaised, setIsLensRaised] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+  const [isLensActive, setIsLensActive] = useState(false);
   const [dragHoverTab, setDragHoverTab] = useState<DockTabId | null>(null);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+  const [webGLReady, setWebGLReady] = useState(true);
 
   const slotsCacheRef = useRef<TabSlotMetric[]>([]);
   const hasPositionedRef = useRef(false);
+  const heightRef = useRef(58);
   const routeRef = useRef<RouteId>(route);
   const navigateRef = useRef(navigate);
   routeRef.current = route;
@@ -90,12 +100,13 @@ export function LiquidGlassDock() {
     x: 48,
     vx: 0,
     targetX: 48,
-    width: 82,
-    targetWidth: 82,
-    lens: 0,
-    targetLens: 0,
-    visible: true,
+    restX: 48,
+    restWidth: 86,
+    targetRestWidth: 86,
+    lensActive: 0,
+    targetLensActive: 0,
     tapGliding: false,
+    showRest: true,
     rafId: null as number | null,
     lastTime: 0,
   });
@@ -104,12 +115,12 @@ export function LiquidGlassDock() {
     if (typeof window === 'undefined' || !window.matchMedia) return;
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
     setPrefersReducedMotion(mq.matches);
-    const onChange = (e: MediaQueryListEvent) => setPrefersReducedMotion(e.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
+    const onChangeMq = (e: MediaQueryListEvent) => setPrefersReducedMotion(e.matches);
+    mq.addEventListener('change', onChangeMq);
+    return () => mq.removeEventListener('change', onChangeMq);
   }, []);
 
-  // Keep the exact original 4 icons & labels
+  // Exact original 4 dock icons & labels
   const tabs: DockTabConfig[] = useMemo(
     () => [
       {
@@ -133,7 +144,7 @@ export function LiquidGlassDock() {
                 '/assets/aistudio/49c0bafb-69f9-4862-834e-dd856b2b79fa_632c9e01.png';
             }}
             alt=""
-            className="tami-dock-ai-img w-[21px] h-[21px] object-contain shrink-0"
+            className="dock-tab-ai-img w-[21px] h-[21px] object-contain shrink-0"
             draggable={false}
           />
         ),
@@ -141,9 +152,7 @@ export function LiquidGlassDock() {
       {
         id: 'calls',
         label: dict.nav.calls,
-        renderIcon: () => (
-          <SolidPhoneSvgIcon size={18} className="tami-dock-svg" />
-        ),
+        renderIcon: () => <SolidPhoneSvgIcon size={18} className="dock-tab-svg" />,
       },
       {
         id: 'settings',
@@ -164,22 +173,26 @@ export function LiquidGlassDock() {
 
   const activeDockTab: DockTabId | null = dragHoverTab ?? (isDockRoute(route) ? route : null);
 
-  // Measure unscaled slot coordinates safely (called only on mount, resize, route change, pointerdown)
+  // Measure unscaled slot coordinates safely; never cache zero-width hidden layout
   const measureSlots = useCallback((): TabSlotMetric[] => {
-    const barEl = barRef.current;
-    if (!barEl) return [];
+    const shell = shellRef.current;
+    if (!shell) return [];
     const rowEl = rowRef.current;
-    const prevBarTransform = barEl.style.transform;
     const prevRowTransform = rowEl ? rowEl.style.transform : '';
-    if (prevBarTransform) barEl.style.transform = '';
     if (rowEl && prevRowTransform) rowEl.style.transform = '';
 
-    const barRect = barEl.getBoundingClientRect();
+    const shellRect = shell.getBoundingClientRect();
+    if (shellRect.width < 40 || shellRect.height < 20) {
+      if (rowEl && prevRowTransform) rowEl.style.transform = prevRowTransform;
+      return [];
+    }
+
+    heightRef.current = shell.offsetHeight || Math.round(shellRect.height) || 58;
     const slots = tabs.map((tab) => {
       const btn = itemRefs.current[tab.id];
       if (!btn) return { id: tab.id, left: 4, width: 78, center: 43 };
       const r = btn.getBoundingClientRect();
-      const left = r.left - barRect.left;
+      const left = r.left - shellRect.left;
       return {
         id: tab.id,
         left,
@@ -188,53 +201,64 @@ export function LiquidGlassDock() {
       };
     });
 
-    if (prevBarTransform) barEl.style.transform = prevBarTransform;
     if (rowEl && prevRowTransform) rowEl.style.transform = prevRowTransform;
 
     slotsCacheRef.current = slots;
     return slots;
   }, [tabs]);
 
-  // Pure GPU transform + CSS variable painter (ZERO layout reflow, 120 FPS capable)
-  const paintFrame = useCallback(() => {
+  // Unified single-coordinate painter shared with DockWebGLSurface (same engine as LiquidGlassWebGLSwitcher)
+  const applyOptics = useCallback(() => {
     const s = springRef.current;
-    const lensEl = lensRef.current;
-    const barEl = barRef.current;
+    const dockH = heightRef.current || 58;
+    const restH = Math.max(24, dockH - 8);
+    const restW = Math.max(40, s.restWidth);
+
+    // Balanced overflowing lens on hold/drag/tap-glide (~12% wider, ~24% taller than capsule)
+    const raisedW = restW * 1.12;
+    const raisedH = dockH * 1.24;
+    const stretch = Math.min(10, Math.abs(s.vx) * 0.012);
+
+    const lensW = restW + (raisedW - restW) * s.lensActive + stretch;
+    const lensH = restH + (raisedH - restH) * s.lensActive - stretch * 0.3;
+
+    // Lock single coordinate invariant: resting pill & raised lens never split into two pills
+    s.restX = s.x;
+
+    surfaceRef.current?.syncOptics({
+      lensCenterX: s.x,
+      lensWidth: lensW,
+      lensHeight: lensH,
+      lensActive: s.lensActive,
+      restX: s.x,
+      restWidth: restW,
+      restHeight: restH,
+      showRest: s.showRest,
+      velocity: s.vx,
+    });
+
     const rowEl = rowRef.current;
-
-    const stretch = Math.min(0.14, Math.abs(s.vx) * 0.00018);
-    const squishY = stretch * 0.38;
-
-    // Single unified overflowing Liquid Glass lens:
-    // - At s.lens = 0: fits cleanly inside the dock capsule
-    // - At s.lens = 1: lifts & overflows boldly above and below the dock capsule
-    const sx = 1 + s.lens * 0.14 + stretch;
-    const sy = 1 + s.lens * 0.36 - squishY;
-    const left = s.x - s.width * 0.5;
-    const tiltDeg = 112 + Math.max(-42, Math.min(42, s.vx * 0.032));
-
-    if (lensEl) {
-      lensEl.style.opacity = s.visible ? '1' : '0';
-      lensEl.style.width = `${s.width.toFixed(1)}px`;
-      lensEl.style.transform = `translate3d(${left.toFixed(2)}px, 0, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
-      lensEl.style.setProperty('--lens-lift', s.lens.toFixed(3));
-      lensEl.style.setProperty('--lens-angle', `${tiltDeg.toFixed(1)}deg`);
-    }
-
-    // Drive subtle breath-in shrink on the ::before shell via --lens-lift so the outer bar
-    // never creates a backdrop-filter root that would clip or freeze the lens refraction
-    if (barEl) {
-      barEl.style.setProperty('--lens-lift', s.lens.toFixed(3));
-    }
-
     if (rowEl) {
-      const rx = 1 - s.lens * 0.015;
-      const ry = 1 - s.lens * 0.025;
+      const breathX = 1 - s.lensActive * 0.035;
+      const breathY = 1 - s.lensActive * 0.06;
       rowEl.style.transform =
-        s.lens > 0.001 ? `scale(${rx.toFixed(4)}, ${ry.toFixed(4)})` : '';
+        s.lensActive > 0.001 ? `scale(${breathX.toFixed(4)}, ${breathY.toFixed(4)})` : '';
+      rowEl.style.setProperty('--lens-lift', s.lensActive.toFixed(3));
     }
 
-    // Smooth real-time color, stroke, scale & glow reveal as the pill touches each tab
+    // Keep fallback pill synced strictly when WebGL is unavailable
+    const pillEl = pillRef.current;
+    if (pillEl) {
+      const left = s.x - restW * 0.5;
+      const sx = 1 + s.lensActive * 0.08 + Math.min(0.06, Math.abs(s.vx) / 2400);
+      const sy = 1 + s.lensActive * 0.22 - Math.min(0.04, Math.abs(s.vx) / 4200);
+      pillEl.style.opacity = s.showRest ? '1' : '0';
+      pillEl.style.width = `${restW.toFixed(1)}px`;
+      pillEl.style.transform = `translate3d(${left.toFixed(2)}px, 0, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
+      pillEl.style.setProperty('--dock-lens-pulse', s.lensActive.toFixed(3));
+    }
+
+    // Frame-locked smooth gradual tab color/opacity/scale reveal as the lens touches each tab
     const slots = slotsCacheRef.current;
     for (let i = 0; i < slots.length; i++) {
       const slot = slots[i];
@@ -248,7 +272,7 @@ export function LiquidGlassDock() {
     }
   }, []);
 
-  const stopSpring = useCallback(() => {
+  const stopSpringLoop = useCallback(() => {
     if (springRef.current.rafId !== null) {
       window.cancelAnimationFrame(springRef.current.rafId);
       springRef.current.rafId = null;
@@ -256,76 +280,77 @@ export function LiquidGlassDock() {
     }
   }, []);
 
-  const startSpring = useCallback(() => {
+  const runSpringLoop = useCallback(() => {
     if (springRef.current.rafId !== null) return;
-    const step = (now: number) => {
+    const tick = (now: number) => {
       const s = springRef.current;
       if (!s.lastTime) s.lastTime = now;
-      const dt = Math.min(0.032, Math.max(0.001, (now - s.lastTime) / 1000));
+      const dt = Math.min(0.032, Math.max(0.002, (now - s.lastTime) / 1000));
       s.lastTime = now;
 
       if (prefersReducedMotion) {
         s.x = s.targetX;
         s.vx = 0;
-        s.width = s.targetWidth;
-        s.lens = s.targetLens;
+        s.restX = s.targetX;
+        s.restWidth = s.targetRestWidth;
+        s.lensActive = s.targetLensActive;
         s.tapGliding = false;
+        setIsLensActive(s.lensActive > 0.05);
+        applyOptics();
         s.rafId = null;
         s.lastTime = 0;
-        setIsLensRaised(s.lens > 0.06);
-        paintFrame();
         return;
       }
 
-      // Critically-tuned snappy spring physics (zero rubbery delay, silky at 60/90/120Hz)
-      const stiffness = dragRef.current.active ? 540 : 320;
-      const damping = dragRef.current.active ? 34 : 25;
+      const stiffness = dragRef.current.active ? 500 : 290;
+      const damping = dragRef.current.active ? 32 : 24;
       const ax = (s.targetX - s.x) * stiffness - s.vx * damping;
       s.vx += ax * dt;
       s.x += s.vx * dt;
+      s.restX = s.x;
 
       const wLerp = 1 - Math.exp(-20 * dt);
-      s.width += (s.targetWidth - s.width) * wLerp;
+      s.restWidth += (s.targetRestWidth - s.restWidth) * wLerp;
 
-      if (s.tapGliding && Math.abs(s.targetX - s.x) < 16) {
+      if (s.tapGliding && Math.abs(s.targetX - s.x) < 14) {
         s.tapGliding = false;
-        s.targetLens = 0;
+        s.targetLensActive = 0;
       }
 
-      const lSpeed = s.targetLens > s.lens ? 26 : 16;
-      const lLerp = 1 - Math.exp(-lSpeed * dt);
-      s.lens += (s.targetLens - s.lens) * lLerp;
-      if (Math.abs(s.targetLens - s.lens) < 0.004 && s.targetLens === 0) {
-        s.lens = 0;
+      const lLerp = 1 - Math.exp((s.targetLensActive > s.lensActive ? -25 : -18) * dt);
+      s.lensActive += (s.targetLensActive - s.lensActive) * lLerp;
+      if (Math.abs(s.targetLensActive - s.lensActive) < 0.004 && s.targetLensActive === 0) {
+        s.lensActive = 0;
       }
 
-      const raised = s.lens > 0.08 || s.targetLens > 0.08;
-      setIsLensRaised((prev) => (prev === raised ? prev : raised));
+      const activeNow = s.lensActive > 0.08 || s.targetLensActive > 0.08;
+      setIsLensActive((prev) => (prev === activeNow ? prev : activeNow));
 
-      paintFrame();
+      applyOptics();
 
       const settled =
         !dragRef.current.active &&
         Math.abs(s.targetX - s.x) < 0.08 &&
         Math.abs(s.vx) < 0.25 &&
-        Math.abs(s.targetWidth - s.width) < 0.1 &&
-        Math.abs(s.targetLens - s.lens) < 0.004;
+        Math.abs(s.targetRestWidth - s.restWidth) < 0.1 &&
+        Math.abs(s.targetLensActive - s.lensActive) < 0.005;
 
       if (!settled) {
-        s.rafId = window.requestAnimationFrame(step);
+        s.rafId = window.requestAnimationFrame(tick);
       } else {
         s.x = s.targetX;
         s.vx = 0;
-        s.width = s.targetWidth;
-        s.lens = s.targetLens;
+        s.restX = s.targetX;
+        s.restWidth = s.targetRestWidth;
+        s.lensActive = s.targetLensActive;
+        setIsLensActive(s.lensActive > 0.08);
+        applyOptics();
         s.rafId = null;
         s.lastTime = 0;
-        setIsLensRaised(s.lens > 0.08);
-        paintFrame();
       }
     };
-    springRef.current.rafId = window.requestAnimationFrame(step);
-  }, [paintFrame, prefersReducedMotion]);
+    springRef.current.rafId = window.requestAnimationFrame(tick);
+  }, [applyOptics, prefersReducedMotion]);
 
   const snapToTab = useCallback(
     (tabId: DockTabId | null, immediate = false) => {
@@ -334,41 +359,43 @@ export function LiquidGlassDock() {
       if (slots.length === 0) return;
 
       if (!tabId) {
-        s.visible = false;
-        paintFrame();
+        s.showRest = false;
+        applyOptics();
         return;
       }
 
       const slot = slots.find((item) => item.id === tabId);
       if (!slot) {
-        s.visible = false;
-        paintFrame();
+        s.showRest = false;
+        applyOptics();
         return;
       }
 
-      const dist = Math.abs(slot.center - s.x);
-      s.visible = true;
-      s.targetWidth = slot.width;
+      const distMoved = Math.abs(slot.center - s.x);
+      s.showRest = true;
+      s.targetRestWidth = slot.width;
+      setPillWidth(slot.width);
       s.targetX = slot.center;
 
       if (immediate || prefersReducedMotion) {
         s.x = slot.center;
         s.vx = 0;
-        s.width = slot.width;
-        s.lens = 0;
-        s.targetLens = 0;
+        s.restX = slot.center;
+        s.restWidth = slot.width;
+        s.lensActive = 0;
+        s.targetLensActive = 0;
         s.tapGliding = false;
-        setIsLensRaised(false);
-        paintFrame();
+        setIsLensActive(false);
+        applyOptics();
       } else {
-        if (dist > 10) {
+        if (distMoved > 12) {
           s.tapGliding = true;
-          s.targetLens = 1;
+          s.targetLensActive = 1.0;
         }
-        startSpring();
+        runSpringLoop();
       }
     },
-    [measureSlots, paintFrame, prefersReducedMotion, startSpring]
+    [applyOptics, measureSlots, prefersReducedMotion, runSpringLoop]
   );
 
   useLayoutEffect(() => {
@@ -379,15 +406,15 @@ export function LiquidGlassDock() {
   }, [activeDockTab, snapToTab]);
 
   useEffect(() => {
-    const barEl = barRef.current;
-    if (!barEl) return;
+    const shell = shellRef.current;
+    if (!shell) return;
     const sync = () => {
       if (!dragRef.current.active && activeDockTab) {
         snapToTab(activeDockTab, true);
       }
     };
     const ro = new ResizeObserver(sync);
-    ro.observe(barEl);
+    ro.observe(shell);
     window.addEventListener('resize', sync, { passive: true });
     return () => {
       ro.disconnect();
@@ -402,42 +429,71 @@ export function LiquidGlassDock() {
     }
   }, [isChatSidebarCollapsed, activeDockTab, snapToTab]);
 
-  useEffect(() => () => stopSpring(), [stopSpring]);
+  // Safety reset so the lens can never get stuck raised or halfway between tabs on blur/hidden
+  useEffect(() => {
+    const resetStuckDrag = () => {
+      if (dragRef.current.active) {
+        dragRef.current.active = false;
+        dragRef.current.pointerId = -1;
+        setIsHeld(false);
+        setIsDragging(false);
+        setDragHoverTab(null);
+      }
+      const s = springRef.current;
+      s.tapGliding = false;
+      s.targetLensActive = 0;
+      const target = isDockRoute(routeRef.current) ? routeRef.current : null;
+      snapToTab(target, true);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') resetStuckDrag();
+    };
+    window.addEventListener('blur', resetStuckDrag);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('blur', resetStuckDrag);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [snapToTab]);
+
+  useEffect(() => () => stopSpringLoop(), [stopSpringLoop]);
 
   const findNearestSlot = (slots: TabSlotMetric[], centerX: number): TabSlotMetric | null => {
     if (slots.length === 0) return null;
-    let best = slots[0];
-    let minD = Infinity;
+    let nearest = slots[0];
+    let minDist = Infinity;
     for (let i = 0; i < slots.length; i++) {
       const d = Math.abs(slots[i].center - centerX);
-      if (d < minD) {
-        minD = d;
-        best = slots[i];
+      if (d < minDist) {
+        minDist = d;
+        nearest = slots[i];
       }
     }
-    return best;
+    return nearest;
   };
 
-  const clampDragX = (rawX: number, minC: number, maxC: number): number => {
-    if (rawX < minC) return minC + 10 * Math.tanh((rawX - minC) / 18);
-    if (rawX > maxC) return maxC + 10 * Math.tanh((rawX - maxC) / 18);
+  const clampDragCenter = (rawX: number, minCenter: number, maxCenter: number): number => {
+    if (rawX < minCenter) return minCenter + 8 * Math.tanh((rawX - minCenter) / 16);
+    if (rawX > maxCenter) return maxCenter + 8 * Math.tanh((rawX - maxCenter) / 16);
     return rawX;
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLElement>) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
-    const barEl = barRef.current;
-    if (!barEl) return;
+    const shell = shellRef.current;
+    if (!shell) return;
 
-    const barRect = barEl.getBoundingClientRect();
+    const shellRect = shell.getBoundingClientRect();
     const slots = measureSlots();
     if (slots.length === 0) return;
 
-    const minCenter = slots[0].center;
-    const maxCenter = slots[slots.length - 1].center;
     const targetEl = e.target as HTMLElement | null;
     const btn = targetEl?.closest?.('[data-dock-tab]') as HTMLElement | null;
     const downTabId = (btn?.getAttribute('data-dock-tab') as DockTabId | null) ?? null;
+
+    const minCenter = slots[0].center;
+    const maxCenter = slots[slots.length - 1].center;
+    const localX = clampDragCenter(e.clientX - shellRect.left, minCenter, maxCenter);
 
     dragRef.current = {
       active: true,
@@ -452,14 +508,14 @@ export function LiquidGlassDock() {
 
     const s = springRef.current;
     s.tapGliding = false;
-    s.visible = true;
-    s.targetX = clampDragX(e.clientX - barRect.left, minCenter, maxCenter);
-    s.targetLens = prefersReducedMotion ? 0 : 1;
+    s.showRest = true;
+    s.targetX = localX;
+    s.targetLensActive = prefersReducedMotion ? 0 : 1.0;
 
     if (downTabId) setDragHoverTab(downTabId);
     setIsHeld(true);
     setIsDragging(false);
-    setIsLensRaised(!prefersReducedMotion);
+    setIsLensActive(!prefersReducedMotion);
 
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -467,34 +523,34 @@ export function LiquidGlassDock() {
       // Ignore environments without pointer capture
     }
 
-    startSpring();
+    runSpringLoop();
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLElement>) => {
     const d = dragRef.current;
     if (!d.active || d.pointerId !== e.pointerId) return;
-    const barEl = barRef.current;
-    if (!barEl) return;
+    const shell = shellRef.current;
+    if (!shell) return;
 
-    const barRect = barEl.getBoundingClientRect();
+    const shellRect = shell.getBoundingClientRect();
     if (Math.abs(e.clientX - d.startX) > 5 && !d.moved) {
       d.moved = true;
       setIsDragging(true);
     }
 
     const s = springRef.current;
-    s.targetX = clampDragX(e.clientX - barRect.left, d.minCenter, d.maxCenter);
-    s.targetLens = prefersReducedMotion ? 0 : 1;
+    s.targetX = clampDragCenter(e.clientX - shellRect.left, d.minCenter, d.maxCenter);
+    s.targetLensActive = prefersReducedMotion ? 0 : 1.0;
 
     if (d.moved) {
       const nearest = findNearestSlot(d.slots, s.x);
       if (nearest) setDragHoverTab(nearest.id);
     }
 
-    startSpring();
+    runSpringLoop();
   };
 
-  const handlePointerEnd = (e: React.PointerEvent<HTMLElement>, cancelled: boolean) => {
+  const finishInteraction = (e: React.PointerEvent<HTMLElement>, cancelled: boolean) => {
     const d = dragRef.current;
     if (!d.active || d.pointerId !== e.pointerId) return;
 
@@ -519,8 +575,8 @@ export function LiquidGlassDock() {
     const s = springRef.current;
     if (cancelled) {
       s.tapGliding = false;
-      s.targetLens = 0;
-      snapToTab(isDockRoute(routeRef.current) ? routeRef.current : 'chat');
+      s.targetLensActive = 0;
+      snapToTab(isDockRoute(routeRef.current) ? routeRef.current : null);
       return;
     }
 
@@ -535,26 +591,28 @@ export function LiquidGlassDock() {
     if (chosenTab) {
       const slot = slots.find((sl) => sl.id === chosenTab);
       if (slot) {
-        s.targetWidth = slot.width;
+        s.targetRestWidth = slot.width;
+        setPillWidth(slot.width);
         s.targetX = slot.center;
+
         const movedDist = Math.abs(e.clientX - d.startX);
-        if (movedDist < 10 && Math.abs(s.targetX - s.x) > 10 && !prefersReducedMotion) {
+        if (movedDist < 10 && Math.abs(s.targetX - s.x) > 12 && !prefersReducedMotion) {
           s.tapGliding = true;
-          s.targetLens = 1;
+          s.targetLensActive = 1.0;
         } else {
           s.tapGliding = false;
-          s.targetLens = 0;
+          s.targetLensActive = 0.0;
         }
       }
-      startSpring();
+      runSpringLoop();
 
       if (chosenTab !== routeRef.current) {
         navigateRef.current(chosenTab);
       }
     } else {
       s.tapGliding = false;
-      s.targetLens = 0;
-      startSpring();
+      s.targetLensActive = 0;
+      runSpringLoop();
     }
   };
 
@@ -565,6 +623,7 @@ export function LiquidGlassDock() {
     }
   };
 
+  const lensActiveClass = isHeld || isDragging || isLensActive;
   const hideOnMobileThread = route === 'chat' && isChatThreadOpen;
   const hideOnSidebarCollapsed = route === 'chat' && isChatSidebarCollapsed;
 
@@ -578,24 +637,53 @@ export function LiquidGlassDock() {
       <div className="tami-bottom-bar-inner">
         <nav
           id="tamiBottomDock"
-          ref={barRef}
+          ref={shellRef}
           aria-label="Primary Bottom Dock"
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
-          onPointerUp={(e) => handlePointerEnd(e, false)}
-          onPointerCancel={(e) => handlePointerEnd(e, true)}
-          className={`tami-dock-bar ${isDark ? 'is-dark' : 'is-light'} ${
-            isHeld || isDragging ? 'is-pressed' : ''
-          } ${isLensRaised ? 'is-lens-raised' : ''}`}
+          onPointerUp={(e) => finishInteraction(e, false)}
+          onPointerCancel={(e) => finishInteraction(e, true)}
+          onLostPointerCapture={(e) => finishInteraction(e, true)}
+          className={`liquid-dock-shell ${isDark ? 'is-tone-dark' : 'is-tone-light'} ${
+            webGLReady ? 'dock-webgl-active' : 'dock-webgl-fallback'
+          } ${isHeld ? 'dock-held' : ''} ${isDragging ? 'dock-dragging' : ''}`}
         >
-          {/* Single unified Liquid Glass pill that lifts & overflows cleanly on hold/drag/tap */}
-          <div ref={lensRef} className="tami-dock-lens" aria-hidden="true">
-            <span className="tami-dock-lens-rim" />
-            <span className="tami-dock-lens-crown" />
+          {/* Unified WebGL Optical Liquid Glass Stage — exact same engine as LiquidGlassWebGLSwitcher */}
+          <div
+            className="dock-webgl-stage"
+            style={{ inset: `-${DOCK_WEBGL_PAD}px` }}
+            aria-hidden="true"
+          >
+            <DockWebGLSurface
+              ref={surfaceRef}
+              isDark={isDark}
+              paddingPx={DOCK_WEBGL_PAD}
+              triggerKey={`${route}-${unreadChatsCount}-${isDark ? 'dark' : 'light'}-${
+                isChatSidebarCollapsed ? 'c' : 'o'
+              }`}
+              captureMode="bottom-dock"
+              excludeSelector="#tamiBottomDock"
+              onWebGLReadyChange={setWebGLReady}
+            />
           </div>
 
-          {/* Exact original 4 tab icons & labels */}
-          <div ref={rowRef} className="tami-dock-row">
+          {/* CSS Fallback Pill mounted ONLY when WebGL is genuinely unavailable */}
+          {!webGLReady && (
+            <div
+              id="dockSlidingPill"
+              ref={pillRef}
+              aria-hidden="true"
+              className={`tami-sliding-pill pill-webgl-fallback ${
+                lensActiveClass ? 'dock-lens-active' : ''
+              } ${isHeld ? 'dock-pill-held' : ''}`}
+              style={{ width: `${pillWidth}px` }}
+            >
+              <div className="dock-glass-edge-sheen" aria-hidden="true" />
+            </div>
+          )}
+
+          {/* Crisp Foreground Tab Items — exact original 4 icons & labels */}
+          <div ref={rowRef} className="dock-tabs-row">
             {tabs.map((tab) => {
               const isActive = activeDockTab === tab.id;
               return (
@@ -614,9 +702,9 @@ export function LiquidGlassDock() {
                       handleKeyNavigate(tab.id);
                     }
                   }}
-                  className={`tami-dock-tab ${isActive ? 'is-active' : ''}`}
+                  className={`dock-item ${isActive ? 'is-active' : ''}`}
                 >
-                  <span className="tami-dock-icon-wrap">
+                  <span className="dock-item-icon relative inline-flex items-center justify-center">
                     {tab.renderIcon()}
                     {typeof tab.badge === 'number' && tab.badge > 0 && (
                       <span className="dock-unread-badge">
@@ -624,7 +712,7 @@ export function LiquidGlassDock() {
                       </span>
                     )}
                   </span>
-                  <span className="tami-dock-label">{tab.label}</span>
+                  <span className="dock-item-label">{tab.label}</span>
                 </button>
               );
             })}

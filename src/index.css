@@ -961,379 +961,69 @@ html.dark .dock-item:hover:not(.is-active) .dock-item-icon {
 }
 
 /* =========================================================
-   NEW TAMI Bottom Dock — Single-Layer Optical Liquid Glass
-   (Completely isolated from legacy .liquid-dock-shell rules)
+   Bottom Dock Smooth Tab Reveal (Scoped to #tamiBottomDock)
+   Uses exact .liquid-dock-shell / WebGL engine as other bars,
+   adding frame-locked --tab-p gradual color/glow transitions.
    ========================================================= */
-.tami-dock-bar {
-  position: relative;
-  width: min(384px, calc(100vw - 24px));
-  max-width: 384px;
-  height: 58px;
-  padding: 4px;
-  border-radius: 9999px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  margin-inline: auto;
-  min-width: 0;
-  overflow: visible;
-  box-sizing: border-box;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-tap-highlight-color: transparent;
-  pointer-events: auto;
-  cursor: grab;
-  isolation: auto;
-  --lens-lift: 0;
-}
-
-.tami-dock-bar.is-pressed {
-  cursor: grabbing;
-}
-
-@media (min-width: 640px) {
-  .tami-dock-bar {
-    width: min(404px, 78vw);
-    max-width: 404px;
-    height: 60px;
-  }
-}
-
-@media (min-width: 1024px) {
-  .tami-bottom-bar-wrap.is-chat-desktop .tami-dock-bar {
-    width: min(344px, calc(100% - 14px));
-    max-width: 356px;
-  }
-}
-
-/* Outer crystal capsule surface on ::before so .tami-dock-lens refracts live page content */
-.tami-dock-bar::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  z-index: 0;
-  pointer-events: none;
-  transform-origin: center center;
-  transform: scale(
-    calc(1 - var(--lens-lift, 0) * 0.022),
-    calc(1 - var(--lens-lift, 0) * 0.05)
-  );
-  will-change: transform;
-  backdrop-filter: blur(18px) saturate(185%) contrast(1.04);
-  -webkit-backdrop-filter: blur(18px) saturate(185%) contrast(1.04);
-  transition: box-shadow 0.22s ease, border-color 0.22s ease;
-}
-
-html.tami-optics-svg .tami-dock-bar::before {
-  backdrop-filter: url(#tami-glass-optics-pill) blur(16px) saturate(190%) contrast(1.05);
-}
-
-.tami-dock-bar.is-dark::before {
-  background: linear-gradient(
-    180deg,
-    rgba(30, 34, 48, 0.62) 0%,
-    rgba(17, 20, 30, 0.72) 100%
-  );
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  box-shadow:
-    0 14px 36px rgba(0, 0, 0, 0.46),
-    0 2px 8px rgba(0, 0, 0, 0.24),
-    inset 0 1px 0 rgba(255, 255, 255, 0.34),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.12);
-}
-
-.tami-dock-bar.is-light::before {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.74) 0%,
-    rgba(244, 246, 252, 0.62) 100%
-  );
-  border: 1px solid rgba(255, 255, 255, 0.92);
-  box-shadow:
-    0 12px 32px rgba(15, 23, 42, 0.12),
-    0 2px 8px rgba(15, 23, 42, 0.06),
-    inset 0 1px 0 rgba(255, 255, 255, 0.98),
-    inset 0 -1px 0 rgba(15, 23, 42, 0.06);
-}
-
-/* Subtle top curved crystal highlight across the outer dock capsule */
-.tami-dock-bar::after {
-  content: '';
-  position: absolute;
-  left: 16px;
-  right: 16px;
-  top: 1px;
-  height: 44%;
-  border-radius: 9999px;
-  z-index: 1;
-  pointer-events: none;
-  transform-origin: center center;
-  transform: scale(
-    calc(1 - var(--lens-lift, 0) * 0.022),
-    calc(1 - var(--lens-lift, 0) * 0.05)
-  );
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.22) 0%,
-    rgba(255, 255, 255, 0) 100%
-  );
-  opacity: 0.45;
-}
-
-.tami-dock-bar.is-light::after {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.85) 0%,
-    rgba(255, 255, 255, 0) 100%
-  );
-  opacity: 0.65;
-}
-
-/* Single unified morphing & overflowing Liquid Glass pill */
-.tami-dock-lens {
-  position: absolute;
-  top: 4px;
-  bottom: 4px;
-  left: 0;
-  border-radius: 9999px;
-  z-index: 2;
-  pointer-events: none;
-  overflow: hidden;
-  transform-origin: center center;
-  will-change: transform, opacity;
-  --lens-lift: 0;
-  --lens-angle: 112deg;
-  transition:
-    opacity 0.16s ease,
-    background 0.20s ease,
-    border-color 0.20s ease,
-    box-shadow 0.22s ease;
-}
-
-.tami-dock-bar.is-dark .tami-dock-lens {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.18) 0%,
-    rgba(255, 255, 255, 0.08) 100%
-  );
-  border: 1px solid rgba(255, 255, 255, 0.40);
-  box-shadow:
-    0 6px 18px rgba(0, 0, 0, 0.34),
-    inset 0 1px 0 rgba(255, 255, 255, 0.56),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.18);
-  backdrop-filter: blur(8px) saturate(180%) brightness(1.04);
-  -webkit-backdrop-filter: blur(8px) saturate(180%) brightness(1.04);
-}
-
-.tami-dock-bar.is-light .tami-dock-lens {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.92) 0%,
-    rgba(248, 250, 252, 0.78) 100%
-  );
-  border: 1px solid rgba(255, 255, 255, 0.98);
-  box-shadow:
-    0 4px 14px rgba(15, 23, 42, 0.10),
-    inset 0 1px 0 rgba(255, 255, 255, 1),
-    inset 0 -1px 0 rgba(15, 23, 42, 0.05);
-  backdrop-filter: blur(6px) saturate(175%) brightness(1.02);
-  -webkit-backdrop-filter: blur(6px) saturate(175%) brightness(1.02);
-}
-
-html.tami-optics-svg .tami-dock-lens {
-  backdrop-filter: url(#tami-glass-optics-pill) blur(6px) saturate(185%) brightness(1.04);
-}
-
-/* Raised / overflowing magnifying glass lens state during hold, drag & tap-glide */
-.tami-dock-bar.is-dark.is-lens-raised .tami-dock-lens,
-.tami-dock-bar.is-dark.is-pressed .tami-dock-lens {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.14) 0%,
-    rgba(255, 255, 255, 0.03) 55%,
-    rgba(255, 255, 255, 0.10) 100%
-  );
-  border-color: rgba(255, 255, 255, 0.56);
-  box-shadow:
-    0 14px 32px rgba(0, 0, 0, 0.46),
-    0 0 0 0.5px rgba(255, 255, 255, 0.22),
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.72),
-    inset 0 -1.5px 0 rgba(255, 255, 255, 0.30);
-  backdrop-filter: blur(2px) saturate(210%) brightness(1.08) contrast(1.06);
-  -webkit-backdrop-filter: blur(2px) saturate(210%) brightness(1.08) contrast(1.06);
-}
-
-.tami-dock-bar.is-light.is-lens-raised .tami-dock-lens,
-.tami-dock-bar.is-light.is-pressed .tami-dock-lens {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.46) 0%,
-    rgba(255, 255, 255, 0.16) 55%,
-    rgba(255, 255, 255, 0.36) 100%
-  );
-  border-color: rgba(255, 255, 255, 0.98);
-  box-shadow:
-    0 14px 30px rgba(15, 23, 42, 0.18),
-    inset 0 1.5px 0 rgba(255, 255, 255, 1),
-    inset 0 -1.5px 0 rgba(255, 255, 255, 0.72);
-  backdrop-filter: blur(2px) saturate(200%) brightness(1.06) contrast(1.05);
-  -webkit-backdrop-filter: blur(2px) saturate(200%) brightness(1.06) contrast(1.05);
-}
-
-html.tami-optics-svg .tami-dock-bar.is-lens-raised .tami-dock-lens,
-html.tami-optics-svg .tami-dock-bar.is-pressed .tami-dock-lens {
-  backdrop-filter: url(#tami-glass-optics-pill-hold) blur(2px) saturate(210%) brightness(1.08) contrast(1.06);
-}
-
-/* Prismatic dispersion rim driven by drag velocity angle & lift */
-.tami-dock-lens-rim {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1.25px;
-  pointer-events: none;
-  opacity: calc(0.28 + var(--lens-lift, 0) * 0.62);
-  background: conic-gradient(
-    from var(--lens-angle, 112deg),
-    rgba(255, 255, 255, 0.92) 0deg,
-    rgba(186, 230, 253, 0.72) 72deg,
-    rgba(255, 255, 255, 0.20) 148deg,
-    rgba(221, 214, 254, 0.64) 228deg,
-    rgba(254, 215, 170, 0.42) 292deg,
-    rgba(255, 255, 255, 0.92) 360deg
-  );
-  -webkit-mask:
-    linear-gradient(#fff 0 0) content-box,
-    linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-}
-
-/* Convex top optical specular highlight inside the lens */
-.tami-dock-lens-crown {
-  position: absolute;
-  left: 10%;
-  right: 10%;
-  top: 2px;
-  height: 46%;
-  border-radius: 9999px;
-  pointer-events: none;
-  background: radial-gradient(
-    ellipse 85% 95% at 50% 0%,
-    rgba(255, 255, 255, 0.56) 0%,
-    rgba(255, 255, 255, 0.14) 55%,
-    rgba(255, 255, 255, 0) 100%
-  );
-  opacity: calc(0.28 + var(--lens-lift, 0) * 0.52);
-}
-
-.tami-dock-bar.is-light .tami-dock-lens-crown {
-  background: radial-gradient(
-    ellipse 85% 95% at 50% 0%,
-    rgba(255, 255, 255, 0.95) 0%,
-    rgba(255, 255, 255, 0.30) 58%,
-    rgba(255, 255, 255, 0) 100%
-  );
-  opacity: calc(0.45 + var(--lens-lift, 0) * 0.42);
-}
-
-/* Balanced 4-tab row above the lens */
-.tami-dock-row {
-  position: relative;
-  z-index: 5;
-  width: 100%;
-  height: 100%;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  align-items: center;
-  gap: 2px;
-  transform-origin: center center;
-  will-change: transform;
-}
-
-/* Tab button with instant frame-locked --tab-p color reveal (no lagging CSS transitions) */
-.tami-dock-tab {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  min-width: 0;
-  min-height: 44px;
-  padding: 4px 2px 5px;
-  border: none;
-  border-radius: 9999px;
-  background: transparent;
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  outline: none;
+#tamiBottomDock .dock-item {
   --tab-p: 0;
+  transition: none;
+  transform: scale(calc(1 + var(--tab-p, 0) * var(--lens-lift, 0) * 0.04));
+  transform-origin: center center;
 }
 
-.tami-dock-tab:focus-visible {
+#tamiBottomDock .dock-item:focus-visible {
   outline: 2px solid rgba(251, 146, 60, 0.85);
   outline-offset: -2px;
 }
 
-.tami-dock-bar.is-dark .tami-dock-tab {
-  color: color-mix(in srgb, #FFFFFF calc(var(--tab-p, 0) * 100%), #94a3b8);
+#tamiBottomDock .dock-tabs-row {
+  --lens-lift: 0;
 }
 
-.tami-dock-bar.is-light .tami-dock-tab {
-  color: color-mix(in srgb, #B91C1C calc(var(--tab-p, 0) * 100%), #64748b);
+#tamiBottomDock.is-tone-dark .dock-item,
+#tamiBottomDock.is-tone-dark .dock-item.is-active {
+  color: color-mix(in srgb, #FFFFFF calc(var(--tab-p, 0) * 100%), #9ca3af) !important;
 }
 
-.tami-dock-icon-wrap {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+#tamiBottomDock.is-tone-light .dock-item,
+#tamiBottomDock.is-tone-light .dock-item.is-active {
+  color: color-mix(in srgb, #B91C1C calc(var(--tab-p, 0) * 100%), #64748b) !important;
 }
 
-.tami-dock-svg {
-  opacity: calc(0.76 + var(--tab-p, 0) * 0.24);
-  transform: scale(calc(1 + var(--tab-p, 0) * 0.08));
-  transform-origin: center center;
+#tamiBottomDock .dock-item .dock-item-icon,
+#tamiBottomDock .dock-item.is-active .dock-item-icon {
+  transition: none;
+  opacity: calc(0.78 + var(--tab-p, 0) * 0.22);
+  transform: scale(calc(1 + var(--tab-p, 0) * 0.06));
+  color: inherit !important;
+  stroke: currentColor !important;
+  filter: none;
 }
 
-.tami-dock-bar.is-dark .tami-dock-svg {
-  filter: drop-shadow(0 0 calc(var(--tab-p, 0) * 6px) rgba(255, 255, 255, calc(var(--tab-p, 0) * 0.36)));
+#tamiBottomDock.is-tone-dark .dock-item .dock-tab-svg {
+  filter: drop-shadow(0 0 calc(var(--tab-p, 0) * 4px) rgba(255, 255, 255, calc(var(--tab-p, 0) * 0.28)));
 }
 
-.tami-dock-ai-img {
-  opacity: calc(0.45 + var(--tab-p, 0) * 0.55);
+#tamiBottomDock .dock-item .dock-tab-ai-img {
+  opacity: calc(0.50 + var(--tab-p, 0) * 0.50);
   filter:
-    grayscale(calc((1 - var(--tab-p, 0)) * 55%))
-    drop-shadow(0 0 calc(var(--tab-p, 0) * 7px) rgba(249, 115, 22, calc(var(--tab-p, 0) * 0.55)));
-  transform: scale(calc(0.95 + var(--tab-p, 0) * 0.16));
+    grayscale(calc((1 - var(--tab-p, 0)) * 58%))
+    drop-shadow(0 0 calc(var(--tab-p, 0) * 6px) rgba(249, 115, 22, calc(var(--tab-p, 0) * 0.48)));
+  transform: scale(calc(0.95 + var(--tab-p, 0) * 0.12));
   transform-origin: center center;
 }
 
-.tami-dock-label {
-  font-size: 9.5px;
-  font-weight: 600;
-  line-height: 1.15;
-  letter-spacing: -0.01em;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  opacity: calc(0.82 + var(--tab-p, 0) * 0.18);
+#tamiBottomDock .dock-item .dock-item-label,
+#tamiBottomDock .dock-item.is-active .dock-item-label {
+  transition: none;
+  color: inherit !important;
+  opacity: calc(0.84 + var(--tab-p, 0) * 0.16) !important;
+  font-weight: 600 !important;
 }
 
-.tami-dock-tab.is-active .tami-dock-label {
-  font-weight: 700;
-}
-
-@media (min-width: 640px) {
-  .tami-dock-label {
-    font-size: 10.5px;
-    letter-spacing: 0;
-  }
+#tamiBottomDock .dock-item.is-active .dock-item-label {
+  font-weight: 700 !important;
 }
 
 /* Active Dock Tab Text & Icon Contrast (Imperial Vermilion on Light Glass, Luminous Crystal White on Dark Glass) */
