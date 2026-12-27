@@ -77,10 +77,17 @@ export function LiquidGlassWebGLSwitcher<T extends string = string>({
 
   const hasPositionedRef = useRef(false);
   const heightRef = useRef(defaultHeight);
+  const slotsCacheRef = useRef<SlotMetric<T>[]>([]);
   const valueRef = useRef(value);
   const onChangeRef = useRef(onChange);
+  const optionsRef = useRef(options);
   valueRef.current = value;
   onChangeRef.current = onChange;
+  optionsRef.current = options;
+
+  const optionsKey = options
+    .map((o) => `${o.id}:${o.label}:${o.disabled ? 1 : 0}`)
+    .join('|');
 
   const dragRef = useRef({
     active: false,
@@ -122,9 +129,14 @@ export function LiquidGlassWebGLSwitcher<T extends string = string>({
   const measureSlots = useCallback((): SlotMetric<T>[] => {
     const shell = shellRef.current;
     if (!shell) return [];
+    const row = rowRef.current;
+    const prevTransform = row ? row.style.transform : '';
+    if (row && prevTransform) {
+      row.style.transform = '';
+    }
     const shellRect = shell.getBoundingClientRect();
     heightRef.current = shell.offsetHeight || Math.round(shellRect.height) || defaultHeight;
-    return options.map((opt) => {
+    const slots = optionsRef.current.map((opt) => {
       const btn = itemRefs.current[opt.id];
       if (!btn) {
         return { id: opt.id, left: 4, width: 96, center: 52, disabled: opt.disabled };
@@ -139,44 +151,66 @@ export function LiquidGlassWebGLSwitcher<T extends string = string>({
         disabled: opt.disabled,
       };
     });
-  }, [defaultHeight, options]);
+    if (row && prevTransform) {
+      row.style.transform = prevTransform;
+    }
+    slotsCacheRef.current = slots;
+    return slots;
+  }, [defaultHeight]);
 
   const applyOptics = useCallback(() => {
     const s = springRef.current;
     const dockH = heightRef.current || defaultHeight;
     const restH = Math.max(24, dockH - 8);
     const restW = Math.max(40, s.restWidth);
-    const raisedW = restW * 1.14;
-    const raisedH = dockH * 1.32;
-    const stretch = Math.min(12, Math.abs(s.vx) * 0.014);
+    const raisedW = restW * 1.12;
+    const raisedH = dockH * 1.24;
+    const stretch = Math.min(12, Math.abs(s.vx) * 0.012);
 
     const lensW = restW + (raisedW - restW) * s.lensActive + stretch;
-    const lensH = restH + (raisedH - restH) * s.lensActive - stretch * 0.35;
+    const lensH = restH + (raisedH - restH) * s.lensActive - stretch * 0.30;
+
+    // Unified single pill center (never split into two jelly pills)
+    s.restX = s.x;
 
     surfaceRef.current?.syncOptics({
       lensCenterX: s.x,
       lensWidth: lensW,
       lensHeight: lensH,
       lensActive: s.lensActive,
-      restX: s.restX,
+      restX: s.x,
       restWidth: restW,
       restHeight: restH,
       showRest: s.showRest,
       velocity: s.vx,
+      isInteracting: dragRef.current.active || s.rafId !== null,
     });
 
     if (rowRef.current) {
-      const breathX = 1 - s.lensActive * 0.05;
-      const breathY = 1 - s.lensActive * 0.09;
+      const breathX = 1 - s.lensActive * 0.03;
+      const breathY = 1 - s.lensActive * 0.045;
       rowRef.current.style.transform =
         s.lensActive > 0.001 ? `scale(${breathX.toFixed(4)}, ${breathY.toFixed(4)})` : '';
+    }
+
+    // Zero-reflow gradual color & scale interpolation using cached slot geometry
+    const slots = slotsCacheRef.current;
+    for (let i = 0; i < slots.length; i++) {
+      const slot = slots[i];
+      const btn = itemRefs.current[slot.id];
+      if (!btn) continue;
+      const dist = Math.abs(slot.center - s.x);
+      const span = Math.max(24, slot.width * 0.92);
+      const raw = Math.max(0, Math.min(1, 1 - dist / span));
+      const blend = raw * raw * (3 - 2 * raw);
+      btn.style.setProperty('--pill-blend', blend.toFixed(3));
     }
 
     const pillEl = pillRef.current;
     if (pillEl) {
       const left = s.x - restW * 0.5;
-      const sx = 1 + s.lensActive * 0.09 + Math.min(0.06, Math.abs(s.vx) / 2200);
-      const sy = 1 + s.lensActive * 0.20 - Math.min(0.04, Math.abs(s.vx) / 4000);
+      const sx = 1 + s.lensActive * 0.08 + Math.min(0.06, Math.abs(s.vx) / 2200);
+      const sy = 1 + s.lensActive * 0.16 - Math.min(0.04, Math.abs(s.vx) / 4000);
       pillEl.style.opacity = s.showRest ? '1' : '0';
       pillEl.style.width = `${restW.toFixed(1)}px`;
       pillEl.style.transform = `translate3d(${left.toFixed(2)}px, 0, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
@@ -242,20 +276,19 @@ export function LiquidGlassWebGLSwitcher<T extends string = string>({
         !dragRef.current.active &&
         Math.abs(s.targetX - s.x) < 0.08 &&
         Math.abs(s.vx) < 0.25 &&
-        Math.abs(s.targetLensActive - s.lensActive) < 0.005 &&
-        Math.abs(s.targetRestX - s.restX) < 0.08;
+        Math.abs(s.targetLensActive - s.lensActive) < 0.005;
 
       if (!settled) {
         s.rafId = window.requestAnimationFrame(tick);
       } else {
         s.x = s.targetX;
         s.vx = 0;
-        s.restX = s.targetRestX;
+        s.restX = s.targetX;
         s.lensActive = s.targetLensActive;
-        setIsLensActive(s.lensActive > 0.08);
-        applyOptics();
         s.rafId = null;
         s.lastTime = 0;
+        setIsLensActive(s.lensActive > 0.08);
+        applyOptics();
       }
     };
     springRef.current.rafId = window.requestAnimationFrame(tick);
@@ -301,7 +334,7 @@ export function LiquidGlassWebGLSwitcher<T extends string = string>({
       updateTargetForId(activeId, !hasPositionedRef.current);
       hasPositionedRef.current = true;
     }
-  }, [activeId, options, updateTargetForId]);
+  }, [activeId, optionsKey, updateTargetForId]);
 
   useEffect(() => {
     const shell = shellRef.current;
@@ -573,10 +606,9 @@ export function LiquidGlassWebGLSwitcher<T extends string = string>({
         />
       </div>
 
-      {/* CSS Fallback Pill if WebGL unavailable */}
+      {/* CSS Fallback Pill (only mounted if WebGL is truly unavailable) */}
       {!webGLReady && (
         <div
-          id="dockSlidingPill"
           ref={pillRef}
           aria-hidden="true"
           className={`tami-sliding-pill pill-webgl-fallback ${

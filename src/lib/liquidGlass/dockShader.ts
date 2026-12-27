@@ -8,18 +8,16 @@ export const DOCK_VERTEX_SHADER = `
 `;
 
 /**
- * Exact WebGL Optical Liquid Glass Shader ported from
- * Liquid_Glass_Dock___Ph_ng_th__nghi_m_kh_c_x_.html:
- * - Elevation ambient + contact soft shadows + glowing caustics bounce
- * - Full-bar transparent Liquid Glass (80% transparency) with 25-tap Gaussian blur,
- *   curved meniscus refraction, RGB chromatic dispersion, convex shading, Fresnel rim,
- *   outer hairline bevel & inner crystal groove
- * - Breath-in dock shrink when floating lens lifts
- * - Resting translucent pill behind the selected tab
- * - Raised floating Liquid Glass lens with 1.12x magnification, 5-tap spectral RGB
- *   dispersion, glossy Fresnel + warm iridescent rim, top specular glow, and hairline stroke
- * - Premultiplied alpha compositing so shadows, caustics & refracted glass sit seamlessly
- *   over the live DOM page behind the dock
+ * Unified Single-Pill Optical Liquid Glass Shader:
+ * - Elevation ambient + contact soft shadows + subtle caustic bounce
+ * - Full-bar transparent Liquid Glass with silky dual-ring blur, curved meniscus refraction,
+ *   RGB chromatic dispersion, convex depth shading, Fresnel rim & outer hairline bevel
+ * - ONE SINGLE morphing Liquid Glass pill centered at uLensCenter (no separate resting pill
+ *   vs raised lens — eliminates double-layer "two jelly" artifacts permanently):
+ *   - At uLensActive = 0: crisp translucent crystal capsule nestled inside the dock bar
+ *   - At uLensActive = 1: lifted high-curvature optical magnifying lens with strong meniscus
+ *     refraction, 5-tap spectral RGB dispersion, warm iridescent Fresnel rim & glossy crown
+ * - Premultiplied alpha compositing for seamless integration over live DOM content
  */
 export const DOCK_FRAGMENT_SHADER = `
   precision highp float;
@@ -32,18 +30,18 @@ export const DOCK_FRAGMENT_SHADER = `
   uniform vec4 uStripRect;      // captured backdrop strip in viewport CSS px (left, top, width, height)
   uniform vec4 uDockRect;       // dock capsule rect in canvas CSS px (x, y, w, h)
 
-  uniform vec2 uLensCenter;     // floating lens center in canvas CSS px
-  uniform vec2 uLensSize;       // floating lens size in canvas CSS px
-  uniform float uLensActive;    // 0..1
-  uniform float uRestX;         // resting pill center X in canvas CSS px
-  uniform vec2 uRestSize;       // resting pill size in canvas CSS px
-  uniform float uShowRest;      // 1.0 when a dock tab is active, else 0.0
-  uniform float uVelocity;      // horizontal spring velocity
+  uniform vec2 uLensCenter;     // unified pill/lens center in canvas CSS px
+  uniform vec2 uLensSize;       // unified pill/lens size in canvas CSS px
+  uniform float uLensActive;    // 0 = nestled capsule, 1 = lifted optical lens
+  uniform float uRestX;         // kept for uniform compatibility (unused)
+  uniform vec2 uRestSize;       // kept for uniform compatibility (unused)
+  uniform float uShowRest;      // 1.0 when a tab is selected/visible, else 0.0
+  uniform float uVelocity;      // horizontal spring velocity (px/s)
 
   uniform float uLightMode;     // 0.0 = dark theme, 1.0 = light theme
   uniform float uElevation;     // default 0.68
-  uniform float uRefraction;    // default 0.90
-  uniform float uBlur;          // default 0.35
+  uniform float uRefraction;    // default 0.92
+  uniform float uBlur;          // default 0.34
   uniform float uTransparency;  // default 0.80
 
   float sdRoundedBox(vec2 p, vec2 b, float r) {
@@ -64,7 +62,6 @@ export const DOCK_FRAGMENT_SHADER = `
     return uCanvasViewport.xy + (dockPos / max(uCanvasSize, vec2(1.0))) * uCanvasViewport.zw;
   }
 
-  // Pixel-accurate background sampling at any viewport pixel coordinate
   vec3 sampleBg(vec2 vpPos) {
     vec2 uv = (vpPos - uStripRect.xy) / max(uStripRect.zw, vec2(1.0));
     uv.y = 1.0 - uv.y;
@@ -98,20 +95,20 @@ export const DOCK_FRAGMENT_SHADER = `
     return mix(vec3(lum), c, amount);
   }
 
-  // Scene seen inside the raised Liquid Glass Lens (real refracted background + translucent dock tint & rim)
+  // Scene refracted inside the unified Liquid Glass pill/lens
   vec3 sampleSceneInsideLens(vec2 pos, vec2 dockCenter, vec2 dockHalf, float dockR, float blurPx) {
     vec2 vpPos = dockToViewport(pos);
-    vec3 bg = sampleBgBlurred(vpPos, blurPx * 0.45);
-    bg = saturateColor(bg, 1.25);
+    vec3 bg = sampleBgBlurred(vpPos, blurPx * 0.42);
+    bg = saturateColor(bg, 1.24);
 
     float dd = sdRoundedBox(pos - dockCenter, dockHalf, dockR);
     float insideDock = 1.0 - smoothstep(-1.2, 1.2, dd);
 
     vec3 glassTint = mix(vec3(0.11, 0.12, 0.16), vec3(0.96, 0.97, 1.0), uLightMode);
-    float tintStrength = (1.0 - uTransparency) * 0.65;
-    vec3 dockCol = mix(bg, glassTint, tintStrength * 0.72);
-    float dockEdge = smoothstep(-3.0, 0.0, dd) * insideDock;
-    dockCol += mix(vec3(0.18), vec3(0.28), uLightMode) * dockEdge * 0.35;
+    float tintStrength = (1.0 - uTransparency) * 0.62;
+    vec3 dockCol = mix(bg, glassTint, tintStrength * 0.68);
+    float dockEdge = smoothstep(-2.8, 0.0, dd) * insideDock;
+    dockCol += mix(vec3(0.16), vec3(0.26), uLightMode) * dockEdge * 0.30;
 
     return mix(bg, dockCol, insideDock);
   }
@@ -122,188 +119,186 @@ export const DOCK_FRAGMENT_SHADER = `
     vec2 baseDockHalf = uDockRect.zw * 0.5;
     vec2 dockCenter = uDockRect.xy + baseDockHalf;
 
-    // Proportional scale factor relative to the 108px-tall prototype capsule
+    // Proportional scale factor relative to the prototype capsule height
     float s = clamp(baseDockHalf.y / 54.0, 0.48, 1.0);
 
-    // Breath-in dock shrink when floating lens lifts
-    vec2 dockScale = vec2(mix(1.0, 0.91, uLensActive), mix(1.0, 0.86, uLensActive));
+    // Subtle breath-in shrink on the outer bar only while the lens lifts
+    float active = clamp(uLensActive, 0.0, 1.0);
+    vec2 dockScale = vec2(mix(1.0, 0.955, active), mix(1.0, 0.92, active));
     vec2 dockHalf = baseDockHalf * dockScale;
     float dockR = dockHalf.y;
 
     float dd = sdRoundedBox(pos - dockCenter, dockHalf, dockR);
 
-    // 1) ELEVATION: Multi-layer soft drop shadow & caustics cast by the ENTIRE dock bar
+    // 1) ELEVATION: Soft drop shadow & subtle caustic bounce under the dock bar
     float shadowDarkAccum = 0.0;
     vec3 causticAccum = vec3(0.0);
 
     if (uElevation > 0.005) {
       float shadowOffsetY = mix(2.0, 14.0, uElevation) * s;
-      float shadowSpread = mix(8.0, 38.0, uElevation) * s;
+      float shadowSpread = mix(8.0, 36.0, uElevation) * s;
       float sdShadow = sdRoundedBox(pos - (dockCenter + vec2(0.0, shadowOffsetY)), dockHalf * 1.01, dockR);
       float ambientShadow = 1.0 - smoothstep(-2.0, shadowSpread, sdShadow);
 
       float sdTight = sdRoundedBox(pos - (dockCenter + vec2(0.0, shadowOffsetY * 0.38)), dockHalf, dockR);
       float contactShadow = 1.0 - smoothstep(-1.0, shadowSpread * 0.42, sdTight);
 
-      float shadowDarkness = mix(0.55, 0.30, uLightMode) * uElevation;
-      shadowDarkAccum = (ambientShadow * 0.62 + contactShadow * 0.38) * shadowDarkness;
+      float shadowDarkness = mix(0.52, 0.28, uLightMode) * uElevation;
+      shadowDarkAccum = (ambientShadow * 0.60 + contactShadow * 0.40) * shadowDarkness;
 
-      // Subtle glowing caustics bounce just below the glass dock
       vec3 causticTint = sampleBg(dockToViewport(dockCenter + vec2(0.0, dockHalf.y * 0.45)));
-      float causticMask = (1.0 - smoothstep(0.0, 26.0 * s, sdShadow)) * smoothstep(-2.0, 8.0 * s, dd);
-      causticAccum = causticTint * causticMask * 0.16 * uElevation * uTransparency;
+      float causticMask = (1.0 - smoothstep(0.0, 24.0 * s, sdShadow)) * smoothstep(-2.0, 8.0 * s, dd);
+      causticAccum = causticTint * causticMask * 0.14 * uElevation * uTransparency;
     }
 
-    // 2) ENTIRE DOCK BAR: TRUE TRANSPARENT LIQUID GLASS WITH FULL-BAR REFRACTION + DISPERSION
+    // 2) OUTER DOCK BAR: Transparent Liquid Glass with curved meniscus refraction & dispersion
     float dockMask = 1.0 - smoothstep(-1.2, 1.0, dd);
-    float blurPx = uBlur * 16.0 * s;
+    float blurPx = uBlur * 15.5 * s;
     vec3 glassColAccum = vec3(0.0);
 
     if (dockMask > 0.001) {
       float barEdgeBand = mix(16.0, 34.0, clamp(uRefraction, 0.0, 1.2)) * s;
       float bt = clamp(-dd / max(1.0, barEdgeBand), 0.0, 1.0);
-      float barMeniscus = pow(1.0 - bt, 2.1);
+      float barMeniscus = pow(1.0 - bt, 2.05);
       vec2 bn = getNormal(pos - dockCenter, dockHalf, dockR);
 
-      // Slight elevation-linked zoom inside the dock glass (like a thick slab of crystal)
-      float barMag = 1.0 + 0.045 * uElevation * uTransparency;
+      float barMag = 1.0 + 0.048 * uElevation * uTransparency;
       vec2 magPos = dockCenter + (pos - dockCenter) / barMag;
 
-      // Strong optical edge bend + RGB chromatic dispersion on the entire dock
-      float refractStrength = 28.0 * uRefraction * barMeniscus * s;
+      float refractStrength = 30.0 * uRefraction * barMeniscus * s;
       vec2 baseSampleVp = dockToViewport(magPos);
-      vec2 refractDir = bn;
+      float localBlur = max(0.85, blurPx * mix(0.42, 1.0, bt));
 
-      // Anti-aliased smooth edges + silky frosted center
-      float localBlur = max(0.85, blurPx * mix(0.45, 1.0, bt));
+      vec3 rSample = sampleBgBlurred(baseSampleVp - bn * (refractStrength * 1.11), localBlur);
+      vec3 gSample = sampleBgBlurred(baseSampleVp - bn * (refractStrength * 1.00), localBlur);
+      vec3 bSample = sampleBgBlurred(baseSampleVp - bn * (refractStrength * 0.89), localBlur);
+      vec3 refractedBar = saturateColor(vec3(rSample.r, gSample.g, bSample.b), 1.28);
 
-      vec3 rSample = sampleBgBlurred(baseSampleVp - refractDir * (refractStrength * 1.10), localBlur);
-      vec3 gSample = sampleBgBlurred(baseSampleVp - refractDir * (refractStrength * 1.00), localBlur);
-      vec3 bSample = sampleBgBlurred(baseSampleVp - refractDir * (refractStrength * 0.90), localBlur);
-      vec3 refractedBar = vec3(rSample.r, gSample.g, bSample.b);
-
-      // Liquid Glass vibrancy boost
-      refractedBar = saturateColor(refractedBar, 1.28);
-
-      // Translucent tint layer controlled by Transparency (default 80% transparent)
-      vec3 darkTint = vec3(0.11, 0.115, 0.14);
+      vec3 darkTint = vec3(0.105, 0.115, 0.145);
       vec3 lightTint = vec3(0.96, 0.97, 1.0);
       vec3 barTint = mix(darkTint, lightTint, uLightMode);
-      float tintAlpha = mix(0.72, 0.10, uTransparency);
+      float tintAlpha = mix(0.70, 0.11, uTransparency);
       vec3 glassBar = mix(refractedBar, barTint, tintAlpha);
 
-      // Subtle inner vertical depth shading (convex glass slab)
+      // Convex vertical depth shading
       float normY = clamp((pos.y - (dockCenter.y - dockHalf.y)) / max(1.0, dockHalf.y * 2.0), 0.0, 1.0);
-      glassBar += mix(vec3(0.06), vec3(0.10), uLightMode) * (1.0 - normY) * 0.65;
+      glassBar += mix(vec3(0.065), vec3(0.10), uLightMode) * (1.0 - normY) * 0.62;
 
-      // Fresnel specular rim around the entire dock
-      float barFresnel = pow(1.0 - bt, 7.5);
-      float topLight = pow(max(0.0, -bn.y), 2.2);
+      // Specular Fresnel rim
+      float barFresnel = pow(1.0 - bt, 7.2);
+      float topLight = pow(max(0.0, -bn.y), 2.1);
       float botLight = pow(max(0.0,  bn.y), 2.8);
       vec3 rimWhite = mix(vec3(0.90, 0.95, 1.0), vec3(1.0, 1.0, 1.0), uLightMode);
       glassBar += rimWhite * barFresnel * (0.20 + 0.34 * topLight + 0.18 * botLight);
 
-      // Crisp outer hairline glass bevel
-      float barStroke = smoothstep(-2.1, -0.35, dd) * (1.0 - smoothstep(-0.35, 0.9, dd));
-      glassBar += mix(vec3(0.50, 0.56, 0.68), vec3(0.95, 0.97, 1.0), uLightMode) * barStroke * (0.55 + 0.45 * topLight);
+      // Crisp outer hairline bevel
+      float barStroke = smoothstep(-2.0, -0.35, dd) * (1.0 - smoothstep(-0.35, 0.9, dd));
+      glassBar += mix(vec3(0.50, 0.56, 0.68), vec3(0.95, 0.97, 1.0), uLightMode) * barStroke * (0.56 + 0.44 * topLight);
 
-      // Inner dark subtle hairline groove for extra crystal thickness
-      float innerGroove = smoothstep(-3.4, -2.0, dd) * (1.0 - smoothstep(-2.0, -1.2, dd));
-      glassBar *= (1.0 - innerGroove * mix(0.16, 0.07, uLightMode));
+      // Subtle inner crystal groove
+      float innerGroove = smoothstep(-3.3, -1.9, dd) * (1.0 - smoothstep(-1.9, -1.1, dd));
+      glassBar *= (1.0 - innerGroove * mix(0.14, 0.06, uLightMode));
 
       glassColAccum = clamp(glassBar, 0.0, 1.0);
     }
 
-    // 3) Resting translucent pill behind the selected tab
-    if (uShowRest > 0.01 && dockMask > 0.001) {
-      vec2 restHalf = uRestSize * 0.5 * dockScale;
-      float restCenterX = dockCenter.x + (uRestX - dockCenter.x) * dockScale.x;
-      vec2 restP = pos - vec2(restCenterX, dockCenter.y);
-      float rd = sdRoundedBox(restP, restHalf, restHalf.y);
-      float restMask = (1.0 - smoothstep(-1.2, 1.2, rd)) * (1.0 - uLensActive) * uShowRest;
+    // 3) UNIFIED SINGLE MORPHING LIQUID GLASS PILL / LENS (zero duplicate layer!)
+    float pillMask = 0.0;
+    vec3 pillCol = vec3(0.0);
 
-      if (restMask > 0.001) {
-        vec3 restTint = mix(vec3(0.03, 0.03, 0.045), vec3(1.0, 1.0, 1.0), uLightMode);
-        float restAlpha = mix(0.50, 0.62, uLightMode);
-        glassColAccum = mix(glassColAccum, restTint, restMask * restAlpha);
-
-        float rRim = smoothstep(-1.6, -0.3, rd) * (1.0 - smoothstep(-0.3, 0.8, rd));
-        glassColAccum += mix(vec3(0.22), vec3(0.45), uLightMode) * rRim * restMask * 0.7;
-        glassColAccum = clamp(glassColAccum, 0.0, 1.0);
-      }
-    }
-
-    // 4) RAISED FLOATING LIQUID GLASS LENS (refracts real background + dock rim)
-    float lensMask = 0.0;
-    vec3 lensGlassCol = vec3(0.0);
-
-    if (uLensActive > 0.001) {
-      vec2 lensHalf = uLensSize * 0.5;
-      float lensR = lensHalf.y;
+    if (uShowRest > 0.01) {
+      // Single geometry centered at uLensCenter — never splits into two pills
+      vec2 pillHalf = uLensSize * 0.5;
+      float pillR = pillHalf.y;
       vec2 p = pos - uLensCenter;
-      float ld = sdRoundedBox(p, lensHalf, lensR);
+      float ld = sdRoundedBox(p, pillHalf, pillR);
 
-      float lensShadowSpread = mix(14.0, 26.0, uElevation) * s;
-      float lensShadow = (1.0 - smoothstep(-2.0, lensShadowSpread, ld)) * uLensActive;
-      float lensShadowFactor = lensShadow * mix(0.45, 0.24, uLightMode);
-      shadowDarkAccum = 1.0 - (1.0 - shadowDarkAccum) * (1.0 - lensShadowFactor);
-      glassColAccum *= (1.0 - lensShadowFactor);
+      // Shadow cast beneath the lifted lens onto the dock bar & page
+      if (active > 0.005) {
+        float lensShadowSpread = mix(12.0, 24.0, uElevation) * s;
+        float lensShadow = (1.0 - smoothstep(-2.0, lensShadowSpread, ld)) * active;
+        float lensShadowFactor = lensShadow * mix(0.36, 0.18, uLightMode);
+        shadowDarkAccum = 1.0 - (1.0 - shadowDarkAccum) * (1.0 - lensShadowFactor);
+        glassColAccum *= (1.0 - lensShadowFactor);
+      }
 
       if (ld < 1.5) {
-        lensMask = (1.0 - smoothstep(-1.1, 0.8, ld)) * uLensActive;
+        pillMask = (1.0 - smoothstep(-1.1, 0.8, ld)) * uShowRest;
 
-        float edgeBand = 28.0 * s;
-        float t = clamp(-ld / max(1.0, edgeBand), 0.0, 1.0);
-        float meniscus = pow(1.0 - t, 2.05);
+        // Resting state: sleek crystal capsule with subtle curved edge refraction
+        vec3 restTint = mix(vec3(0.035, 0.038, 0.055), vec3(1.0, 1.0, 1.0), uLightMode);
+        float restAlpha = mix(0.46, 0.62, uLightMode);
+        vec3 restCol = mix(glassColAccum, restTint, restAlpha);
 
-        vec2 n2 = getNormal(p, lensHalf, lensR);
+        // Gentle meniscus edge highlight even while resting
+        float restEdgeBand = 18.0 * s;
+        float rt = clamp(-ld / max(1.0, restEdgeBand), 0.0, 1.0);
+        vec2 rn = getNormal(p, pillHalf, pillR);
+        float rTop = pow(max(0.0, -rn.y), 2.2);
+        float rFresnel = pow(1.0 - rt, 5.5);
+        restCol += mix(vec3(0.85, 0.90, 1.0), vec3(1.0, 1.0, 1.0), uLightMode) * rFresnel * (0.08 + 0.16 * rTop);
 
-        float mag = mix(1.0, 1.12, uLensActive);
-        vec2 basePos = uLensCenter + p / mag;
+        float rRim = smoothstep(-1.6, -0.3, ld) * (1.0 - smoothstep(-0.3, 0.8, ld));
+        restCol += mix(vec3(0.28, 0.30, 0.36), vec3(0.65), uLightMode) * rRim * 0.72;
 
-        float velBoost = min(7.0, abs(uVelocity) * 0.014);
-        float refractAmt = (17.5 + velBoost) * max(0.35, uRefraction) * meniscus * s;
+        // Lifted state: high-curvature optical lens with 5-tap spectral dispersion
+        vec3 lensCol = restCol;
+        if (active > 0.005) {
+          float edgeBand = 30.0 * s;
+          float t = clamp(-ld / max(1.0, edgeBand), 0.0, 1.0);
+          float meniscus = pow(1.0 - t, 1.95);
 
-        float d0 = refractAmt * 1.09;
-        float d1 = refractAmt * 1.045;
-        float d2 = refractAmt * 1.00;
-        float d3 = refractAmt * 0.955;
-        float d4 = refractAmt * 0.91;
+          float mag = mix(1.0, 1.13, active);
+          vec2 basePos = uLensCenter + p / mag;
 
-        float lensBlur = max(0.85, blurPx * 0.85);
-        vec3 s0 = sampleSceneInsideLens(basePos - n2 * d0, dockCenter, dockHalf, dockR, lensBlur);
-        vec3 s1 = sampleSceneInsideLens(basePos - n2 * d1, dockCenter, dockHalf, dockR, lensBlur);
-        vec3 s2 = sampleSceneInsideLens(basePos - n2 * d2, dockCenter, dockHalf, dockR, lensBlur);
-        vec3 s3 = sampleSceneInsideLens(basePos - n2 * d3, dockCenter, dockHalf, dockR, lensBlur);
-        vec3 s4 = sampleSceneInsideLens(basePos - n2 * d4, dockCenter, dockHalf, dockR, lensBlur);
+          float velBoost = min(8.0, abs(uVelocity) * 0.014);
+          float refractAmt = (19.5 + velBoost) * max(0.35, uRefraction) * meniscus * s;
 
-        vec3 glassCol = vec3(
-          s0.r * 0.60 + s1.r * 0.40,
-          s1.g * 0.24 + s2.g * 0.52 + s3.g * 0.24,
-          s3.b * 0.40 + s4.b * 0.60
-        );
+          float d0 = refractAmt * 1.10;
+          float d1 = refractAmt * 1.05;
+          float d2 = refractAmt * 1.00;
+          float d3 = refractAmt * 0.95;
+          float d4 = refractAmt * 0.90;
 
-        // Glossy curved Liquid Glass specular + iridescent warm tint
-        float fresnel = pow(1.0 - t, 10.5);
-        float topBot = smoothstep(0.18, 0.95, abs(n2.y));
-        float gradT = clamp(p.x / max(1.0, lensHalf.x) * 0.5 + 0.5, 0.0, 1.0);
-        vec3 rimWarm = mix(vec3(1.0, 0.36, 0.28), vec3(1.0, 0.84, 0.22), gradT);
-        vec3 rimTint = mix(vec3(0.94, 0.97, 1.0), rimWarm, 0.26);
-        glassCol += rimTint * fresnel * (0.24 + 0.26 * topBot);
+          float lensBlur = max(0.80, blurPx * 0.72);
+          vec3 s0 = sampleSceneInsideLens(basePos - rn * d0, dockCenter, dockHalf, dockR, lensBlur);
+          vec3 s1 = sampleSceneInsideLens(basePos - rn * d1, dockCenter, dockHalf, dockR, lensBlur);
+          vec3 s2 = sampleSceneInsideLens(basePos - rn * d2, dockCenter, dockHalf, dockR, lensBlur);
+          vec3 s3 = sampleSceneInsideLens(basePos - rn * d3, dockCenter, dockHalf, dockR, lensBlur);
+          vec3 s4 = sampleSceneInsideLens(basePos - rn * d4, dockCenter, dockHalf, dockR, lensBlur);
 
-        float topGlow = pow(max(0.0, -n2.y), 5.0) * pow(1.0 - t, 4.5);
-        glassCol += vec3(1.0, 0.98, 0.95) * topGlow * 0.22;
+          lensCol = vec3(
+            s0.r * 0.60 + s1.r * 0.40,
+            s1.g * 0.24 + s2.g * 0.52 + s3.g * 0.24,
+            s3.b * 0.40 + s4.b * 0.60
+          );
 
-        float edgeStroke = smoothstep(-1.2, -0.18, ld) * (1.0 - smoothstep(-0.18, 0.48, ld));
-        glassCol += mix(vec3(0.55), rimWarm * 0.62, 0.30) * edgeStroke;
+          // Glossy curved Liquid Glass specular + subtle iridescent rim
+          float fresnel = pow(1.0 - t, 9.5);
+          float topBot = smoothstep(0.16, 0.94, abs(rn.y));
+          float gradT = clamp(p.x / max(1.0, pillHalf.x) * 0.5 + 0.5, 0.0, 1.0);
+          vec3 rimWarm = mix(vec3(1.0, 0.36, 0.28), vec3(1.0, 0.84, 0.22), gradT);
+          vec3 rimTint = mix(vec3(0.94, 0.97, 1.0), rimWarm, 0.24);
+          lensCol += rimTint * fresnel * (0.24 + 0.28 * topBot);
 
-        lensGlassCol = clamp(glassCol, 0.0, 1.0);
+          float topGlow = pow(max(0.0, -rn.y), 4.8) * pow(1.0 - t, 4.2);
+          lensCol += vec3(1.0, 0.98, 0.95) * topGlow * 0.24;
+
+          float edgeStroke = smoothstep(-1.3, -0.2, ld) * (1.0 - smoothstep(-0.2, 0.5, ld));
+          lensCol += mix(vec3(0.58), rimWarm * 0.62, 0.28) * edgeStroke;
+        }
+
+        // Smooth morph between nestled crystal capsule & lifted magnifying lens
+        float morphT = smoothstep(0.0, 0.9, active);
+        pillCol = clamp(mix(restCol, lensCol, morphT), 0.0, 1.0);
       }
     }
 
     // Premultiplied alpha compositing over live DOM backdrop
-    float glassCoverage = clamp(max(dockMask, lensMask), 0.0, 1.0);
-    vec3 mergedGlass = mix(glassColAccum, lensGlassCol, lensMask);
+    float pillClipMask = mix(dockMask, 1.0, smoothstep(0.0, 0.25, active));
+    float effectivePillMask = pillMask * pillClipMask;
+    float glassCoverage = clamp(max(dockMask, effectivePillMask), 0.0, 1.0);
+    vec3 mergedGlass = mix(glassColAccum, pillCol, effectivePillMask);
 
     float shadowAlpha = clamp(shadowDarkAccum, 0.0, 0.92);
     float causticLuma = dot(causticAccum, vec3(0.333));
