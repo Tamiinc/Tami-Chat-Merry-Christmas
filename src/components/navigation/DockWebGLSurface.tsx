@@ -5,6 +5,7 @@ import React, {
   useImperativeHandle,
   useRef,
 } from 'react';
+import { DOCK_FRAGMENT_SHADER, DOCK_VERTEX_SHADER } from '@/src/lib/liquidGlass/dockShader';
 import {
   captureBottomDockStrip,
   captureElementBackdropStrip,
@@ -13,12 +14,6 @@ import {
   subscribeBackdropStrip,
   type CapturedStrip,
 } from '@/src/lib/liquidGlass/backdropStripCapture';
-import {
-  isSharedWebGLAvailable,
-  releaseSharedDockTexture,
-  renderSharedDockToCanvas,
-  subscribeSharedWebGLReady,
-} from '@/src/lib/liquidGlass/sharedDockRenderer';
 
 export interface DockOpticsUniforms {
   lensCenterX: number;
@@ -30,7 +25,6 @@ export interface DockOpticsUniforms {
   restHeight: number;
   showRest: boolean;
   velocity: number;
-  isInteracting?: boolean;
 }
 
 export interface DockWebGLSurfaceHandle {
@@ -47,6 +41,56 @@ interface DockWebGLSurfaceProps {
   className?: string;
 }
 
+interface GlResources {
+  gl: WebGLRenderingContext;
+  program: WebGLProgram;
+  texture: WebGLTexture;
+  uniforms: {
+    uBgTex: WebGLUniformLocation | null;
+    uCanvasSize: WebGLUniformLocation | null;
+    uCanvasViewport: WebGLUniformLocation | null;
+    uStripRect: WebGLUniformLocation | null;
+    uDockRect: WebGLUniformLocation | null;
+    uLensCenter: WebGLUniformLocation | null;
+    uLensSize: WebGLUniformLocation | null;
+    uLensActive: WebGLUniformLocation | null;
+    uRestX: WebGLUniformLocation | null;
+    uRestSize: WebGLUniformLocation | null;
+    uShowRest: WebGLUniformLocation | null;
+    uVelocity: WebGLUniformLocation | null;
+    uLightMode: WebGLUniformLocation | null;
+    uElevation: WebGLUniformLocation | null;
+    uRefraction: WebGLUniformLocation | null;
+    uBlur: WebGLUniformLocation | null;
+    uTransparency: WebGLUniformLocation | null;
+  };
+}
+
+// Exact optical preset tuned in the Liquid Glass Dock prototype
+const OPTICAL_PRESET = {
+  elevation: 0.68,
+  refraction: 0.90,
+  blur: 0.35,
+  transparency: 0.80,
+};
+
+function compileShader(
+  gl: WebGLRenderingContext,
+  type: number,
+  source: string
+): WebGLShader | null {
+  const shader = gl.createShader(type);
+  if (!shader) return null;
+  gl.shaderSource(shader, source);
+  gl.compileShader(shader);
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+    console.error('[TAMI Dock WebGL] Shader compile error:', gl.getShaderInfoLog(shader));
+    gl.deleteShader(shader);
+    return null;
+  }
+  return shader;
+}
+
 export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurfaceProps>(
   function DockWebGLSurface(
     {
@@ -61,42 +105,14 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
     ref
   ) {
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
-    const textureKeyRef = useRef<object>({});
+    const glResRef = useRef<GlResources | null>(null);
     const localCaptureCanvasRef = useRef<HTMLCanvasElement | null>(null);
-    const elementCacheRef = useRef<{
-      strip: CapturedStrip | null;
-      dirty: boolean;
-      ts: number;
-      version: number;
-      lastRectKey: string;
-    }>({
-      strip: null,
-      dirty: true,
+    const lastElementCaptureRef = useRef<{ ts: number; strip: CapturedStrip | null }>({
       ts: 0,
-      version: 0,
-      lastRectKey: '',
+      strip: null,
     });
-
-    const cachedMetricsRef = useRef<{
-      cssW: number;
-      cssH: number;
-      left: number;
-      top: number;
-      width: number;
-      height: number;
-      valid: boolean;
-    }>({
-      cssW: 0,
-      cssH: 0,
-      left: 0,
-      top: 0,
-      width: 0,
-      height: 0,
-      valid: false,
-    });
-
+    const uploadedVersionRef = useRef<number>(-1);
     const renderScheduledRef = useRef(false);
-    const elementCaptureTimerRef = useRef<number | null>(null);
 
     const opticsRef = useRef<DockOpticsUniforms>({
       lensCenterX: 48,
@@ -108,7 +124,6 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
       restHeight: 48,
       showRest: true,
       velocity: 0,
-      isInteracting: false,
     });
 
     const propsRef = useRef({ isDark, paddingPx, captureMode, excludeSelector });
@@ -117,40 +132,29 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
     const onReadyRef = useRef(onWebGLReadyChange);
     onReadyRef.current = onWebGLReadyChange;
 
-    const refreshMetrics = useCallback(() => {
-      const canvas = canvasRef.current;
-      if (!canvas) return false;
-      const rect = canvas.getBoundingClientRect();
-      if (rect.width < 4 || rect.height < 4) {
-        cachedMetricsRef.current.valid = false;
-        return false;
-      }
-      cachedMetricsRef.current = {
-        cssW: Math.max(4, canvas.offsetWidth || rect.width),
-        cssH: Math.max(4, canvas.offsetHeight || rect.height),
-        left: rect.left,
-        top: rect.top,
-        width: rect.width,
-        height: rect.height,
-        valid: true,
-      };
-      return true;
-    }, []);
-
-    const drawFrame = useCallback(
-      (overrideOptics?: DockOpticsUniforms, forceRecapture = false) => {
+    const drawFrame = useCallback((overrideOptics?: DockOpticsUniforms) => {
+      try {
         const canvas = canvasRef.current;
-        if (!canvas || document.visibilityState === 'hidden') return;
+        const res = glResRef.current;
+        if (!canvas || !res || document.visibilityState === 'hidden') return;
 
-        const o = overrideOptics ?? opticsRef.current;
-        const interacting = Boolean(o.isInteracting);
+        const { gl, program, texture, uniforms } = res;
+        if (gl.isContextLost()) return;
 
-        // During active high-FPS drag/spring frames, reuse cached layout metrics (zero reflow!)
-        if (!interacting || !cachedMetricsRef.current.valid || forceRecapture) {
-          if (!refreshMetrics()) return;
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width < 4 || rect.height < 4) return;
+
+        const cssW = Math.max(4, canvas.offsetWidth || rect.width);
+        const cssH = Math.max(4, canvas.offsetHeight || rect.height);
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.0);
+        const targetW = Math.max(4, Math.round(cssW * dpr));
+        const targetH = Math.max(4, Math.round(cssH * dpr));
+
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
+          gl.viewport(0, 0, targetW, targetH);
         }
-        const m = cachedMetricsRef.current;
-        if (!m.valid || m.width < 4 || m.height < 4) return;
 
         const {
           isDark: darkMode,
@@ -160,16 +164,12 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
         } = propsRef.current;
 
         let captured: CapturedStrip | null = null;
-        let forceUpload = false;
-
         if (mode === 'element') {
-          const cache = elementCacheRef.current;
-          const rectKey = `${Math.round(m.left)}:${Math.round(m.top)}:${Math.round(m.width)}:${Math.round(m.height)}:${darkMode ? 1 : 0}`;
-          const moved = cache.lastRectKey !== rectKey;
-          const needsCapture =
-            !cache.strip || (!interacting && (forceRecapture || cache.dirty || moved));
-
-          if (needsCapture) {
+          const now = performance.now();
+          const cached = lastElementCaptureRef.current;
+          if (cached.strip && now - cached.ts < 80) {
+            captured = cached.strip;
+          } else {
             const shellEl =
               (canvas.closest(exclSel) as HTMLElement | null) ??
               canvas.parentElement?.parentElement ??
@@ -177,89 +177,86 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
             if (!localCaptureCanvasRef.current) {
               localCaptureCanvasRef.current = document.createElement('canvas');
             }
-            const nextStrip = captureElementBackdropStrip(
-              shellEl,
-              localCaptureCanvasRef.current,
-              exclSel
-            );
-            if (nextStrip) {
-              cache.version += 1;
-              cache.strip = { ...nextStrip, version: cache.version };
-              cache.dirty = false;
-              cache.ts = performance.now();
-              cache.lastRectKey = rectKey;
-              forceUpload = true;
+            captured = captureElementBackdropStrip(shellEl, localCaptureCanvasRef.current, exclSel);
+            if (captured) {
+              lastElementCaptureRef.current = { ts: now, strip: captured };
             }
           }
-          captured = cache.strip;
         } else {
           captured = getLatestCapturedStrip() ?? captureBottomDockStrip();
         }
 
         if (!captured) {
-          if (mode !== 'element') requestStripCapture(0);
+          requestStripCapture(0);
           return;
         }
 
-        const dpr = Math.min(window.devicePixelRatio || 1, 2.0);
-        const targetW = Math.max(4, Math.round(m.cssW * dpr));
-        const targetH = Math.max(4, Math.round(m.cssH * dpr));
+        gl.useProgram(program);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, texture);
 
-        const ok = renderSharedDockToCanvas(canvas, {
-          textureKey: textureKeyRef.current,
-          bgCanvas: captured.canvas,
-          bgVersion: captured.version,
-          forceUpload,
-          cssW: m.cssW,
-          cssH: m.cssH,
-          targetW,
-          targetH,
-          viewportRect: {
-            left: m.left,
-            top: m.top,
-            width: m.width,
-            height: m.height,
-          },
-          stripRect: captured.rect,
-          pad,
-          lensCenterX: o.lensCenterX,
-          lensWidth: o.lensWidth,
-          lensHeight: o.lensHeight,
-          lensActive: o.lensActive,
-          restX: o.restX,
-          restWidth: o.restWidth,
-          restHeight: o.restHeight,
-          showRest: o.showRest,
-          velocity: o.velocity,
-          isDark: darkMode,
-        });
-
-        onReadyRef.current?.(ok);
-      },
-      [refreshMetrics]
-    );
-
-    const scheduleDraw = useCallback(
-      (forceRecapture = false) => {
-        if (forceRecapture && propsRef.current.captureMode === 'element') {
-          elementCacheRef.current.dirty = true;
+        if (mode === 'element' || uploadedVersionRef.current !== captured.version) {
+          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 1);
+          gl.texImage2D(
+            gl.TEXTURE_2D,
+            0,
+            gl.RGBA,
+            gl.RGBA,
+            gl.UNSIGNED_BYTE,
+            captured.canvas
+          );
+          uploadedVersionRef.current = captured.version;
         }
-        if (renderScheduledRef.current || document.visibilityState === 'hidden') return;
-        renderScheduledRef.current = true;
-        window.requestAnimationFrame(() => {
-          renderScheduledRef.current = false;
-          drawFrame(undefined, forceRecapture);
-        });
-      },
-      [drawFrame]
-    );
+
+        const o = overrideOptics ?? opticsRef.current;
+        const dockW = Math.max(40, cssW - pad * 2);
+        const dockH = Math.max(24, cssH - pad * 2);
+        const strip = captured.rect;
+
+        gl.uniform1i(uniforms.uBgTex, 0);
+        gl.uniform2f(uniforms.uCanvasSize, cssW, cssH);
+        gl.uniform4f(uniforms.uCanvasViewport, rect.left, rect.top, rect.width, rect.height);
+        gl.uniform4f(uniforms.uStripRect, strip.left, strip.top, strip.width, strip.height);
+        gl.uniform4f(uniforms.uDockRect, pad, pad, dockW, dockH);
+
+        gl.uniform2f(uniforms.uLensCenter, pad + o.lensCenterX, pad + dockH * 0.5);
+        gl.uniform2f(uniforms.uLensSize, Math.max(12, o.lensWidth), Math.max(12, o.lensHeight));
+        gl.uniform1f(uniforms.uLensActive, o.lensActive);
+        gl.uniform1f(uniforms.uRestX, pad + o.restX);
+        gl.uniform2f(uniforms.uRestSize, Math.max(12, o.restWidth), Math.max(12, o.restHeight));
+        gl.uniform1f(uniforms.uShowRest, o.showRest ? 1.0 : 0.0);
+        gl.uniform1f(uniforms.uVelocity, o.velocity);
+
+        gl.uniform1f(uniforms.uLightMode, darkMode ? 0.0 : 1.0);
+        gl.uniform1f(uniforms.uElevation, OPTICAL_PRESET.elevation);
+        gl.uniform1f(uniforms.uRefraction, OPTICAL_PRESET.refraction);
+        gl.uniform1f(uniforms.uBlur, OPTICAL_PRESET.blur);
+        gl.uniform1f(uniforms.uTransparency, OPTICAL_PRESET.transparency);
+
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      } catch {
+        glResRef.current = null;
+        onReadyRef.current?.(false);
+      }
+    }, []);
+
+    const scheduleDraw = useCallback(() => {
+      if (renderScheduledRef.current || document.visibilityState === 'hidden') return;
+      renderScheduledRef.current = true;
+      window.requestAnimationFrame(() => {
+        renderScheduledRef.current = false;
+        drawFrame();
+      });
+    }, [drawFrame]);
 
     useImperativeHandle(
       ref,
       () => ({
         syncOptics(nextOptics: DockOpticsUniforms) {
           opticsRef.current = nextOptics;
-          drawFrame(nextOptics, false);
+          drawFrame(nextOptics);
         },
       }),
       [drawFrame]
@@ -269,102 +266,162 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
       const canvas = canvasRef.current;
       if (!canvas) return;
 
-      const available = isSharedWebGLAvailable();
-      onReadyRef.current?.(available);
+      const initWebGL = () => {
+        try {
+          const gl = (canvas.getContext('webgl', {
+            alpha: true,
+            antialias: true,
+            premultipliedAlpha: true,
+            powerPreference: 'high-performance',
+            preserveDrawingBuffer: false,
+          }) ||
+            canvas.getContext('experimental-webgl', {
+              alpha: true,
+              antialias: true,
+              premultipliedAlpha: true,
+            })) as WebGLRenderingContext | null;
 
-      const unsubReady = subscribeSharedWebGLReady((ready) => {
-        onReadyRef.current?.(ready);
-        if (ready) {
-          scheduleDraw(true);
+          if (!gl) {
+            onReadyRef.current?.(false);
+            return false;
+          }
+
+          const vShader = compileShader(gl, gl.VERTEX_SHADER, DOCK_VERTEX_SHADER);
+          const fShader = compileShader(gl, gl.FRAGMENT_SHADER, DOCK_FRAGMENT_SHADER);
+          if (!vShader || !fShader) {
+            onReadyRef.current?.(false);
+            return false;
+          }
+
+          const program = gl.createProgram();
+          if (!program) {
+            onReadyRef.current?.(false);
+            return false;
+          }
+          gl.attachShader(program, vShader);
+          gl.attachShader(program, fShader);
+          gl.linkProgram(program);
+
+          if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+            console.error('[TAMI Dock WebGL] Program link error:', gl.getProgramInfoLog(program));
+            gl.deleteProgram(program);
+            onReadyRef.current?.(false);
+            return false;
+          }
+
+          const quadBuffer = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, quadBuffer);
+          gl.bufferData(
+            gl.ARRAY_BUFFER,
+            new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]),
+            gl.STATIC_DRAW
+          );
+
+          const posLoc = gl.getAttribLocation(program, 'aPosition');
+          gl.enableVertexAttribArray(posLoc);
+          gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+
+          const texture = gl.createTexture();
+          if (!texture) {
+            onReadyRef.current?.(false);
+            return false;
+          }
+          gl.bindTexture(gl.TEXTURE_2D, texture);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+          glResRef.current = {
+            gl,
+            program,
+            texture,
+            uniforms: {
+              uBgTex: gl.getUniformLocation(program, 'uBgTex'),
+              uCanvasSize: gl.getUniformLocation(program, 'uCanvasSize'),
+              uCanvasViewport: gl.getUniformLocation(program, 'uCanvasViewport'),
+              uStripRect: gl.getUniformLocation(program, 'uStripRect'),
+              uDockRect: gl.getUniformLocation(program, 'uDockRect'),
+              uLensCenter: gl.getUniformLocation(program, 'uLensCenter'),
+              uLensSize: gl.getUniformLocation(program, 'uLensSize'),
+              uLensActive: gl.getUniformLocation(program, 'uLensActive'),
+              uRestX: gl.getUniformLocation(program, 'uRestX'),
+              uRestSize: gl.getUniformLocation(program, 'uRestSize'),
+              uShowRest: gl.getUniformLocation(program, 'uShowRest'),
+              uVelocity: gl.getUniformLocation(program, 'uVelocity'),
+              uLightMode: gl.getUniformLocation(program, 'uLightMode'),
+              uElevation: gl.getUniformLocation(program, 'uElevation'),
+              uRefraction: gl.getUniformLocation(program, 'uRefraction'),
+              uBlur: gl.getUniformLocation(program, 'uBlur'),
+              uTransparency: gl.getUniformLocation(program, 'uTransparency'),
+            },
+          };
+
+          uploadedVersionRef.current = -1;
+          onReadyRef.current?.(true);
+          return true;
+        } catch {
+          glResRef.current = null;
+          onReadyRef.current?.(false);
+          return false;
         }
+      };
+
+      const ok = initWebGL();
+      if (!ok) return;
+
+      const unsubscribe = subscribeBackdropStrip(() => {
+        scheduleDraw();
       });
 
       const resizeObserver = new ResizeObserver(() => {
-        cachedMetricsRef.current.valid = false;
-        if (propsRef.current.captureMode === 'element') {
-          elementCacheRef.current.dirty = true;
-          scheduleDraw(true);
-        } else {
-          requestStripCapture(16);
-          scheduleDraw(false);
-        }
+        requestStripCapture(16);
+        scheduleDraw();
       });
       resizeObserver.observe(canvas);
 
-      let cleanupCapture: (() => void) | undefined;
-
-      if (captureMode === 'bottom-dock') {
-        cleanupCapture = subscribeBackdropStrip(() => {
-          cachedMetricsRef.current.valid = false;
-          scheduleDraw(false);
-        });
-      } else {
-        const markDirtyAndSchedule = () => {
-          cachedMetricsRef.current.valid = false;
-          elementCacheRef.current.dirty = true;
-          if (opticsRef.current.isInteracting) return;
-          if (elementCaptureTimerRef.current !== null) return;
-          elementCaptureTimerRef.current = window.setTimeout(() => {
-            elementCaptureTimerRef.current = null;
-            scheduleDraw(true);
-          }, 60);
-        };
-        const onImmediate = () => {
-          cachedMetricsRef.current.valid = false;
-          elementCacheRef.current.dirty = true;
-          scheduleDraw(true);
-        };
-
-        window.addEventListener('scroll', markDirtyAndSchedule, { passive: true, capture: true });
-        window.addEventListener('resize', markDirtyAndSchedule, { passive: true });
-        document.addEventListener('visibilitychange', onImmediate);
-        if (document.fonts?.ready) {
-          document.fonts.ready.then(onImmediate).catch(() => {});
-        }
-
-        cleanupCapture = () => {
-          if (elementCaptureTimerRef.current !== null) {
-            window.clearTimeout(elementCaptureTimerRef.current);
-            elementCaptureTimerRef.current = null;
-          }
-          window.removeEventListener('scroll', markDirtyAndSchedule, { capture: true });
-          window.removeEventListener('resize', markDirtyAndSchedule);
-          document.removeEventListener('visibilitychange', onImmediate);
-        };
-      }
-
-      // Initial paint + short settle paint for animated cards (e.g. AuthPages fade-in)
-      scheduleDraw(true);
-      const settleTimer = window.setTimeout(() => {
-        cachedMetricsRef.current.valid = false;
-        if (propsRef.current.captureMode === 'element') {
-          elementCacheRef.current.dirty = true;
-        } else {
-          requestStripCapture(0);
-        }
-        scheduleDraw(true);
-      }, 260);
-
-      const texKey = textureKeyRef.current;
-      return () => {
-        window.clearTimeout(settleTimer);
-        unsubReady();
-        resizeObserver.disconnect();
-        cleanupCapture?.();
-        releaseSharedDockTexture(texKey);
+      const handleContextLost = (e: Event) => {
+        e.preventDefault();
+        glResRef.current = null;
+        onReadyRef.current?.(false);
       };
-    }, [captureMode, scheduleDraw]);
+
+      const handleContextRestored = () => {
+        if (initWebGL()) {
+          requestStripCapture(0);
+          scheduleDraw();
+        }
+      };
+
+      canvas.addEventListener('webglcontextlost', handleContextLost);
+      canvas.addEventListener('webglcontextrestored', handleContextRestored);
+
+      scheduleDraw();
+
+      return () => {
+        unsubscribe();
+        resizeObserver.disconnect();
+        canvas.removeEventListener('webglcontextlost', handleContextLost);
+        canvas.removeEventListener('webglcontextrestored', handleContextRestored);
+        if (glResRef.current) {
+          const { gl, program, texture } = glResRef.current;
+          try {
+            gl.deleteTexture(texture);
+            gl.deleteProgram(program);
+            const loseExt = gl.getExtension('WEBGL_lose_context');
+            loseExt?.loseContext();
+          } catch {
+            // Ignore WebGL cleanup errors
+          }
+          glResRef.current = null;
+        }
+      };
+    }, [scheduleDraw]);
 
     useEffect(() => {
-      cachedMetricsRef.current.valid = false;
-      if (captureMode === 'bottom-dock') {
-        requestStripCapture(0);
-        scheduleDraw(false);
-      } else {
-        elementCacheRef.current.dirty = true;
-        scheduleDraw(true);
-      }
-    }, [isDark, triggerKey, paddingPx, captureMode, scheduleDraw]);
+      requestStripCapture(0);
+      scheduleDraw();
+    }, [isDark, triggerKey, paddingPx, scheduleDraw]);
 
     return (
       <canvas

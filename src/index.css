@@ -838,27 +838,33 @@ html.tami-optics-svg #dockSlidingPill.dock-pill-held {
   pointer-events: none;
   -webkit-user-drag: none;
   color: #64748b;
-  opacity: calc(0.78 + var(--pill-blend, 0) * 0.22);
-  transform: scale(calc(1 + var(--pill-blend, 0) * 0.06));
-  will-change: transform, opacity;
+  transition:
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.22s ease,
+    color 0.26s ease,
+    filter 0.26s ease;
 }
 
 html.dark .dock-item-icon {
   color: #94a3b8;
 }
 
-.dock-ai-img {
-  pointer-events: none;
-  -webkit-user-drag: none;
-  opacity: calc(0.42 + var(--pill-blend, 0) * 0.58);
-  filter: grayscale(calc((1 - var(--pill-blend, 0)) * 55%))
-    drop-shadow(0 0 calc(var(--pill-blend, 0) * 8px) rgba(249, 115, 22, calc(var(--pill-blend, 0) * 0.55)));
-  transform: scale(calc(0.95 + var(--pill-blend, 0) * 0.14));
-  will-change: transform, opacity, filter;
+.dock-item.is-active .dock-item-icon {
+  transform: scale(1.04);
+  opacity: 1;
+}
+
+.dock-item:not(.is-active) .dock-item-icon {
+  opacity: 0.85;
 }
 
 .dock-item:hover:not(.is-active) .dock-item-icon {
-  opacity: calc(0.92 + var(--pill-blend, 0) * 0.08);
+  opacity: 1;
+  color: #475569;
+}
+
+html.dark .dock-item:hover:not(.is-active) .dock-item-icon {
+  color: #cbd5e1;
 }
 
 .dock-ai-badge-wrap {
@@ -934,10 +940,12 @@ html.dark .dock-item-icon {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  opacity: calc(0.84 + var(--pill-blend, 0) * 0.16);
   transition:
+    color 0.26s ease,
+    opacity 0.22s ease,
     max-height 0.22s ease,
-    margin 0.22s ease;
+    margin 0.22s ease,
+    transform 0.22s ease;
   max-height: 14px;
 }
 
@@ -948,63 +956,55 @@ html.dark .dock-item-icon {
   }
 }
 
-/* Smooth real-time pill-blend color appearance (100% synced with the gliding Liquid Glass pill) */
-html:not(.dark) .liquid-dock-shell:not(.is-tone-dark) .dock-item,
-.liquid-dock-shell.is-tone-light .dock-item {
-  color: color-mix(in srgb, #64748b, #B91C1C calc(var(--pill-blend, 0) * 100%));
+/* Active Dock Tab Text & Icon Contrast (Imperial Vermilion on Light Glass, Luminous Crystal White on Dark Glass) */
+html:not(.dark) .liquid-dock-shell:not(.is-tone-dark) .dock-item.is-active {
+  color: #B91C1C !important;
 }
 
-html:not(.dark) .liquid-dock-shell:not(.is-tone-dark) .dock-item .dock-item-icon,
-.liquid-dock-shell.is-tone-light .dock-item .dock-item-icon {
-  color: color-mix(in srgb, #64748b, #B91C1C calc(var(--pill-blend, 0) * 100%));
-  stroke: color-mix(in srgb, #64748b, #B91C1C calc(var(--pill-blend, 0) * 100%));
+html:not(.dark) .liquid-dock-shell:not(.is-tone-dark) .dock-item.is-active .dock-item-icon {
+  transform: scale(1.06);
+  opacity: 1;
+  color: #B91C1C !important;
+  stroke: #B91C1C !important;
   filter: none;
 }
 
-html:not(.dark) .liquid-dock-shell:not(.is-tone-dark) .dock-item .dock-item-label,
-.liquid-dock-shell.is-tone-light .dock-item .dock-item-label {
-  background: none;
-  -webkit-background-clip: unset;
-  background-clip: unset;
-  color: color-mix(in srgb, #64748b, #B91C1C calc(var(--pill-blend, 0) * 100%));
-  font-weight: 600;
+html:not(.dark) .liquid-dock-shell:not(.is-tone-dark) .dock-item.is-active .dock-item-label {
+  background: none !important;
+  -webkit-background-clip: unset !important;
+  background-clip: unset !important;
+  color: #B91C1C !important;
+  opacity: 1 !important;
+  font-weight: 700 !important;
   text-shadow: none;
 }
 
-html:not(.dark) .liquid-dock-shell:not(.is-tone-dark) .dock-item.is-active .dock-item-label,
-.liquid-dock-shell.is-tone-light .dock-item.is-active .dock-item-label {
-  font-weight: 700;
+html.dark .dock-item.is-active,
+.dark .dock-item.is-active,
+.liquid-dock-shell.is-tone-dark .dock-item.is-active {
+  color: #FFFFFF !important;
 }
 
-html.dark .liquid-dock-shell:not(.is-tone-light) .dock-item,
-.dark .liquid-dock-shell:not(.is-tone-light) .dock-item,
-.liquid-dock-shell.is-tone-dark .dock-item {
-  color: color-mix(in srgb, #94a3b8, #FFFFFF calc(var(--pill-blend, 0) * 100%));
+html.dark .dock-item.is-active .dock-item-icon,
+.dark .dock-item.is-active .dock-item-icon,
+.liquid-dock-shell.is-tone-dark .dock-item.is-active .dock-item-icon {
+  transform: scale(1.06);
+  opacity: 1;
+  color: #FFFFFF !important;
+  stroke: #FFFFFF !important;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.35));
 }
 
-html.dark .liquid-dock-shell:not(.is-tone-light) .dock-item .dock-item-icon,
-.dark .liquid-dock-shell:not(.is-tone-light) .dock-item .dock-item-icon,
-.liquid-dock-shell.is-tone-dark .dock-item .dock-item-icon {
-  color: color-mix(in srgb, #94a3b8, #FFFFFF calc(var(--pill-blend, 0) * 100%));
-  stroke: color-mix(in srgb, #94a3b8, #FFFFFF calc(var(--pill-blend, 0) * 100%));
-  filter: drop-shadow(0 1px calc(var(--pill-blend, 0) * 3px) rgba(0, 0, 0, calc(var(--pill-blend, 0) * 0.35)));
-}
-
-html.dark .liquid-dock-shell:not(.is-tone-light) .dock-item .dock-item-label,
-.dark .liquid-dock-shell:not(.is-tone-light) .dock-item .dock-item-label,
-.liquid-dock-shell.is-tone-dark .dock-item .dock-item-label {
-  background: none;
-  -webkit-background-clip: unset;
-  background-clip: unset;
-  color: color-mix(in srgb, #94a3b8, #FFFFFF calc(var(--pill-blend, 0) * 100%));
-  font-weight: 600;
-  text-shadow: 0 1px calc(var(--pill-blend, 0) * 3px) rgba(0, 0, 0, calc(var(--pill-blend, 0) * 0.35));
-}
-
-html.dark .liquid-dock-shell:not(.is-tone-light) .dock-item.is-active .dock-item-label,
-.dark .liquid-dock-shell:not(.is-tone-light) .dock-item.is-active .dock-item-label,
+html.dark .dock-item.is-active .dock-item-label,
+.dark .dock-item.is-active .dock-item-label,
 .liquid-dock-shell.is-tone-dark .dock-item.is-active .dock-item-label {
-  font-weight: 700;
+  background: none !important;
+  -webkit-background-clip: unset !important;
+  background-clip: unset !important;
+  color: #FFFFFF !important;
+  opacity: 1 !important;
+  font-weight: 700 !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
 }
 
 /* =========================================================
@@ -1283,7 +1283,15 @@ html.tami-optics-svg .tami-liquid-close-btn.is-held {
   );
 }
 
-/* Non-active labels stay cleanly driven by --pill-blend above */
+.dock-item:not(.is-active) .dock-item-label {
+  color: #64748b;
+  opacity: 0.9;
+  font-weight: 500;
+}
+
+html.dark .dock-item:not(.is-active) .dock-item-label {
+  color: #94a3b8;
+}
 
 /* Real-Time Typing Staggered Wave Animations */
 @keyframes tamiTypingBounce {

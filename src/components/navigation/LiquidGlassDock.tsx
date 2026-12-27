@@ -30,10 +30,11 @@ const DOCK_WEBGL_PAD = 44;
 function DockSvgIcon({
   children,
   active,
+  isDark,
 }: {
   children: React.ReactNode;
   active: boolean;
-  isDark?: boolean;
+  isDark: boolean;
 }) {
   return (
     <svg
@@ -41,8 +42,8 @@ function DockSvgIcon({
       height="18"
       viewBox="0 0 24 24"
       fill="none"
-      stroke="currentColor"
-      strokeWidth={active ? 2.1 : 1.8}
+      stroke={active ? (isDark ? '#FFFFFF' : '#B91C1C') : 'currentColor'}
+      strokeWidth={active ? 2.15 : 1.75}
       strokeLinecap="round"
       strokeLinejoin="round"
       className="dock-item-icon shrink-0"
@@ -87,7 +88,6 @@ export function LiquidGlassDock() {
 
   const hasPositionedRef = useRef(false);
   const dockHeightRef = useRef(56);
-  const slotsCacheRef = useRef<TabSlotMetric[]>([]);
   const routeRef = useRef<RouteId>(route);
   const navigateRef = useRef(navigate);
   routeRef.current = route;
@@ -143,7 +143,7 @@ export function LiquidGlassDock() {
       {
         id: 'ai',
         label: 'Tami AI',
-        renderIcon: () => (
+        renderIcon: (active) => (
           <img
             src="https://i.ibb.co/Kjq5TcJG/file-00000000730c81faad11af42bd438366.png"
             onError={(e) => {
@@ -151,7 +151,11 @@ export function LiquidGlassDock() {
                 '/assets/aistudio/49c0bafb-69f9-4862-834e-dd856b2b79fa_632c9e01.png';
             }}
             alt=""
-            className="dock-ai-img w-[21px] h-[21px] object-contain shrink-0"
+            className={`w-[21px] h-[21px] object-contain shrink-0 transition-all duration-200 ${
+              active
+                ? 'opacity-100 scale-110 drop-shadow-[0_0_8px_rgba(249,115,22,0.55)]'
+                : 'opacity-40 grayscale-[50%] scale-95'
+            }`}
             draggable={false}
           />
         ),
@@ -185,15 +189,9 @@ export function LiquidGlassDock() {
   const measureSlots = useCallback((): TabSlotMetric[] => {
     const dockEl = dockRef.current;
     if (!dockEl) return [];
-    // Measure unscaled coordinates safely
-    const tabsRow = tabsRowRef.current;
-    const prevTransform = tabsRow ? tabsRow.style.transform : '';
-    if (tabsRow && prevTransform) {
-      tabsRow.style.transform = '';
-    }
     const dockRect = dockEl.getBoundingClientRect();
     dockHeightRef.current = dockEl.offsetHeight || Math.round(dockRect.height) || 56;
-    const slots = tabs.map((tab) => {
+    return tabs.map((tab) => {
       const btn = itemRefs.current[tab.id];
       if (!btn) return { id: tab.id, left: 4, width: 74, center: 41 };
       const btnRect = btn.getBoundingClientRect();
@@ -205,11 +203,6 @@ export function LiquidGlassDock() {
         center: left + btnRect.width * 0.5,
       };
     });
-    if (tabsRow && prevTransform) {
-      tabsRow.style.transform = prevTransform;
-    }
-    slotsCacheRef.current = slots;
-    return slots;
   }, [tabs]);
 
   const applyDockOptics = useCallback(() => {
@@ -217,56 +210,38 @@ export function LiquidGlassDock() {
     const dockH = dockHeightRef.current || 56;
     const restH = Math.max(32, dockH - 8);
     const restW = Math.max(48, s.restWidth);
-    const raisedW = restW * 1.15;
-    const raisedH = dockH * 1.24;
-    const stretch = Math.min(12, Math.abs(s.vx) * 0.012);
+    const raisedW = restW * 1.18;
+    const raisedH = dockH * 1.34;
+    const stretch = Math.min(12, Math.abs(s.vx) * 0.014);
 
     const lensW = restW + (raisedW - restW) * s.lensActive + stretch;
-    const lensH = restH + (raisedH - restH) * s.lensActive - stretch * 0.30;
-
-    // Unified single pill center (never split into resting pill vs floating lens)
-    s.restX = s.x;
+    const lensH = restH + (raisedH - restH) * s.lensActive - stretch * 0.35;
 
     dockSurfaceRef.current?.syncOptics({
       lensCenterX: s.x,
       lensWidth: lensW,
       lensHeight: lensH,
       lensActive: s.lensActive,
-      restX: s.x,
+      restX: s.restX,
       restWidth: restW,
       restHeight: restH,
       showRest: s.showRest,
       velocity: s.vx,
-      isInteracting: dragRef.current.active || s.rafId !== null,
     });
 
     if (tabsRowRef.current) {
-      const breathX = 1 - s.lensActive * 0.035;
-      const breathY = 1 - s.lensActive * 0.055;
+      const breathX = 1 - s.lensActive * 0.09;
+      const breathY = 1 - s.lensActive * 0.14;
       tabsRowRef.current.style.transform =
         s.lensActive > 0.001 ? `scale(${breathX.toFixed(4)}, ${breathY.toFixed(4)})` : '';
     }
 
-    // Zero-reflow gradual color & scale interpolation using cached slot geometry
-    const slots = slotsCacheRef.current;
-    for (let i = 0; i < slots.length; i++) {
-      const slot = slots[i];
-      const btn = itemRefs.current[slot.id];
-      if (!btn) continue;
-      const dist = Math.abs(slot.center - s.x);
-      const span = Math.max(24, slot.width * 0.92);
-      const raw = Math.max(0, Math.min(1, 1 - dist / span));
-      // Smooth Hermite curve so color glides softly in as the pill touches the tab
-      const blend = raw * raw * (3 - 2 * raw);
-      btn.style.setProperty('--pill-blend', blend.toFixed(3));
-    }
-
-    // CSS fallback pill (only mounted if WebGL is truly unavailable in browser)
+    // CSS fallback pill (only mounted when WebGL is unavailable)
     const pillEl = pillRef.current;
     if (pillEl) {
       const left = s.x - restW * 0.5;
-      const sx = 1 + s.lensActive * 0.10 + Math.min(0.08, Math.abs(s.vx) / 2200);
-      const sy = 1 + s.lensActive * 0.18 - Math.min(0.04, Math.abs(s.vx) / 4000);
+      const sx = 1 + s.lensActive * 0.12 + Math.min(0.08, Math.abs(s.vx) / 2200);
+      const sy = 1 + s.lensActive * 0.24 - Math.min(0.04, Math.abs(s.vx) / 4000);
       pillEl.style.opacity = s.showRest ? '1' : '0';
       pillEl.style.width = `${restW.toFixed(1)}px`;
       pillEl.style.transform = `translate3d(${left.toFixed(2)}px, 0, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
@@ -332,19 +307,20 @@ export function LiquidGlassDock() {
         !dragRef.current.active &&
         Math.abs(s.targetX - s.x) < 0.08 &&
         Math.abs(s.vx) < 0.25 &&
-        Math.abs(s.targetLensActive - s.lensActive) < 0.005;
+        Math.abs(s.targetLensActive - s.lensActive) < 0.005 &&
+        Math.abs(s.targetRestX - s.restX) < 0.08;
 
       if (!settled) {
         s.rafId = window.requestAnimationFrame(tick);
       } else {
         s.x = s.targetX;
         s.vx = 0;
-        s.restX = s.targetX;
+        s.restX = s.targetRestX;
         s.lensActive = s.targetLensActive;
-        s.rafId = null;
-        s.lastTime = 0;
         setIsLensActive(s.lensActive > 0.08);
         applyDockOptics();
+        s.rafId = null;
+        s.lastTime = 0;
       }
     };
     springRef.current.rafId = window.requestAnimationFrame(tick);
