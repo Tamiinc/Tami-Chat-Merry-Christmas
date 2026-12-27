@@ -628,13 +628,12 @@ export function ProfileEditModal({
                 <div className="space-y-1">
                   <label className="block font-bold text-[#d4d4d8]">Trạng thái hoạt động</label>
                   <select
-                    value={presencePrivacy}
+                    value={presencePrivacy === 'nobody' ? 'nobody' : 'everyone'}
                     onChange={(e) => setPresencePrivacy(e.target.value as PresencePrivacy)}
                     className="w-full min-h-[36px] px-2.5 rounded-xl bg-[#181818] border border-white/10 text-xs font-bold text-white"
                   >
-                    <option value="everyone">Mọi người</option>
-                    <option value="followers">Người theo dõi</option>
-                    <option value="nobody">Ẩn hoàn toàn</option>
+                    <option value="everyone">Bật</option>
+                    <option value="nobody">Tắt</option>
                   </select>
                 </div>
                 <div className="space-y-1">

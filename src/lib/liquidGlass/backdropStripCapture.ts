@@ -22,6 +22,81 @@ let throttleTimerId: number | null = null;
 let lastCaptureMs = 0;
 let observer: MutationObserver | null = null;
 let activeSubscriptions = 0;
+let capturePaused = false;
+const imageCorsCache = new Map<string, boolean>();
+const videoCorsCache = new WeakMap<HTMLVideoElement, boolean>();
+
+export function setStripCapturePaused(paused: boolean) {
+  capturePaused = paused;
+}
+
+function isUrlSameOriginOrLocal(rawUrl: string): boolean {
+  if (!rawUrl) return false;
+  if (rawUrl.startsWith('data:') || rawUrl.startsWith('blob:')) return true;
+  if (rawUrl.startsWith('/') && !rawUrl.startsWith('//')) return true;
+  try {
+    return new URL(rawUrl, window.location.href).origin === window.location.origin;
+  } catch {
+    return false;
+  }
+}
+
+function canDrawImageSafely(img: HTMLImageElement): boolean {
+  if (!img.complete || img.naturalWidth <= 0 || img.naturalHeight <= 0) return false;
+  const src = img.currentSrc || img.getAttribute('src') || '';
+  if (!src) return false;
+  if (isUrlSameOriginOrLocal(src)) return true;
+  const cached = imageCorsCache.get(src);
+  if (typeof cached === 'boolean') return cached;
+
+  let safe = false;
+  try {
+    const probe = document.createElement('canvas');
+    probe.width = 1;
+    probe.height = 1;
+    const pctx = probe.getContext('2d');
+    if (pctx) {
+      pctx.drawImage(img, 0, 0, 1, 1);
+      pctx.getImageData(0, 0, 1, 1);
+      safe = true;
+    }
+  } catch {
+    safe = false;
+  }
+  imageCorsCache.set(src, safe);
+  return safe;
+}
+
+function canDrawVideoSafely(video: HTMLVideoElement): boolean {
+  if (video.readyState < 2 || video.videoWidth <= 0 || video.videoHeight <= 0) return false;
+  const src = video.currentSrc || video.getAttribute('src') || '';
+  if (src && isUrlSameOriginOrLocal(src)) return true;
+  const cached = videoCorsCache.get(video);
+  if (typeof cached === 'boolean') return cached;
+
+  let safe = false;
+  try {
+    const probe = document.createElement('canvas');
+    probe.width = 1;
+    probe.height = 1;
+    const pctx = probe.getContext('2d');
+    if (pctx) {
+      pctx.drawImage(video, 0, 0, 1, 1);
+      pctx.getImageData(0, 0, 1, 1);
+      safe = true;
+    }
+  } catch {
+    safe = false;
+  }
+  videoCorsCache.set(video, safe);
+  return safe;
+}
+
+export function resetBottomDockStripCanvas() {
+  offscreenCanvas = null;
+  currentCaptured = null;
+  rafPending = false;
+}
 
 function parseCssRadius(raw: string, w: number, h: number): number {
   const num = parseFloat(raw) || 0;
@@ -105,6 +180,19 @@ function drawImageCover(
   radius: number
 ) {
   if (!img.complete || img.naturalWidth <= 0 || img.naturalHeight <= 0) return;
+
+  // Never draw a cross-origin tainted image into the WebGL backdrop strip canvas
+  if (!canDrawImageSafely(img)) {
+    ctx.save();
+    drawRoundedRectPath(ctx, dx, dy, dw, dh, radius);
+    ctx.fillStyle = document.documentElement.classList.contains('dark')
+      ? 'rgba(148, 163, 184, 0.24)'
+      : 'rgba(148, 163, 184, 0.30)';
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
+
   const iw = img.naturalWidth;
   const ih = img.naturalHeight;
   const scale = Math.max(dw / iw, dh / ih);
@@ -121,7 +209,7 @@ function drawImageCover(
   try {
     ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
   } catch {
-    // Ignore CORS-tainted external images
+    // Ignore image draw errors
   }
   ctx.restore();
 }
@@ -179,8 +267,11 @@ function paintDomIntoStrip(
       }
     );
 
+    let visited = 0;
+    const MAX_VISITED_NODES = 350;
     let currentNode = walker.nextNode();
-    while (currentNode) {
+    while (currentNode && visited < MAX_VISITED_NODES) {
+      visited += 1;
       if (currentNode.nodeType === Node.ELEMENT_NODE) {
         const el = currentNode as HTMLElement;
         const rect = el.getBoundingClientRect();
@@ -205,13 +296,17 @@ function paintDomIntoStrip(
 
             const gradStops = parseGradientStops(style.backgroundImage);
             if (gradStops) {
-              drawRoundedRectPath(ctx, x, y, rect.width, rect.height, radius);
-              const grad = ctx.createLinearGradient(x, y, x + rect.width, y + rect.height);
-              gradStops.forEach((stop, idx) => {
-                grad.addColorStop(idx / Math.max(1, gradStops.length - 1), stop);
-              });
-              ctx.fillStyle = grad;
-              ctx.fill();
+              try {
+                drawRoundedRectPath(ctx, x, y, rect.width, rect.height, radius);
+                const grad = ctx.createLinearGradient(x, y, x + rect.width, y + rect.height);
+                gradStops.forEach((stop, idx) => {
+                  grad.addColorStop(idx / Math.max(1, gradStops.length - 1), stop);
+                });
+                ctx.fillStyle = grad;
+                ctx.fill();
+              } catch {
+                // Skip unsupported CSS gradient syntax
+              }
             } else if (isOpaqueOrVisibleColor(style.backgroundColor)) {
               drawRoundedRectPath(ctx, x, y, rect.width, rect.height, radius);
               ctx.fillStyle = style.backgroundColor;
@@ -238,7 +333,7 @@ function paintDomIntoStrip(
               );
             } else if (el.tagName === 'VIDEO') {
               const video = el as HTMLVideoElement;
-              if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+              if (canDrawVideoSafely(video)) {
                 ctx.save();
                 if (radius > 0) {
                   drawRoundedRectPath(ctx, x, y, rect.width, rect.height, radius);
@@ -247,7 +342,7 @@ function paintDomIntoStrip(
                 try {
                   ctx.drawImage(video, x, y, rect.width, rect.height);
                 } catch {
-                  // Ignore cross-origin video frame errors
+                  // Ignore video frame errors
                 }
                 ctx.restore();
               }
@@ -360,8 +455,15 @@ export function getLatestCapturedStrip(): CapturedStrip | null {
   return currentCaptured;
 }
 
-export function requestStripCapture(cooldownMs = 32) {
-  if (typeof window === 'undefined' || rafPending || document.visibilityState === 'hidden') return;
+export function requestStripCapture(cooldownMs = 48) {
+  if (
+    typeof window === 'undefined' ||
+    rafPending ||
+    capturePaused ||
+    document.visibilityState === 'hidden'
+  ) {
+    return;
+  }
 
   const now = performance.now();
   const elapsed = now - lastCaptureMs;
@@ -379,6 +481,7 @@ export function requestStripCapture(cooldownMs = 32) {
   rafPending = true;
   window.requestAnimationFrame(() => {
     rafPending = false;
+    if (capturePaused || document.visibilityState === 'hidden') return;
     lastCaptureMs = performance.now();
     const captured = captureBottomDockStrip();
     if (captured) {
@@ -390,7 +493,7 @@ export function requestStripCapture(cooldownMs = 32) {
 function attachGlobalCaptureWatchers() {
   if (typeof window === 'undefined') return;
 
-  const onScrollOrResize = () => requestStripCapture(32);
+  const onScrollOrResize = () => requestStripCapture(64);
   const onImmediate = () => requestStripCapture(0);
   window.addEventListener('scroll', onScrollOrResize, { passive: true, capture: true });
   window.addEventListener('resize', onScrollOrResize, { passive: true });
@@ -399,11 +502,13 @@ function attachGlobalCaptureWatchers() {
   document.addEventListener('visibilitychange', onImmediate);
 
   observer = new MutationObserver((mutations) => {
+    if (capturePaused) return;
     for (const m of mutations) {
       const target = m.target as HTMLElement | null;
       if (
         target &&
         (target.closest?.('.tami-bottom-bar-wrap') ||
+          target.closest?.('#tamiBottomDock') ||
           target.closest?.('.tami-webgl-switcher-shell') ||
           target.closest?.('.floating-search-panel') ||
           target.closest?.('.tami-scrollbar-track') ||
@@ -411,7 +516,7 @@ function attachGlobalCaptureWatchers() {
       ) {
         continue;
       }
-      requestStripCapture(150);
+      requestStripCapture(450);
       break;
     }
   });

@@ -107,6 +107,18 @@ import {
   TamiSparkIcon,
   TamiTaskSpinnerRing,
 } from '@/src/components/ai/TamiMotionIcons';
+import {
+  AI_PREFS_EVENT,
+  buildAiPromptWithContext,
+  extractAndSaveMemoriesFromPrompt,
+  loadAiMemories,
+  loadAiPreferences,
+  resolveEffectiveModelTier,
+  saveAiPreferences,
+  setSettingsDeepLink,
+  TAMI_MODEL_TIERS,
+  type TamiAiPreferences,
+} from '@/src/lib/ai/aiPreferences';
 
 // Exact logo used in Tami Chat OTP / account lifecycle emails, with local fallback
 const TAMI_AI_OTP_LOGO_URL =
@@ -745,6 +757,13 @@ export function TamiAiPage() {
   const [serverClockOffsetMs, setServerClockOffsetMs] = useState(0);
   const [nowTickMs, setNowTickMs] = useState(() => Date.now());
   const [isAdmin, setIsAdmin] = useState(false);
+  const [aiPrefs, setAiPrefs] = useState<TamiAiPreferences>(() => loadAiPreferences());
+
+  useEffect(() => {
+    const syncPrefs = () => setAiPrefs(loadAiPreferences());
+    window.addEventListener(AI_PREFS_EVENT, syncPrefs);
+    return () => window.removeEventListener(AI_PREFS_EVENT, syncPrefs);
+  }, []);
 
   // Navigation & overlays
   const [activeView, setActiveView] = useState<'chat' | 'history'>('chat');
@@ -1503,6 +1522,37 @@ export function TamiAiPage() {
       const assistantMsgId = `a_${now + 1}`;
       const effectivePrompt = rawPrompt || 'Hãy phân tích nội dung đính kèm.';
 
+      // Save memorable facts (e.g. user's name) into AI Memory box
+      if (aiPrefs.memoryEnabled && rawPrompt) {
+        extractAndSaveMemoriesFromPrompt(rawPrompt);
+      }
+
+      // Route prompt according to Auto / Flash / Pro / Ultra tier + Beta fast mode + Memory context
+      const tierSpec = resolveEffectiveModelTier(
+        aiPrefs.selectedTier,
+        effectivePrompt,
+        currentAttachments.length
+      );
+      const apiModeToSend: TamiAiSelectableModeId =
+        aiPrefs.selectedTier === 'auto'
+          ? modeToSend
+          : tierSpec.backendMode === 'auto' || isModeUnlocked(tierSpec.backendMode)
+            ? tierSpec.backendMode
+            : 'auto';
+      const apiReasoningToSend: TamiAiReasoningLevel =
+        aiPrefs.selectedTier === 'auto'
+          ? effectiveReasoning
+          : isAdmin
+            ? effectiveReasoning
+            : tierSpec.reasoningLevel;
+      const promptForApi = buildAiPromptWithContext({
+        rawPrompt: effectivePrompt,
+        tierSpec,
+        fastBeta: aiPrefs.fastBeta,
+        memoryEnabled: aiPrefs.memoryEnabled,
+        memories: loadAiMemories(),
+      });
+
       const summaryList: TamiAiAttachmentMeta[] = currentAttachments.map((a) => ({
         id: a.id,
         name: a.name,
@@ -1576,9 +1626,9 @@ export function TamiAiPage() {
 
       await streamTamiAiMessage(
         {
-          mode: modeToSend,
-          reasoningLevel: effectiveReasoning,
-          prompt: effectivePrompt,
+          mode: apiModeToSend,
+          reasoningLevel: apiReasoningToSend,
+          prompt: promptForApi,
           history: historyForApi,
           attachments: currentAttachments,
           generateImage: shouldGenerateImage,
@@ -1701,6 +1751,9 @@ export function TamiAiPage() {
       pushToast,
       applyQuotaSnapshot,
       stopImageProgressTimer,
+      aiPrefs.memoryEnabled,
+      aiPrefs.selectedTier,
+      aiPrefs.fastBeta,
     ]
   );
 
@@ -2210,6 +2263,38 @@ export function TamiAiPage() {
     </div>
   );
 
+  if (!aiPrefs.aiEnabled) {
+    return (
+      <div className="relative h-[100dvh] w-full flex flex-col items-center justify-center px-6 bg-[#0c0705] text-orange-50 text-center isolate">
+        <TamiAmbientGlow mode="idle" />
+        <div className="relative z-10 max-w-sm w-full rounded-[28px] bg-[#160e0a]/90 border border-orange-300/20 p-7 shadow-2xl space-y-5">
+          <div className="flex justify-center">
+            <TamiAiCircularLogo size={64} />
+          </div>
+          <div className="space-y-2">
+            <h1 className="text-xl font-bold text-white tracking-tight">
+              AI đang tắt
+            </h1>
+            <p className="text-sm text-orange-100/75 leading-relaxed">
+              AI đang tắt. Hãy truy cập cài đặt để bật.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setSettingsDeepLink('ai-toggle');
+              navigate('settings');
+            }}
+            className="w-full min-h-[46px] px-5 rounded-full bg-gradient-to-r from-red-500 via-orange-500 to-amber-500 hover:brightness-105 text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-all active:scale-[0.99] cursor-pointer"
+          >
+            <Settings className="w-4 h-4" />
+            <span>Mở cài đặt</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="relative h-[100dvh] w-full flex overflow-hidden bg-[#0c0705] text-orange-50 isolate">
       {/* Dynamic Red-Orange-Yellow Gradient Ambient Aura matching Video */}
@@ -2287,7 +2372,9 @@ export function TamiAiPage() {
               >
                 <TamiAiCircularLogo size={18} />
                 <span className="text-[12.5px] sm:text-[13px] font-semibold text-white truncate">
-                  {currentModeDef.shortName}
+                  {aiPrefs.selectedTier !== 'auto'
+                    ? `Tami ${TAMI_MODEL_TIERS.find((t) => t.id === aiPrefs.selectedTier)?.shortName || 'AI'}`
+                    : currentModeDef.shortName}
                 </span>
                 <ChevronDown
                   className={`w-3.5 h-3.5 text-orange-200/70 shrink-0 transition-transform ${
@@ -2329,6 +2416,35 @@ export function TamiAiPage() {
                             Gói &amp; QR mở khóa
                           </button>
                         )}
+                      </div>
+
+                      {/* Quick Tami Model Tier Selector (Tự động / Flash / Pro / Ultra) */}
+                      <div className="rounded-[18px] bg-white/[0.04] border border-orange-300/15 p-1.5 grid grid-cols-4 gap-1">
+                        {TAMI_MODEL_TIERS.map((tier) => {
+                          const active = aiPrefs.selectedTier === tier.id;
+                          return (
+                            <button
+                              key={tier.id}
+                              type="button"
+                              onClick={() => {
+                                const next = saveAiPreferences({ selectedTier: tier.id });
+                                setAiPrefs(next);
+                                if (tier.id === 'auto') {
+                                  setActiveMode('auto');
+                                }
+                                setModeDropdownOpen(false);
+                                pushToast(`Đã chọn mô hình: ${tier.name}`, 'info');
+                              }}
+                              className={`min-h-[32px] px-1 rounded-xl text-[11px] font-bold truncate transition-all cursor-pointer ${
+                                active
+                                  ? 'bg-gradient-to-r from-red-500 via-orange-500 to-amber-500 text-white shadow-sm'
+                                  : 'text-orange-100/70 hover:bg-white/[0.08]'
+                              }`}
+                            >
+                              {tier.shortName}
+                            </button>
+                          );
+                        })}
                       </div>
 
                       {/* Reasoning Slider Inside Model Selector Dropdown (Orange-Red Gradient) */}

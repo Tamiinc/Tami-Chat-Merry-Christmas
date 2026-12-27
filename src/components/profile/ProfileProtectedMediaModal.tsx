@@ -1,6 +1,5 @@
-import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Eye } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { LiquidGlassCloseButton } from '@/src/components/ui/LiquidGlassCloseButton';
 
@@ -12,79 +11,6 @@ export interface ProfileProtectedMediaModalProps {
   displayName: string;
   isProtected: boolean;
   onCaptureBlockedNotice?: (msg: string) => void;
-}
-
-/**
- * Custom Soft Rounded Padlock SVG
- * Smooth rounded shackle, soft squircle body, gentle indigo-blue gradient & rounded keyhole.
- */
-function SoftRoundedPadlockIcon({ size = 34 }: { size?: number }) {
-  const uid = useId().replace(/:/g, '');
-  const bodyGradId = `tami-lock-body-${uid}`;
-  const shackleGradId = `tami-lock-shackle-${uid}`;
-
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 40 40"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-hidden="true"
-      className="shrink-0 drop-shadow-[0_4px_12px_rgba(220,38,38,0.32)]"
-    >
-      <defs>
-        <linearGradient id={shackleGradId} x1="12" y1="4" x2="28" y2="18" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FBBF24" />
-          <stop offset="100%" stopColor="#F59E0B" />
-        </linearGradient>
-        <linearGradient id={bodyGradId} x1="8" y1="15" x2="32" y2="36" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#DC2626" />
-          <stop offset="52%" stopColor="#F59E0B" />
-          <stop offset="100%" stopColor="#DC2626" />
-        </linearGradient>
-      </defs>
-
-      {/* Soft rounded lock shackle */}
-      <path
-        d="M13.5 16.5V12.75C13.5 9.02 16.41 6 20 6C23.59 6 26.5 9.02 26.5 12.75V16.5"
-        stroke={`url(#${shackleGradId})`}
-        strokeWidth="3.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-
-      {/* Soft rounded squircle lock body */}
-      <rect
-        x="8"
-        y="15.5"
-        width="24"
-        height="19.5"
-        rx="7.5"
-        fill={`url(#${bodyGradId})`}
-      />
-
-      {/* Subtle top specular glass reflection inside lock */}
-      <rect
-        x="10.5"
-        y="17.2"
-        width="19"
-        height="5.5"
-        rx="2.75"
-        fill="white"
-        fillOpacity="0.22"
-      />
-
-      {/* Soft rounded keyhole */}
-      <circle cx="20" cy="23.6" r="2.4" fill="white" />
-      <path
-        d="M20 25.2V28.6"
-        stroke="white"
-        strokeWidth="2.4"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
 }
 
 export function ProfileProtectedMediaModal({
@@ -143,16 +69,24 @@ export function ProfileProtectedMediaModal({
 
     const onVisibilityChange = () => {
       if (document.hidden) {
-        triggerShield('Đã khóa hiển thị khi chuyển ứng dụng để chống chụp & quay màn hình.');
+        triggerShield('blackout');
+      } else {
+        setShieldReason(null);
       }
     };
 
     const onWindowBlur = () => {
-      triggerShield('Đã khóa hiển thị khi rời cửa sổ để bảo vệ ảnh mã hóa.');
+      triggerShield('blackout');
+    };
+
+    const onWindowFocus = () => {
+      if (!document.hidden) {
+        setShieldReason(null);
+      }
     };
 
     const onBeforePrint = () => {
-      triggerShield('Không thể in hoặc xuất PDF hình ảnh đã được mã hóa.', true);
+      triggerShield('blackout', false);
     };
 
     const onKeyDownOrUp = (e: KeyboardEvent) => {
@@ -189,6 +123,7 @@ export function ProfileProtectedMediaModal({
 
     document.addEventListener('visibilitychange', onVisibilityChange);
     window.addEventListener('blur', onWindowBlur);
+    window.addEventListener('focus', onWindowFocus);
     window.addEventListener('beforeprint', onBeforePrint);
     window.addEventListener('keydown', onKeyDownOrUp, true);
     window.addEventListener('keyup', onKeyDownOrUp, true);
@@ -207,6 +142,7 @@ export function ProfileProtectedMediaModal({
       }
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('blur', onWindowBlur);
+      window.removeEventListener('focus', onWindowFocus);
       window.removeEventListener('beforeprint', onBeforePrint);
       window.removeEventListener('keydown', onKeyDownOrUp, true);
       window.removeEventListener('keyup', onKeyDownOrUp, true);
@@ -317,28 +253,25 @@ export function ProfileProtectedMediaModal({
           />
 
           {isProtected ? (
-            /* WHITE ROUNDED SQUARE FRAME + ENCRYPTED PADLOCK FOOTER */
+            /* CLEAN DIRECT IMAGE DISPLAY — BLACKS OUT PURE BLACK ON LEAVE, RESTORES ON RETURN */
             <motion.div
-              initial={{ opacity: 0, scale: 0.93, y: 8 }}
+              initial={{ opacity: 0, scale: 0.94, y: 8 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.94, y: 6 }}
+              exit={{ opacity: 0, scale: 0.95, y: 6 }}
               transition={{ type: 'spring', stiffness: 420, damping: 28 }}
               onClick={(e) => e.stopPropagation()}
               onContextMenu={(e) => e.preventDefault()}
               onDragStart={(e) => e.preventDefault()}
               onCopy={(e) => e.preventDefault()}
               style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
-              className="relative w-[min(90vw,390px)] rounded-[36px] bg-[#121212] text-white p-4 sm:p-5 shadow-[0_32px_90px_-18px_rgba(0,0,0,0.88)] border border-white/15 select-none"
+              className="relative w-[min(92vw,520px)] rounded-[28px] overflow-hidden bg-black shadow-2xl select-none"
             >
-              {/* Inner Rounded Square Image Container */}
               <div
-                className={`relative w-full overflow-hidden rounded-[26px] bg-black shadow-inner ${
+                className={`relative w-full overflow-hidden bg-black ${
                   mediaType === 'avatar' ? 'aspect-square' : 'aspect-[4/3]'
                 }`}
               >
-                {/* Protected Stage (hidden automatically on @media print) */}
                 <div className="tami-protected-media-stage relative w-full h-full">
-                  {/* Canvas isolation layer */}
                   <canvas
                     ref={canvasRef}
                     aria-label={`${mediaTitle} của ${displayName}`}
@@ -347,7 +280,6 @@ export function ProfileProtectedMediaModal({
                     }`}
                   />
 
-                  {/* Fallback locked rendering if third-party image blocks CORS canvas draw */}
                   {(!canvasReady || canvasFailed) && (
                     <div className="relative w-full h-full flex items-center justify-center overflow-hidden">
                       {mediaType === 'cover' && (
@@ -373,7 +305,6 @@ export function ProfileProtectedMediaModal({
                     </div>
                   )}
 
-                  {/* Full Transparent Anti-Interaction / Anti-Drag Shield */}
                   <div
                     aria-hidden="true"
                     className="absolute inset-0 z-20"
@@ -385,42 +316,11 @@ export function ProfileProtectedMediaModal({
                   />
                 </div>
 
-                {/* Blackout Privacy Curtain triggered on Capture / Focus Loss / PrintScreen */}
                 {shieldReason && (
-                  <div className="absolute inset-0 z-30 bg-[#0B0D14] text-white flex flex-col items-center justify-center p-6 text-center space-y-3">
-                    <SoftRoundedPadlockIcon size={44} />
-                    <p className="text-sm font-bold leading-snug text-white">
-                      {shieldReason}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setShieldReason(null)}
-                      className="mt-1 min-h-[38px] px-4 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-bold text-white inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                    >
-                      <Eye className="w-3.5 h-3.5" />
-                      <span>Chạm để xem lại</span>
-                    </button>
-                  </div>
+                  <div className="fixed inset-0 z-[99999] bg-black" aria-hidden="true" />
                 )}
 
-                {/* Print / PDF Export Fallback Inside Frame */}
-                <div className="tami-protected-media-print-fallback absolute inset-0 bg-[#0B0D14] text-white flex-col items-center justify-center p-6 text-center">
-                  <p className="text-sm font-bold">Hình ảnh đã được mã hóa</p>
-                  <p className="text-xs text-white/75 mt-1">Không thể chụp hoặc in màn hình.</p>
-                </div>
-              </div>
-
-              {/* Below the Image: Soft Rounded Padlock Icon & Encrypted Text */}
-              <div className="pt-4 pb-1 px-2 flex flex-col items-center text-center space-y-1.5">
-                <SoftRoundedPadlockIcon size={36} />
-                <div className="space-y-0.5">
-                  <p className="text-[15px] font-extrabold text-white tracking-tight">
-                    Hình ảnh đã được mã hóa
-                  </p>
-                  <p className="text-xs font-medium text-[#9ca3af] leading-relaxed">
-                    Không thể chụp ảnh và quay màn hình
-                  </p>
-                </div>
+                <div className="tami-protected-media-print-fallback absolute inset-0 bg-black" />
               </div>
             </motion.div>
           ) : (

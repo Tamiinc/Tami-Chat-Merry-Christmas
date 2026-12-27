@@ -3,6 +3,7 @@ import {
   DockWebGLSurface,
   type DockWebGLSurfaceHandle,
 } from '@/src/components/navigation/DockWebGLSurface';
+import { setStripCapturePaused } from '@/src/lib/liquidGlass/backdropStripCapture';
 import { useAppState } from '@/src/context/AppStateContext';
 import { useLanguage } from '@/src/context/LanguageContext';
 import { useTheme } from '@/src/context/ThemeContext';
@@ -75,7 +76,8 @@ export function LiquidGlassDock() {
   const [isLensActive, setIsLensActive] = useState(false);
   const [dragHoverTab, setDragHoverTab] = useState<DockTabId | null>(null);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
-  const [webGLReady, setWebGLReady] = useState(true);
+  // Start visible on crisp CSS glass fallback; upgrade seamlessly once WebGL confirms frame 1
+  const [webGLReady, setWebGLReady] = useState(false);
 
   const slotsCacheRef = useRef<TabSlotMetric[]>([]);
   const hasPositionedRef = useRef(false);
@@ -284,69 +286,89 @@ export function LiquidGlassDock() {
     if (springRef.current.rafId !== null) return;
     const tick = (now: number) => {
       const s = springRef.current;
-      if (!s.lastTime) s.lastTime = now;
-      const dt = Math.min(0.032, Math.max(0.002, (now - s.lastTime) / 1000));
-      s.lastTime = now;
+      let keepRunning = false;
+      try {
+        if (!s.lastTime) s.lastTime = now;
+        const dt = Math.min(0.032, Math.max(0.002, (now - s.lastTime) / 1000));
+        s.lastTime = now;
 
-      if (prefersReducedMotion) {
-        s.x = s.targetX;
-        s.vx = 0;
-        s.restX = s.targetX;
-        s.restWidth = s.targetRestWidth;
-        s.lensActive = s.targetLensActive;
-        s.tapGliding = false;
-        setIsLensActive(s.lensActive > 0.05);
+        // Guard against any non-finite coordinate ever freezing the dock
+        if (!Number.isFinite(s.targetX)) s.targetX = 48;
+        if (!Number.isFinite(s.x)) s.x = s.targetX;
+        if (!Number.isFinite(s.vx)) s.vx = 0;
+        if (!Number.isFinite(s.restWidth) || s.restWidth < 20) s.restWidth = s.targetRestWidth || 86;
+        if (!Number.isFinite(s.lensActive)) s.lensActive = 0;
+
+        if (prefersReducedMotion) {
+          s.x = s.targetX;
+          s.vx = 0;
+          s.restX = s.targetX;
+          s.restWidth = s.targetRestWidth;
+          s.lensActive = s.targetLensActive;
+          s.tapGliding = false;
+          setIsLensActive(s.lensActive > 0.05);
+          applyOptics();
+          return;
+        }
+
+        const stiffness = dragRef.current.active ? 500 : 290;
+        const damping = dragRef.current.active ? 32 : 24;
+        const ax = (s.targetX - s.x) * stiffness - s.vx * damping;
+        s.vx += ax * dt;
+        s.x += s.vx * dt;
+        s.restX = s.x;
+
+        const wLerp = 1 - Math.exp(-20 * dt);
+        s.restWidth += (s.targetRestWidth - s.restWidth) * wLerp;
+
+        if (s.tapGliding && Math.abs(s.targetX - s.x) < 14) {
+          s.tapGliding = false;
+          s.targetLensActive = 0;
+        }
+
+        const lLerp = 1 - Math.exp((s.targetLensActive > s.lensActive ? -25 : -18) * dt);
+        s.lensActive += (s.targetLensActive - s.lensActive) * lLerp;
+        if (Math.abs(s.targetLensActive - s.lensActive) < 0.004 && s.targetLensActive === 0) {
+          s.lensActive = 0;
+        }
+
+        const activeNow = s.lensActive > 0.08 || s.targetLensActive > 0.08;
+        setIsLensActive((prev) => (prev === activeNow ? prev : activeNow));
+
         applyOptics();
-        s.rafId = null;
-        s.lastTime = 0;
-        return;
-      }
 
-      const stiffness = dragRef.current.active ? 500 : 290;
-      const damping = dragRef.current.active ? 32 : 24;
-      const ax = (s.targetX - s.x) * stiffness - s.vx * damping;
-      s.vx += ax * dt;
-      s.x += s.vx * dt;
-      s.restX = s.x;
+        const settled =
+          !dragRef.current.active &&
+          Math.abs(s.targetX - s.x) < 0.08 &&
+          Math.abs(s.vx) < 0.25 &&
+          Math.abs(s.targetRestWidth - s.restWidth) < 0.1 &&
+          Math.abs(s.targetLensActive - s.lensActive) < 0.005;
 
-      const wLerp = 1 - Math.exp(-20 * dt);
-      s.restWidth += (s.targetRestWidth - s.restWidth) * wLerp;
-
-      if (s.tapGliding && Math.abs(s.targetX - s.x) < 14) {
-        s.tapGliding = false;
-        s.targetLensActive = 0;
-      }
-
-      const lLerp = 1 - Math.exp((s.targetLensActive > s.lensActive ? -25 : -18) * dt);
-      s.lensActive += (s.targetLensActive - s.lensActive) * lLerp;
-      if (Math.abs(s.targetLensActive - s.lensActive) < 0.004 && s.targetLensActive === 0) {
+        if (!settled) {
+          keepRunning = true;
+        } else {
+          s.x = s.targetX;
+          s.vx = 0;
+          s.restX = s.targetX;
+          s.restWidth = s.targetRestWidth;
+          s.lensActive = s.targetLensActive;
+          setIsLensActive(s.lensActive > 0.08);
+          applyOptics();
+        }
+      } catch (err) {
+        console.error('[TAMI Dock] Spring tick error:', err);
+        s.vx = 0;
         s.lensActive = 0;
-      }
-
-      const activeNow = s.lensActive > 0.08 || s.targetLensActive > 0.08;
-      setIsLensActive((prev) => (prev === activeNow ? prev : activeNow));
-
-      applyOptics();
-
-      const settled =
-        !dragRef.current.active &&
-        Math.abs(s.targetX - s.x) < 0.08 &&
-        Math.abs(s.vx) < 0.25 &&
-        Math.abs(s.targetRestWidth - s.restWidth) < 0.1 &&
-        Math.abs(s.targetLensActive - s.lensActive) < 0.005;
-
-      if (!settled) {
-        s.rafId = window.requestAnimationFrame(tick);
-      } else {
-        s.x = s.targetX;
-        s.vx = 0;
-        s.restX = s.targetX;
-        s.restWidth = s.targetRestWidth;
-        s.lensActive = s.targetLensActive;
-        setIsLensActive(s.lensActive > 0.08);
-        applyOptics();
-        s.rafId = null;
-        s.lastTime = 0;
+        s.targetLensActive = 0;
+        s.tapGliding = false;
+        setIsLensActive(false);
+      } finally {
+        if (keepRunning) {
+          springRef.current.rafId = window.requestAnimationFrame(tick);
+        } else {
+          springRef.current.rafId = null;
+          springRef.current.lastTime = 0;
+        }
       }
     };
     springRef.current.rafId = window.requestAnimationFrame(tick);
@@ -440,6 +462,7 @@ export function LiquidGlassDock() {
       if (dragRef.current.active) {
         dragRef.current.active = false;
         dragRef.current.pointerId = -1;
+        setStripCapturePaused(false);
         setIsHeld(false);
         setIsDragging(false);
         setDragHoverTab(null);
@@ -483,6 +506,128 @@ export function LiquidGlassDock() {
     return rawX;
   };
 
+  const windowListenersRef = useRef<{
+    move: (ev: PointerEvent) => void;
+    up: (ev: PointerEvent) => void;
+    cancel: (ev: PointerEvent) => void;
+  } | null>(null);
+
+  const detachWindowDragListeners = useCallback(() => {
+    const ls = windowListenersRef.current;
+    if (!ls) return;
+    window.removeEventListener('pointermove', ls.move);
+    window.removeEventListener('pointerup', ls.up);
+    window.removeEventListener('pointercancel', ls.cancel);
+    windowListenersRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      detachWindowDragListeners();
+      setStripCapturePaused(false);
+    };
+  }, [detachWindowDragListeners]);
+
+  const handleMoveCoord = useCallback(
+    (pointerId: number, clientX: number) => {
+      const d = dragRef.current;
+      if (!d.active || d.pointerId !== pointerId) return;
+      const shell = shellRef.current;
+      if (!shell) return;
+
+      const shellRect = shell.getBoundingClientRect();
+      if (Math.abs(clientX - d.startX) > 5 && !d.moved) {
+        d.moved = true;
+        setIsDragging(true);
+      }
+
+      const s = springRef.current;
+      s.targetX = clampDragCenter(clientX - shellRect.left, d.minCenter, d.maxCenter);
+      s.targetLensActive = prefersReducedMotion ? 0 : 1.0;
+
+      if (d.moved) {
+        const nearest = findNearestSlot(d.slots, s.x);
+        if (nearest) {
+          setDragHoverTab((prev) => (prev === nearest.id ? prev : nearest.id));
+        }
+      }
+
+      runSpringLoop();
+    },
+    [prefersReducedMotion, runSpringLoop]
+  );
+
+  const handleEndCoord = useCallback(
+    (pointerId: number, clientX: number, cancelled: boolean, captureEl?: HTMLElement | null) => {
+      const d = dragRef.current;
+      if (!d.active || d.pointerId !== pointerId) return;
+
+      const wasMoved = d.moved;
+      const downTabId = d.downTabId;
+      const slots = d.slots;
+
+      d.active = false;
+      d.pointerId = -1;
+      detachWindowDragListeners();
+      setStripCapturePaused(false);
+      setIsHeld(false);
+      setIsDragging(false);
+      setDragHoverTab(null);
+
+      if (captureEl?.hasPointerCapture?.(pointerId)) {
+        try {
+          captureEl.releasePointerCapture(pointerId);
+        } catch {
+          // Ignore
+        }
+      }
+
+      const s = springRef.current;
+      if (cancelled) {
+        s.tapGliding = false;
+        s.targetLensActive = 0;
+        snapToTab(isDockRoute(routeRef.current) ? routeRef.current : null);
+        return;
+      }
+
+      let chosenTab: DockTabId | null = null;
+      if (!wasMoved && downTabId) {
+        chosenTab = downTabId;
+      } else {
+        const nearest = findNearestSlot(slots, s.targetX);
+        chosenTab = nearest?.id ?? (isDockRoute(routeRef.current) ? routeRef.current : 'chat');
+      }
+
+      if (chosenTab) {
+        const slot = slots.find((sl) => sl.id === chosenTab);
+        if (slot) {
+          s.targetRestWidth = slot.width;
+          setPillWidth((prev) => (Math.abs(prev - slot.width) < 0.5 ? prev : slot.width));
+          s.targetX = slot.center;
+
+          const movedDist = Math.abs(clientX - d.startX);
+          if (movedDist < 10 && Math.abs(s.targetX - s.x) > 12 && !prefersReducedMotion) {
+            s.tapGliding = true;
+            s.targetLensActive = 1.0;
+          } else {
+            s.tapGliding = false;
+            s.targetLensActive = 0.0;
+          }
+        }
+        runSpringLoop();
+
+        if (chosenTab !== routeRef.current) {
+          navigateRef.current(chosenTab);
+        }
+      } else {
+        s.tapGliding = false;
+        s.targetLensActive = 0;
+        runSpringLoop();
+      }
+    },
+    [detachWindowDragListeners, prefersReducedMotion, runSpringLoop, snapToTab]
+  );
+
   const handlePointerDown = (e: React.PointerEvent<HTMLElement>) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     const shell = shellRef.current;
@@ -517,110 +662,39 @@ export function LiquidGlassDock() {
     s.targetX = localX;
     s.targetLensActive = prefersReducedMotion ? 0 : 1.0;
 
+    setStripCapturePaused(true);
     if (downTabId) setDragHoverTab(downTabId);
     setIsHeld(true);
     setIsDragging(false);
     setIsLensActive(!prefersReducedMotion);
 
+    // Fail-safe window listeners guarantee drag always completes even if pointer capture is denied
+    detachWindowDragListeners();
+    const onWinMove = (ev: PointerEvent) => handleMoveCoord(ev.pointerId, ev.clientX);
+    const onWinUp = (ev: PointerEvent) =>
+      handleEndCoord(ev.pointerId, ev.clientX, false, shellRef.current);
+    const onWinCancel = (ev: PointerEvent) =>
+      handleEndCoord(ev.pointerId, ev.clientX, true, shellRef.current);
+    windowListenersRef.current = { move: onWinMove, up: onWinUp, cancel: onWinCancel };
+    window.addEventListener('pointermove', onWinMove, { passive: true });
+    window.addEventListener('pointerup', onWinUp, { passive: true });
+    window.addEventListener('pointercancel', onWinCancel, { passive: true });
+
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
-      // Ignore environments without pointer capture
+      // Window listeners above handle environments without pointer capture
     }
 
     runSpringLoop();
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLElement>) => {
-    const d = dragRef.current;
-    if (!d.active || d.pointerId !== e.pointerId) return;
-    const shell = shellRef.current;
-    if (!shell) return;
-
-    const shellRect = shell.getBoundingClientRect();
-    if (Math.abs(e.clientX - d.startX) > 5 && !d.moved) {
-      d.moved = true;
-      setIsDragging(true);
-    }
-
-    const s = springRef.current;
-    s.targetX = clampDragCenter(e.clientX - shellRect.left, d.minCenter, d.maxCenter);
-    s.targetLensActive = prefersReducedMotion ? 0 : 1.0;
-
-    if (d.moved) {
-      const nearest = findNearestSlot(d.slots, s.x);
-      if (nearest) {
-        setDragHoverTab((prev) => (prev === nearest.id ? prev : nearest.id));
-      }
-    }
-
-    runSpringLoop();
+    handleMoveCoord(e.pointerId, e.clientX);
   };
 
   const finishInteraction = (e: React.PointerEvent<HTMLElement>, cancelled: boolean) => {
-    const d = dragRef.current;
-    if (!d.active || d.pointerId !== e.pointerId) return;
-
-    const wasMoved = d.moved;
-    const downTabId = d.downTabId;
-    const slots = d.slots;
-
-    d.active = false;
-    d.pointerId = -1;
-    setIsHeld(false);
-    setIsDragging(false);
-    setDragHoverTab(null);
-
-    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
-      try {
-        e.currentTarget.releasePointerCapture(e.pointerId);
-      } catch {
-        // Ignore
-      }
-    }
-
-    const s = springRef.current;
-    if (cancelled) {
-      s.tapGliding = false;
-      s.targetLensActive = 0;
-      snapToTab(isDockRoute(routeRef.current) ? routeRef.current : null);
-      return;
-    }
-
-    let chosenTab: DockTabId | null = null;
-    if (!wasMoved && downTabId) {
-      chosenTab = downTabId;
-    } else {
-      const nearest = findNearestSlot(slots, s.targetX);
-      chosenTab = nearest?.id ?? (isDockRoute(routeRef.current) ? routeRef.current : 'chat');
-    }
-
-    if (chosenTab) {
-      const slot = slots.find((sl) => sl.id === chosenTab);
-      if (slot) {
-        s.targetRestWidth = slot.width;
-        setPillWidth(slot.width);
-        s.targetX = slot.center;
-
-        const movedDist = Math.abs(e.clientX - d.startX);
-        if (movedDist < 10 && Math.abs(s.targetX - s.x) > 12 && !prefersReducedMotion) {
-          s.tapGliding = true;
-          s.targetLensActive = 1.0;
-        } else {
-          s.tapGliding = false;
-          s.targetLensActive = 0.0;
-        }
-      }
-      runSpringLoop();
-
-      if (chosenTab !== routeRef.current) {
-        navigateRef.current(chosenTab);
-      }
-    } else {
-      s.tapGliding = false;
-      s.targetLensActive = 0;
-      runSpringLoop();
-    }
+    handleEndCoord(e.pointerId, e.clientX, cancelled, e.currentTarget);
   };
 
   const handleKeyNavigate = (tabId: DockTabId) => {

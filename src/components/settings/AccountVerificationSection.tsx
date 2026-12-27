@@ -767,7 +767,7 @@ export function AccountVerificationSection() {
           <div>
             <h2 className="text-base font-bold text-[var(--tami-text-primary)] flex items-center gap-2">
               <BadgeCheck className="w-4 h-4 text-[var(--tami-accent-text)]" />
-              <span>6. Xác minh tài khoản</span>
+              <span>Xác minh tài khoản</span>
             </h2>
             <p className="text-sm text-[var(--tami-text-secondary)] mt-0.5 leading-relaxed">
               Đăng ký mã kích hoạt và mã QR trên máy chủ Tami, kích hoạt xác thực, và chờ phê duyệt có thẩm quyền trước khi nhận huy hiệu.

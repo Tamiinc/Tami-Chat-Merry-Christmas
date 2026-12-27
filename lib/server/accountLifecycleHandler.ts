@@ -802,7 +802,7 @@ export function createAccountLifecycleHandlers(deps: AccountLifecycleDependencie
     const pubSnap = await store.getPublicProfileDoc(uid);
     const name = String(userData?.name || userData?.displayName || 'Thành viên Tami Chat');
     const username = String(userData?.username || uid.slice(0, 8));
-    const allowEmailSearch = Boolean(userData?.allowEmailSearch);
+    const allowEmailSearch = userData?.allowEmailSearch !== false;
     const email = typeof userData?.email === 'string' ? userData.email.trim().toLowerCase() : '';
     const searchableEmail = allowEmailSearch && email ? email : null;
     const searchName = normalizeSearchText(name);

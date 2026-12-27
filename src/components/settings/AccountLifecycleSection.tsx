@@ -215,16 +215,16 @@ export function AccountLifecycleSection() {
 
   return (
     <>
-      <GlassCard padding="md" className="space-y-4 border border-red-500/20">
-        <div>
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--tami-text-muted)]">
-            Tài khoản và bảo mật
+      <GlassCard padding="md" className="space-y-4 border-2 border-red-500/50 bg-red-500/[0.04]">
+        <div className="space-y-1">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-red-500">
+            Dangerous · Khu vực nguy hiểm
           </p>
-          <h2 className="text-base font-bold text-[var(--tami-text-primary)] flex items-center gap-2 mt-0.5">
+          <h2 className="text-base font-bold text-[var(--tami-text-primary)] flex items-center gap-2">
             <ShieldAlert className="w-4 h-4 text-red-500 shrink-0" />
-            <span>8. Vô hiệu hóa hoặc xóa tài khoản</span>
+            <span>Tài khoản và bảo mật · Vô hiệu hóa hoặc xóa tài khoản</span>
           </h2>
-          <p className="text-xs text-[var(--tami-text-secondary)] mt-1 leading-relaxed">
+          <p className="text-xs text-[var(--tami-text-secondary)] leading-relaxed">
             Hai tùy chọn dưới đây được tách biệt hoàn toàn. Mọi thao tác đều yêu cầu xác thực OTP qua email đã đăng ký và tự động đăng xuất khỏi toàn bộ thiết bị.
           </p>
         </div>

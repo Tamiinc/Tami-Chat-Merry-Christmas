@@ -373,7 +373,7 @@ export async function syncPublicProfileDoc(profile: UserProfile): Promise<void> 
     return;
   }
 
-  const allowEmailSearch = Boolean(profile.allowEmailSearch);
+  const allowEmailSearch = profile.allowEmailSearch !== false;
   const tokenEmail = auth.currentUser?.email?.trim().toLowerCase() || '';
   const profileEmail = (profile.email || '').trim().toLowerCase();
   const searchableEmail =
@@ -630,7 +630,7 @@ export async function signOutUser(): Promise<void> {
 
 function mapDocToProfile(uid: string, data: any, includePrivateEmail: boolean): UserProfile {
   const displayName = clampName(data.displayName || data.name || 'Thành viên Tami Chat');
-  const allowEmailSearch = Boolean(data.allowEmailSearch);
+  const allowEmailSearch = data.allowEmailSearch !== false;
   const { admins, adminUids } = sanitizeBusinessAdmins(data.businessAdmins);
   return {
     id: uid,
@@ -1118,7 +1118,7 @@ async function performUpsertUserProfile(
       const allowEmailSearch =
         mergedCustom?.allowEmailSearch !== undefined
           ? Boolean(mergedCustom.allowEmailSearch)
-          : Boolean(data.allowEmailSearch ?? false);
+          : data.allowEmailSearch !== false;
       const displayName = clampName(
         mergedCustom?.name || data.name || data.displayName || fallbackName
       );
@@ -1337,7 +1337,7 @@ async function performUpsertUserProfile(
       }
       return updatedProfile;
     } else {
-      const allowEmailSearch = Boolean(mergedCustom?.allowEmailSearch ?? false);
+      const allowEmailSearch = mergedCustom?.allowEmailSearch !== false;
       const newProfile: UserProfile = {
         id: user.uid,
         name: fallbackName,

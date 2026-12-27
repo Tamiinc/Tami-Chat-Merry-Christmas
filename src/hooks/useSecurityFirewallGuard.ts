@@ -96,14 +96,6 @@ export function useSecurityFirewallGuard() {
 
   const runCheck = useCallback(async () => {
     if (typeof window === 'undefined' || inFlightRef.current) return;
-    try {
-      if (localStorage.getItem('tami_ip_firewall_strict') === 'false') {
-        setBlockState(null);
-        return;
-      }
-    } catch {
-      // Ignore storage access errors
-    }
     if (!navigator.onLine) return;
 
     inFlightRef.current = true;

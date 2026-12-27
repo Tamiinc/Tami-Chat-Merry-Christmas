@@ -11,6 +11,7 @@ import {
   captureElementBackdropStrip,
   getLatestCapturedStrip,
   requestStripCapture,
+  resetBottomDockStripCanvas,
   subscribeBackdropStrip,
   type CapturedStrip,
 } from '@/src/lib/liquidGlass/backdropStripCapture';
@@ -112,6 +113,7 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
       strip: null,
     });
     const uploadedVersionRef = useRef<number>(-1);
+    const hasConfirmedDrawRef = useRef(false);
     const renderScheduledRef = useRef(false);
 
     const opticsRef = useRef<DockOpticsUniforms>({
@@ -190,7 +192,7 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
           captured = getLatestCapturedStrip() ?? captureBottomDockStrip();
         }
 
-        if (!captured) {
+        if (!captured || captured.canvas.width < 2 || captured.canvas.height < 2) {
           requestStripCapture(0);
           return;
         }
@@ -240,11 +242,35 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
         gl.clearColor(0, 0, 0, 0);
         gl.clear(gl.COLOR_BUFFER_BIT);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      } catch {
-        if (glResRef.current?.gl.isContextLost()) {
-          glResRef.current = null;
-          onReadyRef.current?.(false);
+
+        if (!hasConfirmedDrawRef.current) {
+          if (gl.isContextLost()) {
+            glResRef.current = null;
+            onReadyRef.current?.(false);
+            return;
+          }
+          const errCode = gl.getError();
+          if (errCode !== gl.NO_ERROR) {
+            console.error('[TAMI Dock WebGL] Initial GL error:', errCode);
+            glResRef.current = null;
+            onReadyRef.current?.(false);
+            return;
+          }
+          hasConfirmedDrawRef.current = true;
+          onReadyRef.current?.(true);
         }
+      } catch (err) {
+        console.error('[TAMI Dock WebGL] drawFrame error:', err);
+        if (propsRef.current.captureMode === 'element') {
+          localCaptureCanvasRef.current = null;
+          lastElementCaptureRef.current = { ts: 0, strip: null };
+        } else {
+          resetBottomDockStripCanvas();
+        }
+        uploadedVersionRef.current = -1;
+        hasConfirmedDrawRef.current = false;
+        glResRef.current = null;
+        onReadyRef.current?.(false);
       }
     }, []);
 
@@ -365,10 +391,11 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
           };
 
           uploadedVersionRef.current = -1;
-          onReadyRef.current?.(true);
+          hasConfirmedDrawRef.current = false;
           return true;
         } catch {
           glResRef.current = null;
+          hasConfirmedDrawRef.current = false;
           onReadyRef.current?.(false);
           return false;
         }
@@ -395,6 +422,7 @@ export const DockWebGLSurface = forwardRef<DockWebGLSurfaceHandle, DockWebGLSurf
       const handleContextLost = (e: Event) => {
         e.preventDefault();
         glResRef.current = null;
+        hasConfirmedDrawRef.current = false;
         onReadyRef.current?.(false);
       };
 
