@@ -90,8 +90,8 @@ export function InlineTaskBubble({
                 variant="code"
                 label={activeLoaderLabel}
                 icon={activeLoaderIcon}
-                radius={24}
-                fontSize={17}
+                radius={14.4}
+                fontSize={14}
               />
             </div>
             <ChevronRight

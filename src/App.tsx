@@ -46,10 +46,8 @@ const RegisterPage = lazy(loadRegisterPage);
 
 function RouteSkeletonFallback() {
   return (
-    <div className="w-full min-h-[240px] flex items-center justify-center py-12">
-      <div className="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-full tami-glass-subtle">
-        <TamiGradientSpinner size={16} />
-      </div>
+    <div className="w-full min-h-[240px] flex items-center justify-center py-12 bg-transparent">
+      <TamiGradientSpinner size={36} className="text-[#111318] dark:text-white" />
     </div>
   );
 }

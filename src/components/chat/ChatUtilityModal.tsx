@@ -7,8 +7,8 @@ import {
   Trash2,
   Search,
   LocateFixed,
-  Loader2,
 } from 'lucide-react';
+import { TamiGradientSpinner } from '@/src/components/ui/TamiGradientSpinner';
 import { Modal } from '@/src/components/ui/Modal';
 import { GradientButton } from '@/src/components/ui/GradientButton';
 import { TAMI_STICKERS } from '@/src/components/chat/stickerData';
@@ -290,7 +290,7 @@ export function ChatUtilityModal({
                 className="min-h-[36px] px-3.5 rounded-xl bg-[#252A3D] hover:bg-[#2F354D] border border-white/[0.1] text-xs font-bold text-white inline-flex items-center gap-1.5 shrink-0 disabled:opacity-50 transition-colors"
               >
                 {locLoading ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#FBBF24]" />
+                  <TamiGradientSpinner size={14} color="#FFFFFF" />
                 ) : (
                   <LocateFixed className="w-3.5 h-3.5 text-[#FBBF24]" />
                 )}

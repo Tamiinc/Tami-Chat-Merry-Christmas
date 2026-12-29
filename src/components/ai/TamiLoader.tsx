@@ -60,9 +60,9 @@ export interface TamiLoaderProps {
   label?: string;
   /** Optional reactive icon key (defaults to 'bongDen', unrecognized keys fall back to 'bongDen'). */
   icon?: TamiLoaderIcon | string;
-  /** Logo radius in px (default 24 per approved spec). */
+  /** Logo radius in px (default 14.4, 60% of original 24px). */
   radius?: number;
-  /** Text font size in px (default 17 per approved spec). */
+  /** Text font size in px (default 14 for comfortable readability). */
   fontSize?: number;
   className?: string;
 }
@@ -353,8 +353,8 @@ export const TamiLoader = forwardRef<TamiLoaderHandle, TamiLoaderProps>(function
     variant,
     label,
     icon,
-    radius = 24,
-    fontSize = 17,
+    radius = 14.4,
+    fontSize = 14,
     className = '',
   },
   ref
@@ -484,7 +484,7 @@ export const TamiLoader = forwardRef<TamiLoaderHandle, TamiLoaderProps>(function
       }
 
       // Left-aligned dimmed white text with moving light shimmer sweep (truncated cleanly if narrow)
-      const textX = x + R0 * 1.3 + 12 * d;
+      const textX = x + R0 * 1.3 + 10 * d;
       const maxTextW = Math.max(0, canvas.width - textX - 6 * d);
       g.font = `500 ${fontSize * d}px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
       g.textBaseline = 'middle';
@@ -506,7 +506,7 @@ export const TamiLoader = forwardRef<TamiLoaderHandle, TamiLoaderProps>(function
 
       const vao = tron((t - tacVu.luc) / 0.45);
       const textW = g.measureText(displayCurrent).width;
-      const nua = 60 * d;
+      const nua = 48 * d;
       const tam = textX - nua + (textW + 2 * nua) * ((t % GIAY_MOI_TIA) / GIAY_MOI_TIA);
       const tia = g.createLinearGradient(tam - nua, 0, tam + nua, 0);
       tia.addColorStop(0, 'rgba(255,255,255,0.42)');

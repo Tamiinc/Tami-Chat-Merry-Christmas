@@ -159,36 +159,36 @@ export function JournalFeedSection({
               >
                 {/* Journal Card Header */}
                 <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
                     <Avatar src={journal.authorAvatar} name={journal.authorName} size="sm" />
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-[var(--tami-text-primary)] flex items-center gap-1.5 flex-wrap">
-                        <span className="truncate">{journal.authorName}</span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-bold text-[var(--tami-text-primary)] flex items-center gap-1.5 flex-nowrap whitespace-nowrap overflow-hidden leading-tight">
+                        <span className="truncate min-w-0">{journal.authorName}</span>
                         {verification?.verificationStatus === 'verified' && (
                           <VerifiedGradientBadge
                             type={verification.verificationType || 'personal'}
-                            size={14}
+                            size={17}
                             businessName={verification.businessLegalName}
                           />
                         )}
                       </p>
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[var(--tami-text-muted)]">
+                      <div className="flex flex-nowrap whitespace-nowrap overflow-hidden items-center gap-x-1.5 text-[11px] text-[var(--tami-text-muted)] mt-0.5 leading-tight">
                         <span
-                          className="tabular-nums"
+                          className="tabular-nums shrink-0"
                           title={new Date(journal.createdAtMs).toLocaleString('vi-VN')}
                         >
                           {formatJournalTime(journal.createdAtMs)}
                         </span>
-                        <span>·</span>
-                        <span className="inline-flex items-center gap-1 font-semibold">
-                          <VisIcon className="w-3 h-3" />
+                        <span className="shrink-0">·</span>
+                        <span className="inline-flex items-center gap-1 font-semibold shrink-0">
+                          <VisIcon className="w-3 h-3 shrink-0" />
                           <span>{visLabel}</span>
                         </span>
                         {journal.expiresAtMs && (
                           <>
-                            <span>·</span>
-                            <span className="inline-flex items-center gap-1 text-amber-500 font-semibold">
-                              <Clock className="w-3 h-3" />
+                            <span className="shrink-0">·</span>
+                            <span className="inline-flex items-center gap-1 text-amber-500 font-semibold shrink-0">
+                              <Clock className="w-3 h-3 shrink-0" />
                               <span>Có thời hạn</span>
                             </span>
                           </>

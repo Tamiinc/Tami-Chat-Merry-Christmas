@@ -4,7 +4,6 @@ import {
   Eye,
   EyeOff,
   Github,
-  Loader2,
   Moon,
   QrCode,
   RefreshCw,
@@ -13,7 +12,7 @@ import {
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { TAMI_OFFICIAL_LOGO_URL } from '@/src/components/ui/TamiLogo';
-import { TamiLiquidDots } from '@/src/components/ui/TamiLiquidDots';
+import { TamiGradientSpinner } from '@/src/components/ui/TamiGradientSpinner';
 import { IOSToggleSwitch } from '@/src/components/ui/IOSToggleSwitch';
 import { LiquidGlassWebGLSwitcher } from '@/src/components/ui/LiquidGlassWebGLSwitcher';
 import { StyledTetQrCanvas } from '@/src/components/qr/StyledTetQrCanvas';
@@ -393,7 +392,7 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
   };
 
   const inputClass =
-    'w-full min-h-[46px] px-4 rounded-2xl bg-black/25 dark:bg-black/45 border border-white/14 text-sm text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] focus:outline-none focus:border-[#F59E0B] transition';
+    'w-full min-h-[46px] px-5 rounded-full bg-black/25 dark:bg-black/45 border border-white/14 text-sm text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] focus:outline-none focus:border-[#F59E0B] transition';
 
   const qrLoginUrl = qrSession ? buildQrLoginUrl(qrSession.sessionId) : '';
 
@@ -423,8 +422,8 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
       >
         {/* Loader Overlay */}
         {isLoading && (
-          <div className="absolute inset-0 z-50 rounded-[32px] bg-black/88 backdrop-blur-xl flex flex-col items-center justify-center gap-2 px-6 text-center overflow-hidden">
-            <TamiLiquidDots size={140} transparent={true} />
+          <div className="absolute inset-0 z-50 rounded-[32px] bg-black/82 backdrop-blur-md flex flex-col items-center justify-center gap-3 px-6 text-center overflow-hidden">
+            <TamiGradientSpinner size={48} color="#FFFFFF" />
             <p className="text-xs font-bold text-white/90">{loadingLabel}</p>
           </div>
         )}
@@ -521,8 +520,8 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
                 <div className="relative p-3.5 rounded-[28px] bg-gradient-to-br from-[#B91C1C] via-[#DC2626] to-[#D97706] shadow-[0_18px_42px_-12px_rgba(220,38,38,0.48)] border border-[#FDE047]/45">
                   <div className="relative rounded-[20px] bg-white p-2 shadow-[inset_0_1px_2px_rgba(0,0,0,0.06)]">
                     {qrLoading ? (
-                      <div className="w-[212px] h-[212px] flex flex-col items-center justify-center gap-2 text-[#7F1D1D]">
-                        <Loader2 className="w-7 h-7 animate-spin text-[#DC2626]" />
+                      <div className="w-[212px] h-[212px] flex flex-col items-center justify-center gap-3 text-[#111318]">
+                        <TamiGradientSpinner size={36} color="#111318" />
                         <span className="text-xs font-bold">Đang tạo mã QR...</span>
                       </div>
                     ) : qrSession && qrLoginUrl ? (
@@ -578,7 +577,7 @@ function TamiIdPortal({ initialMode }: { initialMode: 'login' | 'register' }) {
 
                     {qrStatus === 'scanned' ? (
                       <div className="flex items-center justify-center gap-2 text-xs font-bold text-[#FDE047] py-1">
-                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                        <TamiGradientSpinner size={15} color="#FFFFFF" />
                         <span>
                           {qrUnknownNotice
                             ? 'Đã quét trên thiết bị khác · chờ xác thực 5s...'

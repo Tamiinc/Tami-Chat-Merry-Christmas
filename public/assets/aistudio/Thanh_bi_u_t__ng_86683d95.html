@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Thanh biểu tượng</title>
+<meta name="claude:search" content="Thanh biểu tượng thích, không thích, tải lại, chia sẻ, sao chép, thêm và đọc to trên nền đen. Nhấn vào để tô trắng bên trong một số biểu tượng.">
+<style>
+  :root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+  html,body{height:100%;margin:0;background:#000}
+  body{display:flex;align-items:center;justify-content:center}
+  nav{display:flex;width:100%;max-width:340px;justify-content:space-around}
+  button{flex:1;max-width:40px;aspect-ratio:1;padding:10px;background:none;border:0;border-radius:50%;color:#e3e3e3;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .12s}
+  button:active{transform:scale(.85)}
+  button:focus-visible{outline:2px solid #fff}
+  button svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;overflow:visible}
+  [aria-pressed="true"] .fill{fill:#fff;stroke:#fff}
+</style>
+</head>
+<body>
+<nav>
+  <button aria-label="Thích" aria-pressed="false" data-toggle id="like">
+    <svg viewBox="0 0 24 24"><path class="fill" d="M3 11.5a1.5 1.5 0 0 1 1.5-1.5H7c2-2 3.5-5 3.800-7.500.2-1 3.700-1 3.700 2 0 1.500-.5 2.800-1 4H19.500a1.8 1.8 0 0 1 .8 3.400 1.700 1.700 0 0 1-.4 3.100 1.700 1.700 0 0 1-.9 3C18.800 21 17.500 21.500 16 21.500h-3c-2 0-3.500-1.500-6-1.500H4.500A1.500 1.500 0 0 1 3 18.500Z"/></svg>
+  </button>
+  <button aria-label="Không thích" aria-pressed="false" data-toggle id="dislike">
+    <svg viewBox="0 0 24 24"><path class="fill" transform="rotate(180 12 12)" d="M3 11.5a1.5 1.5 0 0 1 1.5-1.5H7c2-2 3.5-5 3.800-7.500.2-1 3.700-1 3.700 2 0 1.500-.5 2.800-1 4H19.500a1.8 1.8 0 0 1 .8 3.400 1.700 1.700 0 0 1-.4 3.100 1.700 1.700 0 0 1-.9 3C18.800 21 17.500 21.500 16 21.500h-3c-2 0-3.500-1.500-6-1.500H4.500A1.500 1.500 0 0 1 3 18.500Z"/></svg>
+  </button>
+  <button aria-label="Tải lại">
+    <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.640-6.360L20.500 7.500M20.500 3v4.500H16"/></svg>
+  </button>
+  <button aria-label="Chia sẻ">
+    <svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="2.500"/><circle cx="5" cy="12" r="2.500"/><circle cx="18" cy="19" r="2.500"/><path d="M7.200 10.800l8.600-4.600M7.200 13.200l8.600 4.600"/></svg>
+  </button>
+  <button aria-label="Sao chép" aria-pressed="false" data-toggle id="copy">
+    <svg viewBox="0 0 24 24"><path d="M5 8a3 3 0 0 0-1 2.300V18a4 4 0 0 0 4 4h5a3 3 0 0 0 2.300-1"/><rect class="fill" x="8" y="2" width="12" height="17" rx="3.500"/></svg>
+  </button>
+  <button aria-label="Thêm">
+    <svg viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><circle cx="4" cy="12" r="1.800"/><circle cx="12" cy="12" r="1.800"/><circle cx="20" cy="12" r="1.800"/></svg>
+  </button>
+  <button aria-label="Đọc to" aria-pressed="false" data-toggle>
+    <svg viewBox="0 0 24 24"><path class="fill" d="M2 9.500a1 1 0 0 1 1-1h3l5-4.300a1 1 0 0 1 1.700.8v14a1 1 0 0 1-1.700.8l-5-4.300H3a1 1 0 0 1-1-1Z"/><path d="M16 8.500a5 5 0 0 1 0 7M19 5.500a9.500 9.500 0 0 1 0 13"/></svg>
+  </button>
+</nav>
+
+<script>
+document.querySelectorAll('[data-toggle]').forEach(function (b) {
+  b.addEventListener('click', function () {
+    var on = b.getAttribute('aria-pressed') !== 'true';
+    if (b.id === 'copy') {
+      on = true;
+      clearTimeout(b.timer);
+      b.timer = setTimeout(function () { b.setAttribute('aria-pressed', 'false'); }, 600);
+    }
+    b.setAttribute('aria-pressed', on);
+    var other = { like: 'dislike', dislike: 'like' }[b.id];
+    if (on && other) document.getElementById(other).setAttribute('aria-pressed', 'false');
+  });
+});
+</script>
+</body>
+</html>

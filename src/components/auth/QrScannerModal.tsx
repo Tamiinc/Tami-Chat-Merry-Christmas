@@ -11,7 +11,6 @@ import {
   Globe,
   ImageUp,
   Landmark,
-  Loader2,
   MessageCircle,
   MoreHorizontal,
   QrCode,
@@ -23,6 +22,7 @@ import {
   Wifi,
   X,
 } from 'lucide-react';
+import { TamiGradientSpinner } from '@/src/components/ui/TamiGradientSpinner';
 import { Avatar } from '@/src/components/ui/Avatar';
 import { VerifiedGradientBadge } from '@/src/components/ui/TamiIcons';
 import { MyPersonalQrCard } from '@/src/components/qr/MyPersonalQrCard';
@@ -289,7 +289,7 @@ export function QrScannerModal({
       {/* Camera fallback / loading backdrop */}
       {startingCamera && !cameraError && (
         <div className="absolute inset-0 bg-black/85 flex flex-col items-center justify-center gap-3 z-[2]">
-          <Loader2 className="w-8 h-8 animate-spin text-[#FB923C]" />
+          <TamiGradientSpinner size={34} color="#FFFFFF" />
           <p className="text-xs font-semibold text-white/80">Đang khởi động camera quét QR...</p>
         </div>
       )}
@@ -656,7 +656,7 @@ export function QrScannerModal({
                   <div className="flex items-center gap-3 min-w-0">
                     {resolvingFriend ? (
                       <div className="w-12 h-12 rounded-full bg-white/10 flex items-center justify-center shrink-0">
-                        <Loader2 className="w-5 h-5 animate-spin text-[#FB923C]" />
+                        <TamiGradientSpinner size={20} color="#FFFFFF" />
                       </div>
                     ) : (
                       <Avatar
@@ -852,7 +852,7 @@ export function QrScannerModal({
             >
               <span className="w-12 h-12 rounded-2xl bg-white/15 group-hover:bg-white/25 backdrop-blur-xl border border-white/20 flex items-center justify-center transition-all">
                 {decodingImage ? (
-                  <Loader2 className="w-5 h-5 animate-spin text-[#FB923C]" />
+                  <TamiGradientSpinner size={20} color="#FFFFFF" />
                 ) : (
                   <ImageUp className="w-5 h-5 text-white" />
                 )}

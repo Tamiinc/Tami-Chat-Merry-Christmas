@@ -3,7 +3,6 @@ import {
   AlertCircle,
   Check,
   KeyRound,
-  Loader2,
   MessageCircle,
   RefreshCw,
   Search,
@@ -11,6 +10,7 @@ import {
   UserRound,
   Users,
 } from 'lucide-react';
+import { TamiGradientSpinner } from '@/src/components/ui/TamiGradientSpinner';
 import { Modal } from '@/src/components/ui/Modal';
 import { LiquidGlassSegmentedDock } from '@/src/components/ui/LiquidGlassSegmentedDock';
 import { LiquidGlassCloseButton } from '@/src/components/ui/LiquidGlassCloseButton';
@@ -396,7 +396,7 @@ export function NewConversationModal({
         <div className="max-h-72 overflow-y-auto divide-y divide-[var(--tami-divider)]">
           {loading ? (
             <div className="py-8 flex items-center justify-center gap-2 text-xs text-[var(--tami-text-muted)]">
-              <Loader2 className="w-4 h-4 animate-spin text-[#F59E0B]" />
+              <TamiGradientSpinner size={16} />
               <span>Đang tìm tài khoản trên Tami Chat...</span>
             </div>
           ) : searchError ? (

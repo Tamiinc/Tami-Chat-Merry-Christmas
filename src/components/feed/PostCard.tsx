@@ -4,18 +4,24 @@ import {
   Check,
   Download,
   Edit3,
-  Eye,
   FileText,
-  Heart,
-  MessageSquare,
   Pin,
   Reply,
   Send,
-  Share2,
   Trash2,
   UserCheck,
   UserPlus,
 } from 'lucide-react';
+import {
+  ActionIconButton,
+  ActionIconComment,
+  ActionIconCopy,
+  ActionIconDislike,
+  ActionIconEye,
+  ActionIconLike,
+  ActionIconMore,
+  ActionIconShare,
+} from '@/src/components/ui/ActionIconBar';
 import { GlassCard } from '@/src/components/ui/GlassCard';
 import { LiquidGlassCloseButton } from '@/src/components/ui/LiquidGlassCloseButton';
 import { Avatar } from '@/src/components/ui/Avatar';
@@ -84,6 +90,12 @@ export function PostCard({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [optimisticViewAdded, setOptimisticViewAdded] = useState(false);
+  const [dislikedPost, setDislikedPost] = useState(false);
+  const [copiedPost, setCopiedPost] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [speakingPost, setSpeakingPost] = useState(false);
+  const copyPostTimerRef = useRef<number | null>(null);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
   const cardAnchorRef = useRef<HTMLDivElement | null>(null);
 
   const isOwnPost = isAuthenticated && post.authorId === currentUser.id;
@@ -107,6 +119,41 @@ export function PostCard({
     const unsub = subscribePostComments(post.id, setLiveComments);
     return () => unsub();
   }, [showComments, post.id]);
+
+  useEffect(() => {
+    if (post.isLiked && dislikedPost) {
+      setDislikedPost(false);
+    }
+  }, [post.isLiked, dislikedPost]);
+
+  useEffect(() => {
+    if (!moreMenuOpen) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (moreMenuRef.current && target && moreMenuRef.current.contains(target)) return;
+      setMoreMenuOpen(false);
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMoreMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [moreMenuOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (copyPostTimerRef.current !== null) {
+        window.clearTimeout(copyPostTimerRef.current);
+      }
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
 
   // Real deduplicated view recording after post stays >= 50% visible for 800ms
   useEffect(() => {
@@ -229,6 +276,44 @@ export function PostCard({
   const shouldTruncate = !expandedText && safeContent.length > 280;
   const visibleText = shouldTruncate ? `${safeContent.slice(0, 280).trimEnd()}...` : safeContent;
 
+  const handleCopyPost = async () => {
+    const fallbackUrl =
+      typeof window !== 'undefined' ? `${window.location.origin}/?post=${post.id}` : '';
+    const textToCopy = safeContent.trim() || fallbackUrl;
+    if (!textToCopy) return;
+    try {
+      await navigator.clipboard.writeText(textToCopy);
+      setCopiedPost(true);
+      if (copyPostTimerRef.current !== null) {
+        window.clearTimeout(copyPostTimerRef.current);
+      }
+      copyPostTimerRef.current = window.setTimeout(() => {
+        setCopiedPost(false);
+        copyPostTimerRef.current = null;
+      }, 600);
+    } catch {
+      // Ignore clipboard failures
+    }
+  };
+
+  const handleToggleSpeakPost = () => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    if (speakingPost) {
+      window.speechSynthesis.cancel();
+      setSpeakingPost(false);
+      return;
+    }
+    const text = safeContent.trim();
+    if (!text) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = 'vi-VN';
+    utterance.onend = () => setSpeakingPost(false);
+    utterance.onerror = () => setSpeakingPost(false);
+    setSpeakingPost(true);
+    window.speechSynthesis.speak(utterance);
+  };
+
   const displayedViews = useMemo(() => {
     const base = Math.max(0, post.viewsCount ?? 0);
     return optimisticViewAdded && base === 0 ? 1 : base;
@@ -253,8 +338,8 @@ export function PostCard({
         </div>
       )}
       {/* Header: Author, Timestamp, Privacy & Owner / Follow Actions */}
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
+      <div className="flex items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
           <button
             type="button"
             onClick={() => openUserProfile(post.authorId)}
@@ -263,45 +348,45 @@ export function PostCard({
           >
             <Avatar src={displayAuthorAvatar} name={displayAuthorName} size="md" />
           </button>
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5 flex-wrap">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 min-w-0 flex-nowrap whitespace-nowrap overflow-hidden">
               <button
                 type="button"
                 onClick={() => openUserProfile(post.authorId)}
-                className="text-sm font-bold text-[var(--tami-text-primary)] hover:text-[var(--tami-accent-text)] transition-colors truncate text-left"
+                className="text-[14.5px] font-bold text-[var(--tami-text-primary)] hover:text-[var(--tami-accent-text)] transition-colors truncate min-w-0 text-left leading-tight"
               >
                 {displayAuthorName}
               </button>
               {authorVerification?.verificationStatus === 'verified' && (
                 <VerifiedGradientBadge
                   type={authorVerification.verificationType || 'personal'}
-                  size={15}
+                  size={18}
                   businessName={authorVerification.businessLegalName}
                 />
               )}
-              <span className="text-xs text-[var(--tami-text-muted)] truncate">
+              <span className="text-xs text-[var(--tami-text-muted)] truncate min-w-0 shrink">
                 @{displayAuthorUsername}
               </span>
             </div>
-            <div className="flex items-center gap-1.5 text-xs text-[var(--tami-text-muted)] flex-wrap mt-0.5">
-              <span>{post.createdAt}</span>
-              <span aria-hidden="true">·</span>
+            <div className="flex items-center gap-1.5 text-xs text-[var(--tami-text-muted)] flex-nowrap whitespace-nowrap overflow-hidden mt-0.5 leading-tight">
+              <span className="shrink-0">{post.createdAt}</span>
+              <span aria-hidden="true" className="shrink-0">·</span>
               <span
-                className="inline-flex items-center gap-1 text-[var(--tami-text-secondary)]"
+                className="inline-flex items-center gap-1 text-[var(--tami-text-secondary)] shrink-0"
                 title={privacyLabel}
               >
-                <PrivacySvgIcon privacy={post.privacy || 'public'} className="w-3.5 h-3.5" />
-                <span>{privacyLabel}</span>
+                <PrivacySvgIcon privacy={post.privacy || 'public'} className="w-3.5 h-3.5 shrink-0" />
+                <span className="sr-only sm:not-sr-only">{privacyLabel}</span>
               </span>
               {post.communityName && (
                 <>
-                  <span aria-hidden="true">·</span>
+                  <span aria-hidden="true" className="shrink-0">·</span>
                   <button
                     type="button"
                     onClick={() =>
                       post.communityId ? openCommunity(post.communityId) : navigate('community')
                     }
-                    className="font-semibold text-[var(--tami-text-secondary)] hover:text-[var(--tami-accent-text)] transition-colors truncate max-w-[180px]"
+                    className="font-semibold text-[var(--tami-text-secondary)] hover:text-[var(--tami-accent-text)] transition-colors truncate min-w-0"
                   >
                     {post.communityName}
                   </button>
@@ -603,60 +688,166 @@ export function PostCard({
       )}
 
       {/* Action Bar */}
-      <div className="pt-2 border-t border-[var(--tami-divider)] flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1 sm:gap-2">
-          <button
-            type="button"
-            onClick={() => void toggleLikePost(post.id)}
-            className={`min-h-[40px] px-3 rounded-xl inline-flex items-center gap-1.5 text-xs font-bold transition-all active:scale-95 whitespace-nowrap ${
-              post.isLiked
-                ? 'text-[#EF4444] bg-[var(--tami-glass-subtle)]'
-                : 'text-[var(--tami-text-secondary)] hover:text-[var(--tami-text-primary)] hover:bg-[var(--tami-glass-subtle)]'
-            }`}
+      <div className="pt-2 border-t border-[var(--tami-divider)] flex items-center justify-between gap-1 flex-nowrap">
+        <div className="flex items-center gap-0.5 sm:gap-1 min-w-0">
+          <ActionIconButton
+            pressed={Boolean(post.isLiked)}
+            onClick={() => {
+              if (!post.isLiked) setDislikedPost(false);
+              void toggleLikePost(post.id);
+            }}
+            aria-label={dict.common.like}
+            title={dict.common.like}
+            className="min-h-[38px] px-2 sm:px-2.5 gap-1.5 text-xs font-semibold whitespace-nowrap"
           >
-            <Heart
-              strokeWidth={TAMI_ICON_STROKE}
-              className={`w-4 h-4 transition-transform ${post.isLiked ? 'fill-current scale-110' : ''}`}
-            />
+            <ActionIconLike className="w-[19px] h-[19px] shrink-0" />
             <span className="tabular-nums">{post.likesCount}</span>
-            <span className="hidden sm:inline">{dict.common.like}</span>
-          </button>
+          </ActionIconButton>
 
-          <button
-            type="button"
-            onClick={() => setShowComments((prev) => !prev)}
-            className={`min-h-[40px] px-3 rounded-xl inline-flex items-center gap-1.5 text-xs font-bold transition-all active:scale-95 whitespace-nowrap ${
-              showComments
-                ? 'text-[var(--tami-accent-text)] bg-[var(--tami-glass-subtle)]'
-                : 'text-[var(--tami-text-secondary)] hover:text-[var(--tami-text-primary)] hover:bg-[var(--tami-glass-subtle)]'
-            }`}
+          <ActionIconButton
+            pressed={dislikedPost}
+            onClick={() => {
+              const next = !dislikedPost;
+              setDislikedPost(next);
+              if (next && post.isLiked) {
+                void toggleLikePost(post.id);
+              }
+            }}
+            aria-label="Không thích"
+            title="Không thích"
+            className="min-w-[36px] min-h-[38px] p-2 shrink-0"
           >
-            <MessageSquare strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4" />
+            <ActionIconDislike className="w-[19px] h-[19px]" />
+          </ActionIconButton>
+
+          <ActionIconButton
+            pressed={showComments}
+            onClick={() => setShowComments((prev) => !prev)}
+            aria-label={dict.common.comment}
+            title={dict.common.comment}
+            className="min-h-[38px] px-2 sm:px-2.5 gap-1.5 text-xs font-semibold whitespace-nowrap"
+          >
+            <ActionIconComment className="w-[19px] h-[19px] shrink-0" />
             <span className="tabular-nums">{post.commentsCount}</span>
-            <span className="hidden sm:inline">{dict.common.comment}</span>
-          </button>
+          </ActionIconButton>
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2">
+        <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
           <div
-            className="min-h-[36px] px-2.5 rounded-xl tami-glass-subtle inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--tami-text-muted)] whitespace-nowrap"
+            className="min-h-[36px] px-1.5 sm:px-2 inline-flex items-center gap-1 text-xs font-medium text-[#6b7280] dark:text-[#b5b8c2] whitespace-nowrap"
             title={`${displayedViews.toLocaleString('vi-VN')} lượt xem`}
             aria-label={`${displayedViews} lượt xem`}
           >
-            <Eye strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4" />
+            <ActionIconEye className="w-[18px] h-[18px] shrink-0" />
             <span className="tabular-nums">{displayedViews.toLocaleString('vi-VN')}</span>
-            <span className="hidden md:inline">lượt xem</span>
           </div>
 
-          <button
-            type="button"
+          <ActionIconButton
             onClick={() => void sharePost(post)}
-            className="min-h-[40px] px-3 rounded-xl inline-flex items-center gap-1.5 text-xs font-bold text-[var(--tami-text-secondary)] hover:text-[var(--tami-text-primary)] hover:bg-[var(--tami-glass-subtle)] transition-all active:scale-95 whitespace-nowrap"
+            aria-label={dict.common.share}
+            title={dict.common.share}
+            className="min-h-[38px] px-2 gap-1 text-xs font-semibold whitespace-nowrap"
           >
-            <Share2 strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4" />
+            <ActionIconShare className="w-[19px] h-[19px] shrink-0" />
             <span className="tabular-nums">{post.sharesCount}</span>
-            <span className="hidden sm:inline">{dict.common.share}</span>
-          </button>
+          </ActionIconButton>
+
+          <ActionIconButton
+            pressed={copiedPost}
+            onClick={() => void handleCopyPost()}
+            aria-label="Sao chép"
+            title="Sao chép"
+            className="min-w-[36px] min-h-[38px] p-2 shrink-0"
+          >
+            <ActionIconCopy className="w-[19px] h-[19px]" />
+          </ActionIconButton>
+
+          <div className="relative shrink-0" ref={moreMenuRef}>
+            <ActionIconButton
+              aria-label="Thêm"
+              title="Thêm"
+              aria-haspopup="menu"
+              aria-expanded={moreMenuOpen}
+              onClick={() => setMoreMenuOpen((v) => !v)}
+              className="min-w-[36px] min-h-[38px] p-2"
+            >
+              <ActionIconMore className="w-[19px] h-[19px]" />
+            </ActionIconButton>
+
+            {moreMenuOpen && (
+              <div
+                role="menu"
+                className="absolute bottom-full right-0 mb-2 z-40 min-w-[184px] rounded-2xl bg-[var(--tami-canvas-elevated)] backdrop-blur-xl border border-[var(--tami-glass-border)] shadow-[0_12px_32px_rgba(0,0,0,0.28)] p-1.5 text-[12.5px] font-medium text-[var(--tami-text-primary)]"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    void toggleSavePost(post.id);
+                  }}
+                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors"
+                >
+                  {post.isSaved ? 'Bỏ lưu bài viết' : 'Lưu bài viết'}
+                </button>
+                {safeContent.trim() && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      handleToggleSpeakPost();
+                    }}
+                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors"
+                  >
+                    {speakingPost ? 'Dừng đọc' : 'Đọc to bài viết'}
+                  </button>
+                )}
+                {canManagePost && (
+                  <>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        void togglePinPost(post);
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors"
+                    >
+                      {post.isPinned ? 'Bỏ ghim bài viết' : 'Ghim bài viết'}
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        setEditContent(post.content);
+                        setEditPrivacy(post.privacy || 'public');
+                        setEditMedia(mediaList);
+                        setEditError('');
+                        setEditing((v) => !v);
+                        setConfirmDelete(false);
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors"
+                    >
+                      Chỉnh sửa bài viết
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        setConfirmDelete(true);
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl text-red-500 hover:bg-red-500/10 transition-colors"
+                    >
+                      Xóa bài viết
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -695,18 +886,18 @@ export function PostCard({
                       </button>
                       <div className="flex-1 min-w-0 text-sm rounded-2xl tami-glass-subtle px-3 py-2">
                         <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-1.5 text-xs min-w-0 flex-wrap">
+                          <div className="flex items-center gap-1.5 text-xs min-w-0 flex-nowrap whitespace-nowrap overflow-hidden">
                             <button
                               type="button"
                               onClick={() => openUserProfile(comment.authorId)}
-                              className="font-bold text-[var(--tami-text-primary)] hover:text-[var(--tami-accent-text)] truncate"
+                              className="font-bold text-[var(--tami-text-primary)] hover:text-[var(--tami-accent-text)] truncate min-w-0"
                             >
                               {comment.authorName}
                             </button>
                             {commentVerif?.verificationStatus === 'verified' && (
                               <VerifiedGradientBadge
                                 type={commentVerif.verificationType || 'personal'}
-                                size={13}
+                                size={16}
                                 businessName={commentVerif.businessLegalName}
                               />
                             )}
@@ -773,23 +964,23 @@ export function PostCard({
                               </button>
                               <div className="flex-1 min-w-0 text-sm rounded-2xl tami-glass-subtle px-3 py-2">
                                 <div className="flex items-center justify-between gap-2 text-xs">
-                                  <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                                  <div className="flex items-center gap-1.5 min-w-0 flex-nowrap whitespace-nowrap overflow-hidden">
                                     <button
                                       type="button"
                                       onClick={() => openUserProfile(rep.authorId)}
-                                      className="font-bold text-[var(--tami-text-primary)] hover:text-[var(--tami-accent-text)] truncate"
+                                      className="font-bold text-[var(--tami-text-primary)] hover:text-[var(--tami-accent-text)] truncate min-w-0"
                                     >
                                       {rep.authorName}
                                     </button>
                                     {repVerif?.verificationStatus === 'verified' && (
                                       <VerifiedGradientBadge
                                         type={repVerif.verificationType || 'personal'}
-                                        size={13}
+                                        size={16}
                                         businessName={repVerif.businessLegalName}
                                       />
                                     )}
                                     {rep.replyToName && (
-                                      <span className="text-[var(--tami-accent-text)] font-semibold truncate">
+                                      <span className="text-[var(--tami-accent-text)] font-semibold truncate min-w-0 shrink">
                                         @{rep.replyToName}
                                       </span>
                                     )}

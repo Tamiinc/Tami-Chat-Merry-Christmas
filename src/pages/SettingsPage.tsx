@@ -11,7 +11,6 @@ import {
   Eye,
   FileText,
   Languages,
-  Loader2,
   Lock,
   LogIn,
   LogOut,
@@ -38,6 +37,7 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import { GlassCard } from '@/src/components/ui/GlassCard';
 import { Avatar } from '@/src/components/ui/Avatar';
+import { TamiGradientSpinner } from '@/src/components/ui/TamiGradientSpinner';
 import { IOSToggleSwitch } from '@/src/components/ui/IOSToggleSwitch';
 import { LiquidGlassSegmentedDock } from '@/src/components/ui/LiquidGlassSegmentedDock';
 import { Modal } from '@/src/components/ui/Modal';
@@ -1767,7 +1767,7 @@ export function SettingsPage() {
               }}
               className="min-h-[40px] px-5 rounded-full bg-red-600 hover:bg-red-700 text-white text-xs font-bold inline-flex items-center gap-2 transition-colors disabled:opacity-50"
             >
-              {isRevokingAll && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              {isRevokingAll && <TamiGradientSpinner size={14} color="#FFFFFF" />}
               <span>Xác nhận đăng xuất tất cả</span>
             </button>
           </div>

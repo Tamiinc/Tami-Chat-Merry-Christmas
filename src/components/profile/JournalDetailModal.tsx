@@ -68,25 +68,25 @@ export function JournalDetailModal({
       <div className="space-y-4 max-h-[75vh] overflow-y-auto pr-1">
         {/* Author & Timestamp Header */}
         <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
             <Avatar src={journal.authorAvatar} name={journal.authorName} size="md" />
-            <div className="min-w-0">
-              <p className="text-sm font-bold text-[var(--tami-text-primary)] flex items-center gap-1.5 flex-wrap">
-                <span className="truncate">{journal.authorName}</span>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold text-[var(--tami-text-primary)] flex items-center gap-1.5 flex-nowrap whitespace-nowrap overflow-hidden leading-tight">
+                <span className="truncate min-w-0">{journal.authorName}</span>
                 {verification?.verificationStatus === 'verified' && (
                   <VerifiedGradientBadge
                     type={verification.verificationType || 'personal'}
-                    size={15}
+                    size={18}
                     businessName={verification.businessLegalName}
                   />
                 )}
               </p>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--tami-text-muted)]">
-                <span className="tabular-nums">{createdTimeStr}</span>
-                {wasEdited && <span>· Đã chỉnh sửa</span>}
-                <span>·</span>
-                <span className="inline-flex items-center gap-1 font-semibold">
-                  <VisIcon strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5" />
+              <div className="flex flex-nowrap whitespace-nowrap overflow-hidden items-center gap-x-1.5 text-xs text-[var(--tami-text-muted)] mt-0.5 leading-tight">
+                <span className="tabular-nums shrink-0">{createdTimeStr}</span>
+                {wasEdited && <span className="shrink-0">· Đã sửa</span>}
+                <span className="shrink-0">·</span>
+                <span className="inline-flex items-center gap-1 font-semibold shrink-0">
+                  <VisIcon strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5 shrink-0" />
                   <span>{visLabel}</span>
                 </span>
               </div>

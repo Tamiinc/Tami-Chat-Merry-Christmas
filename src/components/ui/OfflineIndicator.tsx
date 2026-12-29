@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useOnlineStatus } from '@/src/hooks/useOnlineStatus';
 import { TAMI_OFFICIAL_LOGO_URL } from '@/src/components/ui/TamiLogo';
-import { TamiLiquidDots } from '@/src/components/ui/TamiLiquidDots';
+import { TamiGradientSpinner } from '@/src/components/ui/TamiGradientSpinner';
 
 export function OfflineIndicator() {
   const isOnline = useOnlineStatus();
@@ -15,7 +15,7 @@ export function OfflineIndicator() {
       aria-live="assertive"
       className="fixed inset-0 z-[99997] bg-black/95 flex flex-col items-center justify-center px-6 text-center select-none"
     >
-      <div className="flex flex-col items-center gap-4 max-w-md">
+      <div className="flex flex-col items-center gap-5 max-w-md">
         <img
           src={logoSrc}
           alt="Tami Chat"
@@ -29,7 +29,7 @@ export function OfflineIndicator() {
           draggable={false}
         />
 
-        <TamiLiquidDots size={140} transparent={true} />
+        <TamiGradientSpinner size={52} color="#FFFFFF" />
 
         <div className="space-y-2">
           <p className="text-base sm:text-lg font-extrabold bg-gradient-to-r from-[#FB7185] via-[#F97316] to-[#FDE047] bg-clip-text text-transparent">

@@ -11,7 +11,6 @@ import {
   Copy,
   ExternalLink,
   Laptop,
-  Loader2,
   Lock,
   LogOut,
   MapPin,
@@ -31,6 +30,7 @@ import {
   WifiOff,
   Zap,
 } from 'lucide-react';
+import { TamiGradientSpinner } from '@/src/components/ui/TamiGradientSpinner';
 import { useAppState } from '@/src/context/AppStateContext';
 import { OsmMapView, type OsmMapMarker } from '@/src/components/map/OsmMapView';
 import { Modal } from '@/src/components/ui/Modal';
@@ -554,7 +554,7 @@ export function LocationPage() {
               }}
               className="px-3 py-1.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-[#FBBF24] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
             >
-              {capturingGps ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Navigation className="w-3.5 h-3.5" />}
+              {capturingGps ? <TamiGradientSpinner size={14} color="#FFFFFF" /> : <Navigation className="w-3.5 h-3.5" />}
               <span>Cấp GPS</span>
             </button>
           )}
@@ -573,7 +573,7 @@ export function LocationPage() {
               }}
               className="px-3 py-1.5 rounded-full bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/35 text-sky-300 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
             >
-              {requestingAudioPerm ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Volume2 className="w-3.5 h-3.5" />}
+              {requestingAudioPerm ? <TamiGradientSpinner size={14} color="#FFFFFF" /> : <Volume2 className="w-3.5 h-3.5" />}
               <span>Quyền âm thanh</span>
             </button>
           )}
@@ -584,7 +584,7 @@ export function LocationPage() {
             onClick={() => void handleUpdateMyGps()}
             className="px-3 py-1.5 rounded-full bg-gradient-to-r from-[#DC2626] to-[#F59E0B] text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shadow-md hover:brightness-110 active:scale-95 transition-all"
           >
-            {capturingGps ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Navigation className="w-3.5 h-3.5" />}
+            {capturingGps ? <TamiGradientSpinner size={14} color="#FFFFFF" /> : <Navigation className="w-3.5 h-3.5" />}
             <span>GPS của tôi</span>
           </button>
 
@@ -1012,7 +1012,7 @@ export function LocationPage() {
                 className="min-h-[46px] px-4 rounded-2xl bg-[#131620] hover:bg-[#1B202F] border border-white/12 hover:border-[#FBBF24]/50 flex items-center justify-center gap-2 text-xs font-bold text-white transition-all shadow-sm disabled:opacity-50"
               >
                 {pingingIds[selectedDevice.deviceId] ? (
-                  <Loader2 className="w-4 h-4 text-[#FBBF24] animate-spin" />
+                  <TamiGradientSpinner size={16} color="#FFFFFF" />
                 ) : (
                   <Radio className="w-4 h-4 text-[#FBBF24]" />
                 )}
@@ -1048,7 +1048,7 @@ export function LocationPage() {
                     }`}
                   >
                     {isSoundBusy ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <TamiGradientSpinner size={16} color="#FFFFFF" />
                     ) : isAlarmPlaying ? (
                       <VolumeX className="w-4 h-4 text-rose-300" />
                     ) : (
@@ -1091,7 +1091,7 @@ export function LocationPage() {
                       }`}
                     >
                       {isUnlocking ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <TamiGradientSpinner size={16} color="#FFFFFF" />
                       ) : (
                         <Unlock className="w-4 h-4" />
                       )}
@@ -1244,7 +1244,7 @@ export function LocationPage() {
                   : 'bg-gradient-to-r from-[#DC2626] to-[#F59E0B]'
               }`}
             >
-              {actionBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              {actionBusy && <TamiGradientSpinner size={14} color="#FFFFFF" />}
               <span>
                 {securityModal?.mode === 'mark_lost'
                   ? 'Khóa thiết bị ngay'

@@ -267,12 +267,13 @@ export function CallOutlineSvgIcon({
 }
 
 /**
- * Official Tami Verified Gradient Badge (#DC2626 -> #F97316 -> #FACC15 · Tết 2027)
- * Visually distinguishes Personal verification (starburst seal) vs Business verification (shield seal)
+ * Official Tami Verified Badge
+ * - Personal ('personal'): smooth clean round circle (red -> orange -> yellow gradient, >= 16px clear size)
+ * - Business ('business'): rich golden yellow metallic seal ("xác minh doanh nghiệp")
  */
 export function VerifiedGradientBadge({
   type = 'personal',
-  size = 16,
+  size = 18,
   className = '',
   businessName,
 }: {
@@ -284,17 +285,15 @@ export function VerifiedGradientBadge({
   const uid = useId().replace(/:/g, '');
   const gradId = `tami-ver-grad-${uid}`;
   const isBusiness = type === 'business';
+  // Enforce comfortable readable minimum so personal/business ticks never look tiny
+  const displaySize = Math.max(size, 16);
   const label = isBusiness
     ? `Doanh nghiệp đã xác minh${businessName ? ` · ${businessName}` : ''}`
     : 'Tài khoản cá nhân đã xác minh';
 
-  // Crisp 12-tooth jagged starburst seal (đường viền răng cưa rõ nét)
-  const personalStarburstPath =
-    'M12 1.25L14.12 3.12L16.92 2.48L17.95 5.15L20.72 5.95L20.38 8.8L22.55 10.75L20.92 13.15L21.88 15.88L19.25 17.08L18.78 19.9L15.92 19.72L14.2 22.02L11.65 20.68L8.95 21.88L7.52 19.38L4.65 19.22L4.48 16.36L2 14.88L3.24 12.28L1.88 9.7L4.25 8.05L4.2 5.18L7.02 4.68L8.38 2.15L11.02 3.05L12 1.25Z';
-
-  // Crisp faceted business jagged seal
-  const businessStarburstPath =
-    'M12 1.35L14.48 2.96L17.35 2.45L18.45 5.15L21.15 6.25L20.64 9.12L22.45 11.45L20.64 13.78L21.15 16.65L18.45 17.75L17.35 20.45L14.48 19.94L12 21.85L9.52 19.94L6.65 20.45L5.55 17.75L2.85 16.65L3.36 13.78L1.55 11.45L3.36 9.12L2.85 6.25L5.55 5.15L6.65 2.45L9.52 2.96L12 1.35Z';
+  // Smooth rounded scalloped golden seal for verified businesses
+  const businessGoldenSealPath =
+    'M12 1.25L14.2 3.05L17.05 2.45L18.18 5.1L20.92 6.18L20.42 9.05L22.35 11.45L20.42 13.85L20.92 16.72L18.18 17.8L17.05 20.45L14.2 19.85L12 21.85L9.8 19.85L6.95 20.45L5.82 17.8L3.08 16.72L3.58 13.85L1.65 11.45L3.58 9.05L3.08 6.18L5.82 5.1L6.95 2.45L9.8 3.05L12 1.25Z';
 
   return (
     <span
@@ -303,8 +302,8 @@ export function VerifiedGradientBadge({
       className={`inline-flex items-center justify-center shrink-0 align-middle drop-shadow-[0_1px_2px_rgba(0,0,0,0.22)] ${className}`}
     >
       <svg
-        width={size}
-        height={size}
+        width={displaySize}
+        height={displaySize}
         viewBox="0 0 24 24"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
@@ -312,36 +311,66 @@ export function VerifiedGradientBadge({
         aria-label={label}
       >
         <defs>
-          <linearGradient id={gradId} x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#DC2626" />
-            <stop offset="50%" stopColor="#F97316" />
-            <stop offset="100%" stopColor="#FACC15" />
-          </linearGradient>
+          {isBusiness ? (
+            <linearGradient id={gradId} x1="2" y1="1.5" x2="22" y2="22" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#FEF08A" />
+              <stop offset="38%" stopColor="#FACC15" />
+              <stop offset="72%" stopColor="#EAB308" />
+              <stop offset="100%" stopColor="#B45309" />
+            </linearGradient>
+          ) : (
+            <linearGradient id={gradId} x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#DC2626" />
+              <stop offset="50%" stopColor="#F97316" />
+              <stop offset="100%" stopColor="#FACC15" />
+            </linearGradient>
+          )}
         </defs>
-        <path
-          d={isBusiness ? businessStarburstPath : personalStarburstPath}
-          fill={`url(#${gradId})`}
-          stroke="rgba(255,255,255,0.28)"
-          strokeWidth="0.6"
-          strokeLinejoin="round"
-        />
-        {isBusiness && (
-          <circle
-            cx="12"
-            cy="11.7"
-            r="6.2"
-            stroke="rgba(255,255,255,0.34)"
-            strokeWidth="0.75"
-            fill="none"
-          />
+
+        {isBusiness ? (
+          <>
+            <path
+              d={businessGoldenSealPath}
+              fill={`url(#${gradId})`}
+              stroke="rgba(255,251,235,0.65)"
+              strokeWidth="0.65"
+              strokeLinejoin="round"
+            />
+            <circle
+              cx="12"
+              cy="11.55"
+              r="6.8"
+              stroke="rgba(161,98,7,0.3)"
+              strokeWidth="0.7"
+              fill="none"
+            />
+            <path
+              d="M8.35 11.75L10.75 14.2L15.8 9.05"
+              stroke="#FFFFFF"
+              strokeWidth="2.55"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </>
+        ) : (
+          <>
+            <circle
+              cx="12"
+              cy="12"
+              r="10.2"
+              fill={`url(#${gradId})`}
+              stroke="rgba(255,255,255,0.32)"
+              strokeWidth="0.7"
+            />
+            <path
+              d="M7.9 12.15L10.6 14.85L16.25 9.15"
+              stroke="#FFFFFF"
+              strokeWidth="2.55"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </>
         )}
-        <path
-          d="M8.45 11.95L10.8 14.35L15.75 9.25"
-          stroke="#FFFFFF"
-          strokeWidth="2.45"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
       </svg>
     </span>
   );

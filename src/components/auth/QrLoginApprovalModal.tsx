@@ -3,13 +3,13 @@ import {
   AlertTriangle,
   CheckCircle2,
   Laptop,
-  Loader2,
   MapPin,
   ShieldAlert,
   ShieldCheck,
   Smartphone,
   X,
 } from 'lucide-react';
+import { TamiGradientSpinner } from '@/src/components/ui/TamiGradientSpinner';
 import { Avatar } from '@/src/components/ui/Avatar';
 import { useAppState } from '@/src/context/AppStateContext';
 import {
@@ -206,7 +206,7 @@ export function QrLoginApprovalModal({
 
           {loading ? (
             <div className="py-10 flex flex-col items-center justify-center gap-3 text-white/70">
-              <Loader2 className="w-7 h-7 animate-spin text-emerald-400" />
+              <TamiGradientSpinner size={28} color="#FFFFFF" />
               <p className="text-xs font-semibold">Đang kiểm tra thiết bị yêu cầu...</p>
             </div>
           ) : inspectError ? (
@@ -312,7 +312,7 @@ export function QrLoginApprovalModal({
                       : 'bg-gradient-to-r from-[#DC2626] to-[#F59E0B] hover:brightness-110 shadow-lg shadow-amber-500/30'
                   } disabled:opacity-80`}
                 >
-                  {submitting === 'approve' && <Loader2 className="w-4 h-4 animate-spin" />}
+                  {submitting === 'approve' && <TamiGradientSpinner size={16} color="#FFFFFF" />}
                   <span>
                     {isWaitLocked
                       ? `Xác thực (${remainingSec}s)`

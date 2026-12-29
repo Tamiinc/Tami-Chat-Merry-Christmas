@@ -13,7 +13,6 @@ import {
   Circle,
   Clock,
   Cloud,
-  Copy,
   CornerDownRight,
   Crown,
   Download,
@@ -36,13 +35,10 @@ import {
   QrCode,
   Search,
   Settings,
-  Share2,
   ShieldAlert,
   Sparkles,
   Square,
   SquarePen,
-  ThumbsDown,
-  ThumbsUp,
   Trash2,
   Volume2,
   Wind,
@@ -109,6 +105,18 @@ import {
   resolveDailyLoaderIconFromStatus,
 } from '@/src/components/ai/TamiLoader';
 import {
+  ActionIconButton,
+  ActionIconCopy,
+  ActionIconDislike,
+  ActionIconLike,
+  ActionIconMore,
+  ActionIconReload,
+  ActionIconShare,
+  ActionIconSpeak,
+  DARK_SURFACE_FILL_CLASSES,
+} from '@/src/components/ui/ActionIconBar';
+import {
+  addAiMemory,
   AI_PREFS_EVENT,
   buildAiPromptWithContext,
   extractAndSaveMemoriesFromPrompt,
@@ -492,8 +500,8 @@ function ThinkingIndicator({
         variant="daily"
         label={activeText}
         icon={activeIcon}
-        radius={24}
-        fontSize={17}
+        radius={14.4}
+        fontSize={14}
       />
     </div>
   );
@@ -783,6 +791,8 @@ export function TamiAiPage() {
   const [isStreaming, setIsStreaming] = useState(false);
   const [streamingStatusLabel, setStreamingStatusLabel] = useState<string | null>(null);
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
+  const copyFlashTimerRef = useRef<number | null>(null);
+  const [openMoreMsgId, setOpenMoreMsgId] = useState<string | null>(null);
   const [inputFocused, setInputFocused] = useState(false);
 
   // Voice dictation, TTS reader & camera
@@ -1743,10 +1753,42 @@ export function TamiAiPage() {
     try {
       await navigator.clipboard.writeText(text);
       setCopiedMsgId(id);
-      window.setTimeout(() => setCopiedMsgId(null), 1800);
+      if (copyFlashTimerRef.current !== null) {
+        window.clearTimeout(copyFlashTimerRef.current);
+      }
+      copyFlashTimerRef.current = window.setTimeout(() => {
+        setCopiedMsgId(null);
+        copyFlashTimerRef.current = null;
+      }, 600);
     } catch {
       // Ignore
     }
+  }, []);
+
+  useEffect(() => {
+    if (!openMoreMsgId) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && target.closest('[data-ai-more-menu]')) return;
+      setOpenMoreMsgId(null);
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenMoreMsgId(null);
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openMoreMsgId]);
+
+  useEffect(() => {
+    return () => {
+      if (copyFlashTimerRef.current !== null) {
+        window.clearTimeout(copyFlashTimerRef.current);
+      }
+    };
   }, []);
 
   const handleShareMessage = useCallback(
@@ -1761,6 +1803,17 @@ export function TamiAiPage() {
       }
       await navigator.clipboard.writeText(text).catch(() => {});
       pushToast('Đã sao chép nội dung để chia sẻ.', 'success');
+    },
+    [pushToast]
+  );
+
+  const handleSaveToMemory = useCallback(
+    (text: string) => {
+      const clean = text.replace(/\s+/g, ' ').trim();
+      if (!clean) return;
+      const snippet = clean.length > 220 ? `${clean.slice(0, 220).trimEnd()}…` : clean;
+      addAiMemory(snippet);
+      pushToast('Đã lưu vào bộ nhớ Tami AI.', 'success');
     },
     [pushToast]
   );
@@ -3249,84 +3302,178 @@ export function TamiAiPage() {
                       )}
 
                       {msg.status === 'done' && (msg.text || msg.imageUrl) && (
-                        <div className="flex items-center gap-1 pt-0.5">
-                          <button
-                            type="button"
+                        <div className="flex items-center justify-between w-full max-w-[340px] pt-1">
+                          <ActionIconButton
+                            surface="dark"
+                            pressed={msg.feedback === 'up'}
                             onClick={() => handleFeedback(msg.id, 'up')}
-                            aria-label="Hữu ích"
-                            className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors ${
-                              msg.feedback === 'up'
-                                ? 'bg-amber-400/20 text-amber-300'
-                                : 'text-orange-200/50 hover:bg-white/[0.08] hover:text-white'
-                            }`}
+                            aria-label="Thích"
+                            title="Thích"
+                            className="flex-1 max-w-[40px] aspect-square p-2.5"
                           >
-                            <ThumbsUp className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
+                            <ActionIconLike
+                              className="w-full h-full"
+                              filledClassName={DARK_SURFACE_FILL_CLASSES}
+                            />
+                          </ActionIconButton>
+
+                          <ActionIconButton
+                            surface="dark"
+                            pressed={msg.feedback === 'down'}
                             onClick={() => handleFeedback(msg.id, 'down')}
-                            aria-label="Chưa hữu ích"
-                            className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors ${
-                              msg.feedback === 'down'
-                                ? 'bg-red-500/20 text-red-300'
-                                : 'text-orange-200/50 hover:bg-white/[0.08] hover:text-white'
-                            }`}
+                            aria-label="Không thích"
+                            title="Không thích"
+                            className="flex-1 max-w-[40px] aspect-square p-2.5"
                           >
-                            <ThumbsDown className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void handleCopyMessage(msg.id, msg.text)}
-                            aria-label="Sao chép"
-                            className="w-8 h-8 rounded-full flex items-center justify-center text-orange-200/50 hover:bg-white/[0.08] hover:text-white transition-colors"
+                            <ActionIconDislike
+                              className="w-full h-full"
+                              filledClassName={DARK_SURFACE_FILL_CLASSES}
+                            />
+                          </ActionIconButton>
+
+                          <ActionIconButton
+                            surface="dark"
+                            disabled={isGloballyLocked || !prevUserMsg?.text?.trim()}
+                            onClick={() => {
+                              if (prevUserMsg?.text?.trim() && !isGloballyLocked) {
+                                void handleSend(prevUserMsg.text);
+                              }
+                            }}
+                            aria-label="Tải lại"
+                            title="Tạo lại câu trả lời"
+                            className="flex-1 max-w-[40px] aspect-square p-2.5"
                           >
-                            {copiedMsgId === msg.id ? (
-                              <Check className="w-3.5 h-3.5 text-amber-300" />
-                            ) : (
-                              <Copy className="w-3.5 h-3.5" />
-                            )}
-                          </button>
-                          <button
-                            type="button"
+                            <ActionIconReload className="w-full h-full" />
+                          </ActionIconButton>
+
+                          <ActionIconButton
+                            surface="dark"
                             onClick={() => void handleShareMessage(msg.text)}
                             aria-label="Chia sẻ"
-                            className="w-8 h-8 rounded-full flex items-center justify-center text-orange-200/50 hover:bg-white/[0.08] hover:text-white transition-colors"
+                            title="Chia sẻ"
+                            className="flex-1 max-w-[40px] aspect-square p-2.5"
                           >
-                            <Share2 className="w-3.5 h-3.5" />
-                          </button>
-                          {msg.text.trim() && (
-                            <button
-                              type="button"
-                              onClick={() => void handleToggleSpeak(msg.id, msg.text)}
-                              aria-label={
-                                ttsActiveId === msg.id && ttsStatus !== 'idle'
-                                  ? 'Dừng đọc'
-                                  : 'Đọc thành tiếng'
+                            <ActionIconShare className="w-full h-full" />
+                          </ActionIconButton>
+
+                          <ActionIconButton
+                            surface="dark"
+                            pressed={copiedMsgId === msg.id}
+                            onClick={() => void handleCopyMessage(msg.id, msg.text)}
+                            aria-label="Sao chép"
+                            title="Sao chép"
+                            className="flex-1 max-w-[40px] aspect-square p-2.5"
+                          >
+                            <ActionIconCopy
+                              className="w-full h-full"
+                              filledClassName={DARK_SURFACE_FILL_CLASSES}
+                            />
+                          </ActionIconButton>
+
+                          <div className="relative flex-1 max-w-[40px] flex justify-center" data-ai-more-menu>
+                            <ActionIconButton
+                              surface="dark"
+                              aria-label="Thêm"
+                              title="Thêm"
+                              aria-haspopup="menu"
+                              aria-expanded={openMoreMsgId === msg.id}
+                              onClick={() =>
+                                setOpenMoreMsgId((prev) => (prev === msg.id ? null : msg.id))
                               }
-                              className={`h-8 px-2.5 rounded-full inline-flex items-center gap-1.5 text-[11px] font-medium transition-all ${
-                                ttsActiveId === msg.id && ttsStatus !== 'idle'
-                                  ? 'bg-gradient-to-r from-red-500/25 via-orange-500/25 to-amber-400/25 border border-orange-400/45 text-amber-200'
-                                  : 'text-orange-200/55 hover:bg-white/[0.08] hover:text-amber-200 border border-transparent'
-                              }`}
+                              className="w-full aspect-square p-2.5"
                             >
-                              {ttsActiveId === msg.id && ttsStatus === 'loading' ? (
-                                <>
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                  <span>Đang tạo…</span>
-                                </>
-                              ) : ttsActiveId === msg.id && ttsStatus === 'playing' ? (
-                                <>
-                                  <Square className="w-3 h-3 fill-current" />
-                                  <span>Dừng</span>
-                                </>
-                              ) : (
-                                <>
-                                  <Volume2 className="w-3.5 h-3.5" />
-                                  <span className="hidden sm:inline">Nghe</span>
-                                </>
-                              )}
-                            </button>
-                          )}
+                              <ActionIconMore className="w-full h-full" />
+                            </ActionIconButton>
+
+                            {openMoreMsgId === msg.id && (
+                              <div
+                                role="menu"
+                                className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-40 min-w-[188px] rounded-2xl bg-[#16171d]/95 backdrop-blur-xl border border-white/12 shadow-[0_12px_32px_rgba(0,0,0,0.55)] p-1.5 text-[12.5px] text-[#e3e3e3]"
+                              >
+                                {msg.text.trim() && (
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      setOpenMoreMsgId(null);
+                                      void handleCopyMessage(msg.id, msg.text);
+                                    }}
+                                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-white/[0.08] hover:text-white transition-colors"
+                                  >
+                                    Sao chép nội dung
+                                  </button>
+                                )}
+                                {msg.text.trim() && (
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      setOpenMoreMsgId(null);
+                                      handleSaveToMemory(msg.text);
+                                    }}
+                                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-white/[0.08] hover:text-white transition-colors"
+                                  >
+                                    Lưu vào bộ nhớ AI
+                                  </button>
+                                )}
+                                {msg.text.trim() && (
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      setOpenMoreMsgId(null);
+                                      void handleToggleSpeak(msg.id, msg.text);
+                                    }}
+                                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-white/[0.08] hover:text-white transition-colors"
+                                  >
+                                    {ttsActiveId === msg.id && ttsStatus !== 'idle'
+                                      ? 'Dừng đọc'
+                                      : 'Đọc to'}
+                                  </button>
+                                )}
+                                {prevUserMsg?.text?.trim() && (
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    disabled={isGloballyLocked}
+                                    onClick={() => {
+                                      setOpenMoreMsgId(null);
+                                      if (!isGloballyLocked) {
+                                        void handleSend(prevUserMsg.text);
+                                      }
+                                    }}
+                                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-white/[0.08] hover:text-white transition-colors disabled:opacity-40"
+                                  >
+                                    Tạo lại câu trả lời
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
+
+                          <ActionIconButton
+                            surface="dark"
+                            disabled={!msg.text.trim()}
+                            pressed={ttsActiveId === msg.id && ttsStatus !== 'idle'}
+                            loading={ttsActiveId === msg.id && ttsStatus === 'loading'}
+                            onClick={() => void handleToggleSpeak(msg.id, msg.text)}
+                            aria-label={
+                              ttsActiveId === msg.id && ttsStatus !== 'idle'
+                                ? 'Dừng đọc'
+                                : 'Đọc to'
+                            }
+                            title={
+                              ttsActiveId === msg.id && ttsStatus !== 'idle'
+                                ? 'Dừng đọc'
+                                : 'Đọc to'
+                            }
+                            className="flex-1 max-w-[40px] aspect-square p-2.5"
+                          >
+                            <ActionIconSpeak
+                              className="w-full h-full"
+                              filledClassName={DARK_SURFACE_FILL_CLASSES}
+                            />
+                          </ActionIconButton>
                         </div>
                       )}
 

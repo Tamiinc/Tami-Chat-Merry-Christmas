@@ -2323,3 +2323,13 @@ html:not(.dark) .tami-ios-toggle.is-off {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* Global pill-rounded inputs across the entire app (including login/auth) */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="hidden"]):not([type="image"]):not([type="submit"]):not([type="button"]):not([type="reset"]) {
+  border-radius: 9999px !important;
+}
+
+textarea {
+  border-radius: 24px;
+}
+

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Avatar } from '@/src/components/ui/Avatar';
+import { TamiGradientSpinner } from '@/src/components/ui/TamiGradientSpinner';
 import { Modal } from '@/src/components/ui/Modal';
 import { EmptyState } from '@/src/components/ui/EmptyState';
 import { LiquidGlassCloseButton } from '@/src/components/ui/LiquidGlassCloseButton';
@@ -503,7 +504,7 @@ export function ProfilePage() {
   if (isOtherProfile && loadingProfile) {
     return (
       <div className="tami-profile-dark min-h-screen w-full bg-[#000000] text-white py-24 flex flex-col items-center justify-center space-y-3">
-        <div className="w-8 h-8 rounded-full border-2 border-[#FB923C] border-t-transparent animate-spin" />
+        <TamiGradientSpinner size={34} color="#FFFFFF" />
         <p className="text-xs text-[#9ca3af]">Đang tải hồ sơ...</p>
       </div>
     );

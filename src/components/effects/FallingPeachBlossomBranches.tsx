@@ -30,12 +30,8 @@ interface PetalParticle {
   swayAmp: number;
   swayFreq: number;
   swayPhase: number;
-  rot: number;
-  vRot: number;
-  flutterPhase: number;
-  flutterSpeed: number;
-  rollPhase: number;
-  rollSpeed: number;
+  baseTilt: number;
+  tiltAmp: number;
   scale: number;
   alpha: number;
   spriteIdx: number;
@@ -237,23 +233,19 @@ function spawnPetal(
   initialScatter: boolean
 ): PetalParticle {
   return {
-    x: Math.random() * (viewportW + 60) - 30,
+    x: Math.random() * (viewportW + 40) - 20,
     y: initialScatter
-      ? -40 + Math.random() * (viewportH * 0.92)
-      : -40 - Math.random() * 110,
-    vy: 30 + Math.random() * 34,
-    vx: -12 + Math.random() * 26,
-    swayAmp: 14 + Math.random() * 26,
-    swayFreq: 0.8 + Math.random() * 1.1,
+      ? -30 + Math.random() * (viewportH * 1.05)
+      : -40 - Math.random() * 220,
+    vy: 20 + Math.random() * 18,
+    vx: -4 + Math.random() * 10,
+    swayAmp: 10 + Math.random() * 12,
+    swayFreq: 0.45 + Math.random() * 0.35,
     swayPhase: Math.random() * Math.PI * 2,
-    rot: Math.random() * Math.PI * 2,
-    vRot: (Math.random() - 0.5) * 1.25,
-    flutterPhase: Math.random() * Math.PI * 2,
-    flutterSpeed: 1.4 + Math.random() * 1.5,
-    rollPhase: Math.random() * Math.PI * 2,
-    rollSpeed: 1.1 + Math.random() * 1.4,
-    scale: 0.68 + Math.random() * 0.52,
-    alpha: 0.74 + Math.random() * 0.24,
+    baseTilt: (Math.random() - 0.5) * 0.55,
+    tiltAmp: 0.08 + Math.random() * 0.09,
+    scale: 0.65 + Math.random() * 0.38,
+    alpha: 0.62 + Math.random() * 0.26,
     spriteIdx: Math.floor(Math.random() * PETAL_STYLES.length),
   };
 }
@@ -698,7 +690,7 @@ export function FallingPeachBlossomBranches() {
     };
     resize();
 
-    const targetCount = width < 640 ? 16 : 24;
+    const targetCount = width < 640 ? 6 : width < 1200 ? 9 : 11;
     const particles: PetalParticle[] = Array.from({ length: targetCount }, () =>
       spawnPetal(width, height, true)
     );
@@ -782,14 +774,12 @@ export function FallingPeachBlossomBranches() {
 
       ctx.clearRect(0, 0, width, height);
 
-      // 1. Falling pastel-pink peach blossom petals
+      // 1. Falling pastel-pink peach blossom petals (sparse, upright gentle drift, no tumbling/flipping)
       for (let i = 0; i < particles.length; i += 1) {
         const p = particles[i];
+        const swayWave = Math.sin(elapsedSec * p.swayFreq + p.swayPhase);
         p.y += p.vy * dt;
-        p.x += (p.vx + Math.sin(elapsedSec * p.swayFreq + p.swayPhase) * p.swayAmp) * dt;
-        p.rot += p.vRot * dt;
-        p.flutterPhase += p.flutterSpeed * dt;
-        p.rollPhase += p.rollSpeed * dt;
+        p.x += (p.vx + swayWave * p.swayAmp) * dt;
 
         const sprite = sprites[p.spriteIdx];
         const drawW = (sprite.width / dpr) * p.scale;
@@ -805,14 +795,12 @@ export function FallingPeachBlossomBranches() {
           p.x = -drawW * 0.5;
         }
 
-        const flipX = 0.72 + 0.28 * Math.cos(p.rollPhase);
-        const tiltY = 0.76 + 0.24 * Math.sin(p.flutterPhase);
+        const gentleAngle = p.baseTilt + swayWave * p.tiltAmp;
 
         ctx.save();
         ctx.globalAlpha = p.alpha;
         ctx.translate(p.x, p.y);
-        ctx.rotate(p.rot);
-        ctx.scale(flipX, tiltY);
+        ctx.rotate(gentleAngle);
         ctx.drawImage(sprite, -drawW / 2, -drawH / 2, drawW, drawH);
         ctx.restore();
       }
