@@ -105,6 +105,10 @@ import {
   TamiTaskSpinnerRing,
 } from '@/src/components/ai/TamiMotionIcons';
 import {
+  TamiLoader,
+  resolveDailyLoaderIconFromStatus,
+} from '@/src/components/ai/TamiLoader';
+import {
   AI_PREFS_EVENT,
   buildAiPromptWithContext,
   extractAndSaveMemoriesFromPrompt,
@@ -468,52 +472,29 @@ function ThreeDotLoader() {
 }
 
 function ThinkingIndicator({
-  isHeavy,
-  steps,
   serverLabel,
+  isGeneratingImage = false,
 }: {
-  isHeavy: boolean;
-  steps: string[];
+  isHeavy?: boolean;
+  steps?: string[];
   serverLabel: string | null;
+  isGeneratingImage?: boolean;
 }) {
-  const [stepIdx, setStepIdx] = useState(0);
-
-  useEffect(() => {
-    if (!isHeavy || steps.length <= 1) return;
-    const timer = window.setInterval(() => {
-      setStepIdx((prev) => (prev + 1) % steps.length);
-    }, 2300);
-    return () => window.clearInterval(timer);
-  }, [isHeavy, steps.length]);
-
-  const activeText =
-    serverLabel && !/^(đang xử lý|đang suy nghĩ)/i.test(serverLabel.trim())
-      ? serverLabel
-      : steps[stepIdx] || 'Đang phân tích sâu yêu cầu…';
-
-  if (!isHeavy) {
-    return (
-      <div className="inline-flex items-center py-1.5 px-1">
-        <ThreeDotLoader />
-      </div>
-    );
-  }
+  const cleanedLabel = (serverLabel || '').trim();
+  const activeText = cleanedLabel || 'Thinking';
+  const activeIcon = resolveDailyLoaderIconFromStatus(cleanedLabel, {
+    isGeneratingImage,
+  });
 
   return (
-    <div className="inline-flex flex-wrap items-center gap-2.5 py-1.5">
-      <ThreeDotLoader />
-      <AnimatePresence mode="wait">
-        <motion.span
-          key={activeText}
-          initial={{ opacity: 0, y: 4 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -4 }}
-          transition={{ duration: 0.25 }}
-          className="text-[12.5px] font-medium bg-gradient-to-r from-orange-200 via-amber-200 to-orange-100 bg-clip-text text-transparent"
-        >
-          {activeText}
-        </motion.span>
-      </AnimatePresence>
+    <div className="w-full max-w-full py-0.5">
+      <TamiLoader
+        variant="daily"
+        label={activeText}
+        icon={activeIcon}
+        radius={24}
+        fontSize={17}
+      />
     </div>
   );
 }
@@ -1636,7 +1617,7 @@ export function TamiAiPage() {
         },
         {
           onStatus: (label) => {
-            if (isHeavyTask) setStreamingStatusLabel(label);
+            if (label && label.trim()) setStreamingStatusLabel(label.trim());
           },
           onDelta: (chunk) => {
             accumulatedText += chunk;
@@ -3221,9 +3202,8 @@ export function TamiAiPage() {
                     <div className="w-full min-w-0 space-y-2.5">
                       {isWaitingFirstToken && !msg.isGeneratingImage && (
                         <ThinkingIndicator
-                          isHeavy={Boolean(msg.isHeavyTask)}
-                          steps={msg.thinkingSteps || []}
                           serverLabel={streamingStatusLabel}
+                          isGeneratingImage={Boolean(msg.isGeneratingImage)}
                         />
                       )}
 

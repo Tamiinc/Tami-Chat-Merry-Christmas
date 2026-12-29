@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Logo loading hằng ngày</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+canvas{display:block;width:100%;height:100%}
+</style>
+</head>
+<body>
+<canvas id="c" role="img" aria-label="Đang tải: logo biểu tượng công việc trên hình gradient biến đổi"></canvas>
+<script>
+// ===== Tuỳ chỉnh =====
+const MAU = ['#ff1f3d', '#ff7a00', '#ffd60a'];  // đỏ, cam, vàng
+const MAU_NEN  = '#000000';
+const MAU_KY_HIEU = '#ffffff';
+const BAN_KINH = 24;          // cỡ logo (px)
+const CO_CHU = 17;            // cỡ chữ (px)
+const GIAY_MOI_CAU = 2.7;     // = 3 nhịp đổi hình, để chữ và logo khớp nhau
+const GIAY_MOI_TIA = 1.6;     // tia sáng quét 1 lượt
+// [tên tác vụ, biểu tượng]
+const CAU = [
+  ['Thinking', 'bongDen'],          ['Searching the web', 'kinhLup'],
+  ['Writing an email', 'thu'],      ['Checking your calendar', 'lich'],
+  ['Setting a reminder', 'chuong'], ['Translating', 'quaCau'],
+  ['Checking the weather', 'may'],  ['Finding directions', 'viTri'],
+  ['Looking up recipes', 'noi'],    ['Comparing prices', 'gio'],
+  ['Finding music', 'nhac'],        ['Looking through photos', 'anh'],
+  ['Typing a reply', 'tinNhan'],    ['Reading the document', 'sach'],
+  ['Taking notes', 'but'],          ['All done', 'xong'],
+];
+
+// Trạng thái hiện tại: chữ và logo cùng đọc từ đây nên luôn khớp nhau
+let tacVu = { chu: CAU[0][0], icon: CAU[0][1], luc: -9 };
+let tacVuCu = tacVu;
+let tuDong = true, gio = 0;
+
+function doiTacVu(chu, icon, luc) {
+  tacVuCu = tacVu;
+  tacVu = { chu, icon, luc };
+}
+// Gọi hàm này từ app của bạn khi bắt đầu một việc thật, ví dụ:
+//   datTacVu('Writing an email', 'thu')
+window.datTacVu = (chu, icon = 'bongDen') => {
+  tuDong = false;
+  doiTacVu(chu, ICON[icon] ? icon : 'bongDen', gio);
+};
+
+const THOI_GIAN_HINH = 0.9; // giây mỗi hình
+const CHU_KY_XOAY = 4.666;   // giây cho 1 vòng xoay nền
+const CHU_KY_MAU = 6;        // giây cho 1 vòng xoay của dải màu
+const DO_NAY = 30;           // 0 = không nảy
+
+// 3 hình, mỗi hình là 180 bán kính quanh tâm: 4 thuỳ, bánh răng 6 răng bo tròn, viên thuốc
+const HINH = [[0.965,0.991,1.016,1.038,1.058,1.075,1.089,1.103,1.114,1.123,1.129,1.132,1.132,1.132,1.131,1.131,1.13,1.127,1.122,1.115,1.105,1.093,1.079,1.061,1.039,1.015,0.99,0.965,0.941,0.918,0.896,0.876,0.86,0.847,0.84,0.837,0.837,0.839,0.844,0.851,0.863,0.879,0.898,0.919,0.941,0.965,0.99,1.015,1.039,1.061,1.079,1.093,1.104,1.115,1.125,1.133,1.138,1.14,1.139,1.138,1.136,1.134,1.129,1.123,1.113,1.102,1.089,1.075,1.058,1.038,1.014,0.989,0.963,0.937,0.914,0.892,0.873,0.857,0.845,0.838,0.834,0.833,0.834,0.839,0.847,0.859,0.875,0.895,0.917,0.941,0.966,0.99,1.014,1.036,1.057,1.074,1.09,1.103,1.114,1.123,1.13,1.135,1.138,1.139,1.139,1.137,1.133,1.128,1.121,1.111,1.1,1.086,1.071,1.053,1.034,1.013,0.99,0.965,0.94,0.916,0.895,0.876,0.861,0.85,0.842,0.837,0.836,0.838,0.842,0.849,0.86,0.874,0.893,0.915,0.941,0.967,0.993,1.017,1.039,1.058,1.075,1.09,1.104,1.115,1.123,1.129,1.132,1.134,1.135,1.135,1.135,1.133,1.129,1.123,1.113,1.1,1.087,1.073,1.057,1.039,1.017,0.993,0.967,0.941,0.918,0.897,0.879,0.865,0.854,0.846,0.841,0.839,0.839,0.843,0.85,0.862,0.877,0.895,0.916,0.94],[1.087,1.085,1.08,1.071,1.059,1.044,1.028,1.011,0.993,0.975,0.959,0.945,0.933,0.924,0.918,0.917,0.918,0.924,0.933,0.945,0.959,0.975,0.993,1.011,1.028,1.044,1.059,1.071,1.08,1.085,1.087,1.085,1.08,1.071,1.059,1.044,1.028,1.011,0.993,0.975,0.959,0.945,0.933,0.924,0.918,0.917,0.918,0.924,0.933,0.945,0.959,0.975,0.993,1.011,1.028,1.044,1.059,1.071,1.08,1.085,1.087,1.085,1.08,1.071,1.059,1.044,1.028,1.011,0.993,0.975,0.959,0.945,0.933,0.924,0.918,0.917,0.918,0.924,0.933,0.945,0.959,0.975,0.993,1.011,1.028,1.044,1.059,1.071,1.08,1.085,1.087,1.085,1.08,1.071,1.059,1.044,1.028,1.011,0.993,0.975,0.959,0.945,0.933,0.924,0.918,0.917,0.918,0.924,0.933,0.945,0.959,0.975,0.993,1.011,1.028,1.044,1.059,1.071,1.08,1.085,1.087,1.085,1.08,1.071,1.059,1.044,1.028,1.011,0.993,0.975,0.959,0.945,0.933,0.924,0.918,0.917,0.918,0.924,0.933,0.945,0.959,0.975,0.993,1.011,1.028,1.044,1.059,1.071,1.08,1.085,1.087,1.085,1.08,1.071,1.059,1.044,1.028,1.011,0.993,0.975,0.959,0.945,0.933,0.924,0.918,0.917,0.918,0.924,0.933,0.945,0.959,0.975,0.993,1.011,1.028,1.044,1.059,1.071,1.08,1.085],[1.118,1.123,1.127,1.13,1.133,1.136,1.139,1.142,1.144,1.146,1.147,1.148,1.148,1.149,1.149,1.149,1.147,1.145,1.142,1.139,1.137,1.135,1.133,1.131,1.129,1.125,1.122,1.118,1.115,1.111,1.107,1.103,1.098,1.092,1.085,1.08,1.073,1.067,1.06,1.053,1.045,1.038,1.031,1.023,1.016,1.008,1.0,0.992,0.985,0.977,0.97,0.963,0.957,0.951,0.946,0.941,0.938,0.936,0.936,0.937,0.939,0.941,0.944,0.947,0.952,0.959,0.967,0.975,0.983,0.99,0.998,1.005,1.012,1.019,1.026,1.033,1.04,1.047,1.054,1.061,1.068,1.074,1.08,1.086,1.091,1.096,1.1,1.104,1.108,1.112,1.117,1.121,1.125,1.129,1.132,1.135,1.138,1.141,1.143,1.144,1.145,1.146,1.146,1.145,1.143,1.142,1.141,1.14,1.14,1.139,1.137,1.134,1.131,1.127,1.124,1.121,1.118,1.115,1.112,1.109,1.105,1.1,1.095,1.089,1.083,1.077,1.071,1.064,1.057,1.05,1.043,1.037,1.031,1.025,1.018,1.011,1.004,0.997,0.99,0.982,0.974,0.966,0.959,0.952,0.947,0.943,0.94,0.939,0.938,0.939,0.94,0.942,0.944,0.947,0.952,0.959,0.967,0.975,0.983,0.991,0.998,1.005,1.012,1.02,1.027,1.034,1.042,1.049,1.055,1.062,1.067,1.073,1.079,1.085,1.092,1.097,1.101,1.105,1.109,1.113]];
+
+// Đường cong chuyển hình: vận tốc và gia tốc bằng 0 ở đầu và cuối
+// nên không bị giật; DO_NAY thêm một chút vượt đà mềm
+function muot(u) {
+  return u * u * u * (10 - 15 * u + 6 * u * u) + DO_NAY * u ** 4 * (1 - u) ** 3;
+}
+
+const c = document.getElementById('c'), g = c.getContext('2d');
+function doiCo() {
+  const d = window.devicePixelRatio || 1;
+  c.width = c.clientWidth * d;
+  c.height = c.clientHeight * d;
+}
+addEventListener('resize', doiCo);
+doiCo();
+
+function ve(t) {
+  const n = Math.floor(t / THOI_GIAN_HINH);
+  const p = muot(t / THOI_GIAN_HINH - n);
+  const A = HINH[n % HINH.length], B = HINH[(n + 1) % HINH.length];
+  const goc = t / CHU_KY_XOAY * 2 * Math.PI + (n + p) * Math.PI / 2;
+  gio = t;
+  if (tuDong) {
+    const i = Math.floor(t / GIAY_MOI_CAU);
+    const [chu, icon] = CAU[i % CAU.length];
+    if (tacVu.chu !== chu) doiTacVu(chu, icon, i * GIAY_MOI_CAU);
+  }
+  const d = window.devicePixelRatio || 1;
+  // logo nảy lên một cái đúng lúc tác vụ đổi
+  const doi = (t - tacVu.luc) / THOI_GIAN_HINH;
+  const nay = doi < 1 ? Math.sin(Math.PI * doi) ** 2 : 0;
+  const R0 = BAN_KINH * d;
+  const R = R0 * (1 + 0.14 * nay);
+  g.font = `500 ${CO_CHU * d}px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
+  const rong = Math.max(...CAU.map(cau => g.measureText(cau[0] + '...').width));
+  const trai = Math.max(8 * d, (c.width - (R0 * 2.6 + 14 * d + rong)) / 2);
+  const x = trai + R0 * 1.3, y = c.height / 2, N = A.length;
+  const diem = A.map((v, i) => {
+    const r = (v + (B[i] - v) * p) * R;
+    const a = i / N * 2 * Math.PI + goc;
+    return [x + r * Math.cos(a), y + r * Math.sin(a)];
+  });
+  g.fillStyle = MAU_NEN;
+  g.fillRect(0, 0, c.width, c.height);
+  // nối qua trung điểm bằng đường cong để viền mịn
+  g.beginPath();
+  g.moveTo((diem[N - 1][0] + diem[0][0]) / 2, (diem[N - 1][1] + diem[0][1]) / 2);
+  diem.forEach(([px, py], i) => {
+    const [qx, qy] = diem[(i + 1) % N];
+    g.quadraticCurveTo(px, py, (px + qx) / 2, (py + qy) / 2);
+  });
+  g.closePath();
+
+  const h = t / CHU_KY_MAU * 2 * Math.PI + Math.PI / 4;
+  const dx = Math.cos(h) * R * 1.1, dy = Math.sin(h) * R * 1.1;
+  const dai = g.createLinearGradient(x - dx, y - dy, x + dx, y + dy);
+  MAU.forEach((m, i) => dai.addColorStop(i / (MAU.length - 1), m));
+  g.fillStyle = dai;
+  g.shadowColor = 'rgba(255, 90, 0, .55)';  // quầng sáng quanh khối
+  g.shadowBlur = R * 0.45;
+  g.fill();
+  g.shadowBlur = 0;
+
+  veIcon(x, y, R, t);
+  veChu(x + R0 * 1.3 + 14 * d, y, d, t);
+}
+
+// Biểu tượng: danh sách nét vẽ (toạ độ -50..50)
+const tronSVG = (cx, cy, r) =>
+  `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
+// khung chữ nhật bo góc và chấm tròn
+const hop = (x, y, w, h, r) =>
+  `M${x + r} ${y}h${w - 2 * r}q${r} 0 ${r} ${r}v${h - 2 * r}q0 ${r} ${-r} ${r}` +
+  `h${2 * r - w}q${-r} 0 ${-r} ${-r}v${2 * r - h}q0 ${-r} ${r} ${-r}Z`;
+const cham = (x, y) => `M${x - 0.6} ${y}h1.2`;
+
+const ICON = {
+  bongDen: ['M-13 18C-13 7 -28 3 -28 -12C-28 -28 -16 -39 0 -39C16 -39 28 -28 28 -12C28 3 13 7 13 18Q13 23 8 23L-8 23Q-13 23 -13 18Z',
+            'M-7 37Q0 41 7 37'],
+  kinhLup: [tronSVG(-7, -7, 27), 'M14 14Q24 24 34 34'],
+  thu:     [hop(-40, -29, 80, 58, 19), 'M-30 -15Q-10 4 -3 7Q0 9 3 7Q10 4 30 -15'],
+  lich:    [hop(-37, -29, 74, 66, 21), 'M-37 -8Q0 -8 37 -8', 'M-17 -39L-17 -24', 'M17 -39L17 -24',
+            cham(-17, 12), cham(0, 12), cham(17, 12)],
+  chuong:  ['M-31 19C-24 13 -25 4 -25 -7C-25 -24 -14 -35 0 -35C14 -35 25 -24 25 -7C25 4 24 13 31 19Q35 25 26 25L-26 25Q-35 25 -31 19Z',
+            'M-8 38Q0 44 8 38'],
+  quaCau:  [tronSVG(0, 0, 38), 'M-36 0C-14 7 14 7 36 0', 'M0 -38C-23 -20 -23 20 0 38C23 20 23 -20 0 -38'],
+  may:     ['M-23 27C-35 27 -43 19 -43 8C-43 -2 -35 -10 -24 -9C-23 -23 -12 -32 2 -32C16 -32 26 -23 28 -9C37 -9 43 -1 43 9C43 20 35 27 24 27Z'],
+  viTri:   ['M0 39C-6 39 -30 12 -30 -9C-30 -27 -17 -40 0 -40C17 -40 30 -27 30 -9C30 12 6 39 0 39Z',
+            tronSVG(0, -10, 10)],
+  noi:     ['M-31 -3L31 -3L31 16C31 29 22 35 10 35L-10 35C-22 35 -31 29 -31 16Z', 'M-42 -3L42 -3',
+            'M-12 -18C-20 -25 -4 -30 -12 -39', 'M12 -18C4 -25 20 -30 12 -39'],
+  gio:     ['M-41 -31Q-30 -34 -28 -24L-21 8Q-19 17 -10 17L20 17Q29 17 31 8L35 -7Q37 -17 27 -17L-25 -17',
+            tronSVG(-14, 33, 4), tronSVG(22, 33, 4)],
+  nhac:    ['M-12 24L-12 -22Q-12 -29 -5 -30L25 -36Q33 -38 33 -29L33 15', tronSVG(-23, 25, 11), tronSVG(22, 16, 11)],
+  anh:     [hop(-39, -34, 78, 68, 22), tronSVG(-14, -11, 8), 'M-30 28Q-6 0 4 8Q10 14 15 10Q24 2 37 15'],
+  tinNhan: ['M0 -35C24 -35 41 -21 41 -2C41 17 24 31 0 31Q-9 31 -16 28Q-25 37 -36 36Q-28 29 -29 19C-37 13 -41 6 -41 -2C-41 -21 -24 -35 0 -35Z',
+            cham(-17, -2), cham(0, -2), cham(17, -2)],
+  sach:    ['M0 -23C-9 -33 -26 -34 -36 -30Q-41 -28 -41 -22L-41 21Q-41 29 -33 27C-20 24 -8 26 0 34',
+            'M0 -23C9 -33 26 -34 36 -30Q41 -28 41 -22L41 21Q41 29 33 27C20 24 8 26 0 34', 'M0 -23L0 34'],
+  but:     ['M-37 30Q-39 39 -30 37L-18 34Q-14 33 -11 30L31 -12Q39 -21 31 -30Q22 -39 13 -30L-29 12Q-32 15 -33 19Z',
+            'M5 -21Q13 -13 21 -5'],
+  xong:    ['M-30 2Q-18 13 -12 20Q-9 24 -5 20Q12 0 32 -20'],
+};
+
+const duong = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+const NET = {};
+for (const [ten, ds] of Object.entries(ICON)) {
+  NET[ten] = ds.map(d => {
+    duong.setAttribute('d', d);
+    return { hinh: new Path2D(d), dai: duong.getTotalLength() };
+  });
+}
+
+const tron = (v) => { v = Math.min(Math.max(v, 0), 1); return v * v * v * (10 - 15 * v + 6 * v * v); };
+
+// Biểu tượng cũ rút nét lại, biểu tượng mới được vẽ ra
+function veIcon(x, y, R, t) {
+  const s = t - tacVu.luc;
+  const dangXoa = s < 0.28;
+  const ten = dangXoa ? tacVuCu.icon : tacVu.icon;
+  const phan = dangXoa ? 1 - tron(s / 0.28) : tron((s - 0.28) / 0.6);
+  if (phan < 0.01) return;
+  g.save();
+  g.translate(x, y);
+  const k = R / 100 * 1.12 * (0.75 + 0.25 * phan);
+  g.scale(k, k);
+  g.strokeStyle = MAU_KY_HIEU;
+  g.lineWidth = 10.5;
+  g.lineCap = g.lineJoin = 'round';
+  g.shadowColor = 'rgba(120, 10, 0, .55)';
+  g.shadowBlur = R * 0.09;
+  g.shadowOffsetY = R * 0.035;
+  for (const { hinh, dai } of NET[ten]) {
+    g.setLineDash(phan < 0.999 ? [dai * phan, dai] : []);
+    g.stroke(hinh);
+  }
+  g.restore();
+}
+
+// Chữ trắng mờ, có tia sáng quét từ trái sang phải
+function veChu(x, y, d, t) {
+  const vao = tron((t - tacVu.luc) / 0.45);
+  const chu = tacVu.chu + (tacVu.icon === 'xong' ? '' : '...');
+
+  g.font = `500 ${CO_CHU * d}px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
+  g.textBaseline = 'middle';
+  const rong = g.measureText(chu).width;
+  const nua = 60 * d;  // nửa bề rộng tia sáng
+  const tam = x - nua + (rong + 2 * nua) * ((t % GIAY_MOI_TIA) / GIAY_MOI_TIA);
+  const tia = g.createLinearGradient(tam - nua, 0, tam + nua, 0);
+  tia.addColorStop(0, 'rgba(255,255,255,.38)');
+  tia.addColorStop(0.5, 'rgba(255,255,255,1)');
+  tia.addColorStop(1, 'rgba(255,255,255,.38)');
+
+  g.save();
+  g.fillStyle = tia;
+  g.globalAlpha = vao;                            // câu mới trượt lên
+  g.fillText(chu, x, y + (1 - vao) * 10 * d);
+  g.globalAlpha = 1 - tron((t - tacVu.luc) / 0.25);  // câu cũ trôi đi
+  if (g.globalAlpha > 0) g.fillText(tacVuCu.chu + (tacVuCu.icon === 'xong' ? '' : '...'), x, y - vao * 14 * d);
+  g.restore();
+}
+
+let batDau;
+function lap(now) {
+  batDau ??= now;
+  ve((now - batDau) / 1000);
+  requestAnimationFrame(lap);
+}
+requestAnimationFrame(lap);
+</script>
+</body>
+</html>

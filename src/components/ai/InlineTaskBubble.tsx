@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { TamiAiMarkdown } from './TamiAiMarkdown';
-import { TamiThinkingIcon } from './TamiMotionIcons';
+import { TamiLoader, resolveCodeLoaderIconFromStep } from './TamiLoader';
 import type { HeliumServerTask } from './HeliumTasksView';
 
 interface InlineTaskBubbleProps {
@@ -42,11 +42,21 @@ export function InlineTaskBubble({
   const isFailed = task.status === 'failed';
   const [expanded, setExpanded] = useState<boolean>(isRunning);
 
-  // Determine current active reasoning snippet shown right below `Đang suy nghĩ`
+  // Pick the most recently started step still running per spec; fallback to Thinking/bongDen
+  const activeThinkingSteps = task.steps.filter((s) => s.status === 'thinking');
   const currentStep =
+    activeThinkingSteps.sort((a, b) => (b.startedAtMs || 0) - (a.startedAtMs || 0))[0] ||
     task.steps[task.currentStepIndex] ||
-    task.steps.find((s) => s.status === 'thinking') ||
     task.steps[task.steps.length - 1];
+
+  const activeLoaderLabel =
+    currentStep?.status === 'thinking' && currentStep.title?.trim()
+      ? currentStep.title.trim()
+      : 'Thinking';
+  const activeLoaderIcon =
+    currentStep?.status === 'thinking'
+      ? resolveCodeLoaderIconFromStep(currentStep.title, currentStep.status)
+      : 'bongDen';
 
   const isCopied = copiedId === task.id;
   const isSpeakingThis = ttsActiveId === task.id && ttsStatus !== 'idle';
@@ -67,41 +77,51 @@ export function InlineTaskBubble({
 
       {/* Assistant Task Output directly inside the same chat stream */}
       <div className="max-w-[96%] sm:max-w-[88%] space-y-2.5">
-        {/* Thinking / Collapsible Progress Header (Video 00:43 -> 00:59) */}
-        <button
-          type="button"
-          onClick={() => setExpanded((v) => !v)}
-          className="w-full text-left group inline-flex items-center gap-2 py-1 text-[14px] font-semibold transition-colors"
-        >
-          {isRunning ? (
-            <>
-              <TamiThinkingIcon size={18} active />
-              <span className="bg-gradient-to-r from-red-400 via-orange-300 to-amber-300 bg-clip-text text-transparent">
-                Đang suy nghĩ
+        {/* Thinking / Collapsible Progress Header */}
+        {isRunning ? (
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            className="w-full min-w-0 text-left group flex items-center gap-1 py-0.5 transition-colors"
+            aria-label={`Đang thực hiện: ${activeLoaderLabel}`}
+          >
+            <div className="flex-1 min-w-0">
+              <TamiLoader
+                variant="code"
+                label={activeLoaderLabel}
+                icon={activeLoaderIcon}
+                radius={24}
+                fontSize={17}
+              />
+            </div>
+            <ChevronRight
+              className={`w-4 h-4 text-orange-200/55 shrink-0 transition-transform duration-200 ${
+                expanded ? 'rotate-90' : ''
+              }`}
+            />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            className="w-full text-left group inline-flex items-center gap-2 py-1 text-[14px] font-semibold transition-colors"
+          >
+            {isFailed ? (
+              <>
+                <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+                <span className="text-red-300">{task.title}</span>
+              </>
+            ) : (
+              <span className="text-orange-100/85 group-hover:text-white transition-colors truncate">
+                {task.title}
               </span>
-            </>
-          ) : isFailed ? (
-            <>
-              <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
-              <span className="text-red-300">{task.title}</span>
-            </>
-          ) : (
-            <span className="text-orange-100/85 group-hover:text-white transition-colors truncate">
-              {task.title}
-            </span>
-          )}
-          <ChevronRight
-            className={`w-4 h-4 text-orange-200/55 shrink-0 transition-transform duration-200 ${
-              expanded ? 'rotate-90' : ''
-            }`}
-          />
-        </button>
-
-        {/* Active thinking subtitle preview while collapsed & running */}
-        {isRunning && !expanded && currentStep && (
-          <p className="text-[13px] text-orange-200/65 pl-6 leading-snug">
-            {currentStep.title}
-          </p>
+            )}
+            <ChevronRight
+              className={`w-4 h-4 text-orange-200/55 shrink-0 transition-transform duration-200 ${
+                expanded ? 'rotate-90' : ''
+              }`}
+            />
+          </button>
         )}
 
         {/* Expandable Vertical Reasoning Timeline: Circle -> Straight Vertical Line -> Circle */}
