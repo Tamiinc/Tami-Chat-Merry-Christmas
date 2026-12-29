@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>hello, xin chào</title>
+<meta name="claude:search" content="Handwritten greetings hello, xin chào, bonjour, hola and ciao drawn as liquid glass letters that refract a background photo you can upload. Drag to move the word, tap to skip to the next word.">
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#123}canvas{display:block;width:100%;height:100%;touch-action:none}label{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);padding:13px 22px;border-radius:99px;background:#000a;color:#fff;font:600 16px system-ui,sans-serif;white-space:nowrap;cursor:pointer}input{position:absolute;opacity:0;width:1px;height:1px}label:focus-within{outline:3px solid #fff}</style></head>
+<body><canvas id="c" role="img" aria-label="hello, xin chào, bonjour, hola, ciao"></canvas>
+<label>Tải ảnh lên<input id="f" type="file" accept="image/*"></label>
+<script>
+const WORDS=[[450, ["M20.0 170.0C50.0 150.0 90.0 90.0 90.0 60.0C90.0 35.0 69.6 34.9 66.0 65.0C60.7 109.9 56.7 155.0 52.0 200.0C60.0 160.0 80.0 130.1 100.0 132.0C122.0 134.1 104.9 175.0 108.0 190.0C110.9 204.0 127.5 199.4 142.0 188.0C159.4 174.3 189.9 160.0 188.0 143.0C185.9 125.0 154.7 129.9 150.0 160.0C144.6 194.9 170.2 210.3 200.0 188.0C230.2 165.3 271.0 89.8 265.0 55.0C260.7 29.9 238.2 50.0 232.0 110.0C224.2 185.0 225.0 201.8 245.0 200.0C258.0 198.9 267.8 191.8 278.0 180.0C304.4 149.5 340.5 84.9 335.0 55.0C330.4 29.9 308.2 50.0 302.0 110.0C294.2 185.0 297.0 201.8 317.0 200.0C330.0 198.9 342.0 190.9 348.0 175.0C358.8 146.2 372.0 130.0 388.0 132.0C412.0 135.0 412.2 196.3 378.0 201.0C348.1 205.1 345.0 150.0 378.0 135.0C385.0 150.0 405.0 160.0 430.0 150.0"]], [690, ["M20.0 150.0C30.0 130.0 48.9 128.4 58.0 150.0C63.1 161.9 69.7 173.2 75.0 185.0C82.5 201.8 98.3 202.2 112.0 185.0C122.2 172.2 130.0 155.0 137.0 135.0C130.0 165.0 122.0 200.0 142.0 200.0C152.0 200.0 162.3 188.1 170.0 170.0C176.3 155.1 180.0 145.0 186.0 134.0C182.3 156.0 178.7 178.0 175.0 200.0C185.0 160.0 205.1 129.6 222.0 133.0C240.1 136.6 218.0 200.0 238.0 200.0C248.0 200.0 258.0 190.0 265.0 178.0", "M112.0 132.0C90.0 140.0 55.0 195.0 25.0 200.0", "M145 105L146 107", "M378.0 148.0C375.0 125.0 334.4 129.8 325.0 165.0C314.3 204.8 356.2 211.3 385.0 185.0C411.1 161.2 450.2 90.0 448.0 60.0C446.2 35.0 426.0 40.0 422.0 70.0C416.3 113.3 410.7 156.7 405.0 200.0C413.0 165.0 432.0 131.6 452.0 133.0C474.0 134.6 455.0 200.0 478.0 200.0C492.0 200.0 500.3 185.1 505.0 170.0C515.8 135.2 555.0 120.0 560.0 148.0C550.0 120.0 505.0 140.0 505.0 178.0C505.0 210.0 545.0 205.0 560.0 148.0C552.0 180.0 548.0 200.0 565.0 200.0C575.0 200.0 586.5 190.8 592.0 178.0C603.4 151.2 615.0 131.1 632.0 132.0C660.1 133.5 655.0 200.0 622.0 200.0C592.0 200.0 595.0 145.0 625.0 134.0C632.0 150.0 650.0 158.0 672.0 148.0", "M522 90L542 110"]], [655, ["M20 170C50 150 90 90 90 60C90 35 68 38 64 70L50 188C60 150 85 132 100 138C122 148 108 200 78 200C58 200 68 165 100 167C122 168 135 157 145 145C155 132 165 130 175 132C200 135 200 200 165 201C135 204 135 150 165 135C175 150 195 160 215 150C225 143 232 132 238 135L228 200C238 165 262 130 278 133C296 137 270 200 292 200C310 200 335 160 345 133L325 230C318 265 290 260 295 238C302 215 350 200 378 170C388 150 400 132 420 132C448 135 445 200 410 201C380 204 380 150 410 135C420 150 440 160 458 148C465 142 470 135 472 132C465 160 455 200 478 200C498 200 515 160 522 132C515 165 505 200 525 200C545 200 562 155 568 132C570 145 590 135 602 142C598 165 585 200 605 200C615 200 625 192 635 180", "M352 105L353 107"]], [420, ["M20 170C50 150 90 90 90 60C90 35 70 35 66 65L52 200C60 160 80 130 100 132C122 134 105 175 108 190C111 204 128 200 142 188C150 170 160 132 185 132C213 135 210 200 175 201C145 204 145 150 175 135C185 150 208 160 228 145C250 125 290 80 285 55C280 30 258 50 252 110C244 185 245 202 265 200C285 199 298 165 310 150C325 128 355 128 368 145C350 120 310 140 310 175C310 210 350 205 368 145C360 180 355 200 372 200C382 200 392 192 400 180"]], [365, ["M90 148C85 125 45 130 35 165C25 205 65 210 95 185C110 170 120 150 127 133C120 165 112 200 132 200C148 200 160 170 175 150C190 128 220 128 232 145C215 120 170 140 170 175C170 210 215 205 232 145C225 180 220 200 237 200C252 200 265 175 275 158C282 142 292 132 307 132C335 135 332 200 297 201C267 204 267 150 297 135C307 150 325 158 345 148", "M135 105L136 107"]]];
+const NS='http://www.w3.org/2000/svg';
+const words=WORDS.map(([w,ds])=>{const s=ds.map(d=>{const p=document.createElementNS(NS,'path');p.setAttribute('d',d);return{path:new Path2D(d),len:p.getTotalLength()}});return{w,s,total:s.reduce((a,x)=>a+x.len,0),draw:900+w*3.2}});
+const c=document.getElementById('c'),gl=c.getContext('webgl'),t2=document.createElement('canvas'),x=t2.getContext('2d');
+const vs='attribute vec2 p;void main(){gl_Position=vec4(p,0,1);}';
+const fs=`precision highp float;
+uniform vec2 R,C;uniform float T,A,L;uniform sampler2D M;
+uniform sampler2D B;uniform vec2 F;
+vec3 bg(vec2 p){return texture2D(B,(p/R-.5)*F+.5).rgb;}
+float m(vec2 p){return texture2D(M,p/R).a;}
+void main(){
+ vec2 p=vec2(gl_FragCoord.x,R.y-gl_FragCoord.y);
+ float k=m(p),h=0.,sh=0.;vec2 g=vec2(0);
+ for(int i=0;i<16;i++){float a=float(i)*.3927;vec2 v=vec2(cos(a),sin(a));
+  float s1=m(p+v*L*.35),s2=m(p+v*L*.7),s3=m(p+v*L);
+  h+=s1+s2+s3;g-=v*(s1+s2+s3);
+  sh+=m(p+v*L-vec2(0,L*.8));}
+ h=(h/48.);g/=16.;
+ vec3 col=bg(p)*(1.-.3*A*sh/16.*(1.-k));
+ if(k>0.){
+  float edge=pow(1.-smoothstep(.35,1.,h),1.3);
+  vec2 n=g/(length(g)+1e-4);
+  vec2 off=-n*edge*L*3.2+(p-C)*-.04;
+  vec3 gc=vec3(bg(p+off*1.18).r,bg(p+off).g,bg(p+off*.82).b);
+  gc=mix(gc,vec3(1),.12+.1*edge);
+  float l=dot(n,normalize(vec2(-.6,-.8)));
+  gc+=pow(edge,1.5)*(.15+.75*pow(abs(l),3.));
+  gc-=edge*(1.-abs(l))*.12;
+  col=mix(col,gc,k*A);
+ }
+ gl_FragColor=vec4(col,1);}`;
+const pr=gl.createProgram();
+for(const [t,src] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){const s=gl.createShader(t);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(s));gl.attachShader(pr,s)}
+gl.linkProgram(pr);gl.useProgram(pr);
+gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+for(const k of ['WRAP_S','WRAP_T'])gl.texParameteri(gl.TEXTURE_2D,gl[`TEXTURE_${k}`],gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+const U=n=>gl.getUniformLocation(pr,n);
+let iw=1,ih=1;
+const bt=gl.createTexture();
+function fit(){const a=c.width/c.height,b=iw/ih;gl.uniform2f(U('F'),Math.min(1,a/b),Math.min(1,b/a))}
+function setBg(src,w,h){
+ const k=Math.min(1,2048/Math.max(w,h)),o=document.createElement('canvas');iw=o.width=Math.round(w*k);ih=o.height=Math.round(h*k);
+ o.getContext('2d').drawImage(src,0,0,iw,ih);
+ gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,bt);
+ for(const n of ['WRAP_S','WRAP_T'])gl.texParameteri(gl.TEXTURE_2D,gl[`TEXTURE_${n}`],gl.CLAMP_TO_EDGE);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,o);
+ gl.uniform1i(U('B'),1);gl.activeTexture(gl.TEXTURE0);fit()}
+// Nền mặc định: hoàng hôn trên núi
+{const o=document.createElement('canvas'),y=o.getContext('2d');o.width=1000;o.height=1600;
+ const g=y.createLinearGradient(0,0,0,1600);['#1b2a6b','#7a4fa3','#ff7e79','#ffd27a'].forEach((v,n)=>g.addColorStop(n/3,v));
+ y.fillStyle=g;y.fillRect(0,0,1000,1600);
+ y.fillStyle='#fff3c4';y.beginPath();y.arc(640,870,170,0,7);y.fill();
+ ['#8c4a86','#5a2f6e','#321d52','#160f30'].forEach((v,n)=>{y.fillStyle=v;y.beginPath();y.moveTo(0,1600);
+  for(let a=0;a<=1000;a+=20)y.lineTo(a,1000+n*140+Math.sin(a/(110+n*25)+n*2)*75+Math.sin(a/47+n)*18);
+  y.lineTo(1000,1600);y.fill()});
+ setBg(o,1000,1600)}
+document.getElementById('f').onchange=e=>{const file=e.target.files[0];if(!file)return;
+ const im=new Image(),url=URL.createObjectURL(file),l=e.target.parentNode.firstChild;
+ im.onload=()=>{setBg(im,im.naturalWidth,im.naturalHeight);URL.revokeObjectURL(url);l.textContent='Đổi ảnh khác'};
+ im.onerror=()=>{URL.revokeObjectURL(url);l.textContent='Không mở được ảnh, thử ảnh khác'};
+ im.src=url;e.target.value=''};
+let S=1,i=0,t0=null,pos=null,drag=false;
+function size(){S=Math.min(devicePixelRatio||1,2);c.width=t2.width=innerWidth*S;c.height=t2.height=innerHeight*S;gl.viewport(0,0,c.width,c.height);pos=null;fit()}
+addEventListener('resize',size);size();
+let down;
+c.onpointerdown=e=>{down=[e.clientX,e.clientY];drag=true;c.setPointerCapture(e.pointerId)};
+c.onpointermove=e=>{if(drag)pos=[e.clientX*S,e.clientY*S]};
+c.onpointerup=c.onpointercancel=e=>{drag=false;if(down&&Math.hypot(e.clientX-down[0],e.clientY-down[1])<8){i=(i+1)%words.length;t0=null}};
+function frame(now){
+ t0??=now;let w=words[i],t=now-t0;
+ if(t>w.draw+2400){i=(i+1)%words.length;w=words[i];t0=now;t=0}
+ const sc=Math.min(c.width*.9/w.w,c.height*.3/240,1.3*S);
+ 
+ const [cx,cy]=pos||[c.width/2,c.height/2];
+ const k=Math.min(1,t/w.draw);let done=(k*.55+(.5-Math.cos(Math.PI*k)/2)*.45)*w.total;
+ x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,t2.width,t2.height);
+ x.setTransform(sc,0,0,sc,cx-w.w*sc/2,cy-140*sc);
+ x.lineWidth=24;x.lineCap=x.lineJoin='round';x.strokeStyle='#fff';
+ for(const s of w.s){if(done>0){x.setLineDash([Math.min(done,s.len),s.len+40]);x.stroke(s.path)}done-=s.len}
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,t2);
+ const f=Math.max(0,Math.min(1,(t-w.draw-1600)/800));
+ gl.uniform2f(U('R'),c.width,c.height);gl.uniform2f(U('C'),cx,cy);
+ gl.uniform1f(U('T'),now/1000);gl.uniform1f(U('L'),12*sc);gl.uniform1f(U('A'),1-f*f*(3-2*f));
+ gl.drawArrays(gl.TRIANGLES,0,3);requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+</script></body></html>

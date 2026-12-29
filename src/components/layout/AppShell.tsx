@@ -1,5 +1,6 @@
 import React, { Suspense, lazy } from 'react';
 import { LiquidGlassDock } from '@/src/components/navigation/LiquidGlassDock';
+import { FloatingLiquidSearch } from '@/src/components/navigation/FloatingLiquidSearch';
 import { useAppState } from '@/src/context/AppStateContext';
 
 const CallModal = lazy(() =>
@@ -61,8 +62,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
       </main>
 
-      {/* Single Unified Liquid Glass Bottom Dock (hidden inside immersive Tami AI view) */}
+      {/* Single Unified Liquid Glass Bottom Dock & Stretchy Search FAB */}
       {route !== 'ai' && <LiquidGlassDock />}
+      {route !== 'ai' && <FloatingLiquidSearch />}
 
       {/* Real-time LiveKit Voice/Video Call Modal */}
       {activeCall && (

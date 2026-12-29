@@ -10,8 +10,8 @@ import { ToastContainer } from '@/src/components/ui/ToastContainer';
 import { CapabilityNoticeModal } from '@/src/components/ui/CapabilityNoticeModal';
 import { TamiScrollbar } from '@/src/components/ui/TamiScrollbar';
 import { OfflineIndicator } from '@/src/components/ui/OfflineIndicator';
-import { TamiGlobalLoader } from '@/src/components/ui/TamiGlobalLoader';
 import { ErrorBoundary } from '@/src/components/ui/ErrorBoundary';
+import { StartupExperienceOrchestrator } from '@/src/components/ui/StartupExperienceOrchestrator';
 import { TamiGradientSpinner } from '@/src/components/ui/TamiGradientSpinner';
 import { AccountLifecycleGateModal } from '@/src/components/auth/AccountLifecycleGateModal';
 import { QrLoginApprovalModal } from '@/src/components/auth/QrLoginApprovalModal';
@@ -320,7 +320,7 @@ export default function App() {
               </SilentErrorBoundary>
               <SilentErrorBoundary>
                 <TamiScrollbar />
-                <TamiGlobalLoader />
+                <StartupExperienceOrchestrator />
                 <OfflineIndicator />
               </SilentErrorBoundary>
               <SilentErrorBoundary>

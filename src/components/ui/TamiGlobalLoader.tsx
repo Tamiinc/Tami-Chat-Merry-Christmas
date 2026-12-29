@@ -1,15 +1,26 @@
 import React, { useEffect, useState } from 'react';
 import { Maximize2, Minimize2 } from 'lucide-react';
 
-const INTRO_FADE_START_MS = 4520;
-const INTRO_TOTAL_DURATION_MS = 5000;
+const INTRO_FADE_START_MS = 1850;
+const INTRO_TOTAL_DURATION_MS = 2300;
 
-export function TamiGlobalLoader({ onComplete }: { onComplete?: () => void } = {}) {
-  const [playing, setPlaying] = useState(false);
+export function TamiGlobalLoader({
+  onFadeStart,
+  onComplete,
+}: {
+  onFadeStart?: () => void;
+  onComplete?: () => void;
+} = {}) {
+  const [playing, setPlaying] = useState(true);
   const [introPhase, setIntroPhase] = useState<'brand' | 'fading' | 'done'>('brand');
   const [isFullscreen, setIsFullscreen] = useState<boolean>(() =>
     typeof document !== 'undefined' ? Boolean(document.fullscreenElement) : false
   );
+
+  const onFadeStartRef = React.useRef(onFadeStart);
+  const onCompleteRef = React.useRef(onComplete);
+  onFadeStartRef.current = onFadeStart;
+  onCompleteRef.current = onComplete;
 
   useEffect(() => {
     const handleFsChange = () => {
@@ -28,29 +39,27 @@ export function TamiGlobalLoader({ onComplete }: { onComplete?: () => void } = {
 
     if (prefersReducedMotion) {
       setIntroPhase('done');
-      onComplete?.();
+      onCompleteRef.current?.();
       return;
     }
 
-    const tStart = window.setTimeout(() => {
-      setPlaying(true);
-    }, 120);
+    setPlaying(true);
 
     const tFade = window.setTimeout(() => {
       setIntroPhase('fading');
+      onFadeStartRef.current?.();
     }, INTRO_FADE_START_MS);
 
     const tDone = window.setTimeout(() => {
       setIntroPhase('done');
-      onComplete?.();
+      onCompleteRef.current?.();
     }, INTRO_TOTAL_DURATION_MS);
 
     return () => {
-      window.clearTimeout(tStart);
       window.clearTimeout(tFade);
       window.clearTimeout(tDone);
     };
-  }, [onComplete]);
+  }, []);
 
   const handleToggleFullscreen = async (e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
@@ -102,7 +111,7 @@ export function TamiGlobalLoader({ onComplete }: { onComplete?: () => void } = {
       {/* Quầng sáng dưới đáy */}
       <div className="tami-intro-bottom-glow" aria-hidden="true" />
 
-      {/* Viền hào quang chuyển màu */}
+      {/* Viền hào quang chuyển màu ngay khi vào trang */}
       <div className="tami-intro-border-aura" aria-hidden="true">
         <svg className="tami-intro-aura-svg tami-intro-aura-wide" viewBox="0 0 100 100" preserveAspectRatio="none">
           <defs>
@@ -150,23 +159,7 @@ export function TamiGlobalLoader({ onComplete }: { onComplete?: () => void } = {
         </svg>
       </div>
 
-      {/* Ngôi sao rơi từ trên trời xuống */}
-      <div className="tami-intro-drop-stage" aria-hidden="true">
-        <img
-          className="tami-intro-star-big"
-          src="/assets/tami-star-big.png"
-          alt=""
-          referrerPolicy="no-referrer"
-        />
-        <img
-          className="tami-intro-star-small"
-          src="/assets/tami-star-small.png"
-          alt=""
-          referrerPolicy="no-referrer"
-        />
-      </div>
-
-      {/* Logo & Tên Tami Intelligence bung ra rồi vào thẳng trang web */}
+      {/* Logo Tami xếp layer chuẩn & Tên Tami Intelligence hiện ngay khi mở */}
       <div className="tami-intro-brand-lockup">
         <div className="tami-intro-brand-row">
           <div className="tami-intro-logo-box" aria-hidden="true">

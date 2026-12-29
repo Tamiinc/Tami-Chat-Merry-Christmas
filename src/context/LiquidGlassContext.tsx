@@ -7,6 +7,7 @@ import React, {
   useState,
 } from 'react';
 import { LiquidGlassOpticsSvg } from '@/src/components/ui/LiquidGlassOpticsSvg';
+import { LiquidGlassPhysicsBridge } from '@/src/components/ui/LiquidGlassPhysicsBridge';
 
 export interface DockGlassSettings {
   /** 0 - 100 (%) background glass tint density */
@@ -183,11 +184,25 @@ export function LiquidGlassProvider({ children }: { children: React.ReactNode })
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    if (detectChromiumBackdropSvgOptics()) {
-      document.documentElement.classList.add('tami-optics-svg');
-    } else {
-      document.documentElement.classList.remove('tami-optics-svg');
-    }
+    const syncOpticsClass = () => {
+      let lowPower = false;
+      try {
+        lowPower = window.localStorage.getItem('tami_low_power_mode') === 'true';
+      } catch {
+        lowPower = false;
+      }
+      const reduced =
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      if (detectChromiumBackdropSvgOptics() && !lowPower && !reduced) {
+        document.documentElement.classList.add('tami-optics-svg');
+      } else {
+        document.documentElement.classList.remove('tami-optics-svg');
+      }
+    };
+    syncOpticsClass();
+    window.addEventListener('tami:low-power-mode-change', syncOpticsClass);
+    return () => window.removeEventListener('tami:low-power-mode-change', syncOpticsClass);
   }, []);
 
   useEffect(() => {
@@ -266,6 +281,7 @@ export function LiquidGlassProvider({ children }: { children: React.ReactNode })
   return (
     <LiquidGlassContext.Provider value={value}>
       <LiquidGlassOpticsSvg />
+      <LiquidGlassPhysicsBridge />
       {children}
     </LiquidGlassContext.Provider>
   );

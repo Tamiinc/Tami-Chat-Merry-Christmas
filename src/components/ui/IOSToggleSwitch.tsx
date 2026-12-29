@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 export interface IOSToggleSwitchProps {
   checked: boolean;
@@ -152,6 +152,8 @@ export function IOSToggleSwitch({
   const thumbWrapRef = useRef<HTMLDivElement | null>(null);
   const thumbSolidRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  const [isPressed, setIsPressed] = useState(false);
 
   const imgDataRef = useRef<ImageData | null>(null);
   const checkedRef = useRef(checked);
@@ -403,6 +405,7 @@ export function IOSToggleSwitch({
     p.startX = e.clientX;
     p.startPos = p.pos;
     p.targetGlass = 1;
+    setIsPressed(true);
     startLoop();
   };
 
@@ -432,6 +435,7 @@ export function IOSToggleSwitch({
     const p = physicsRef.current;
     if (!p.pointerDown) return;
     p.pointerDown = false;
+    window.setTimeout(() => setIsPressed(false), 180);
     try {
       if (e.currentTarget.hasPointerCapture(e.pointerId)) {
         e.currentTarget.releasePointerCapture(e.pointerId);
@@ -481,8 +485,8 @@ export function IOSToggleSwitch({
       onPointerCancel={finishPointer}
       onKeyDown={handleKeyDown}
       className={`tami-lg-switch ${size === 'sm' ? 'tami-lg-switch--sm' : ''} ${
-        disabled ? 'opacity-50 cursor-not-allowed' : ''
-      }`}
+        isPressed ? 'is-press' : ''
+      } ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
     >
       <span className="tami-lg-track" aria-hidden="true">
         <span ref={trackFillRef} className="tami-lg-track-fill" />
