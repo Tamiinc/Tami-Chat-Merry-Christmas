@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Bookmark,
   Check,
@@ -21,6 +22,7 @@ import {
   ActionIconLike,
   ActionIconMore,
   ActionIconShare,
+  ActionIconSpeak,
 } from '@/src/components/ui/ActionIconBar';
 import { GlassCard } from '@/src/components/ui/GlassCard';
 import { LiquidGlassCloseButton } from '@/src/components/ui/LiquidGlassCloseButton';
@@ -94,9 +96,13 @@ export function PostCard({
   const [copiedPost, setCopiedPost] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [speakingPost, setSpeakingPost] = useState(false);
-  const copyPostTimerRef = useRef<number | null>(null);
-  const moreMenuRef = useRef<HTMLDivElement | null>(null);
-  const cardAnchorRef = useRef<HTMLDivElement | null>(null);
+  const [copyPostTimerRef, moreMenuRef, cardAnchorRef] = [
+    useRef<number | null>(null),
+    useRef<HTMLDivElement | null>(null),
+    useRef<HTMLDivElement | null>(null),
+  ];
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressOriginRef = useRef<{ x: number; y: number } | null>(null);
 
   const isOwnPost = isAuthenticated && post.authorId === currentUser.id;
   const canManagePost = isOwnPost || (isAuthenticated && canManageAsBusinessAdmin);
@@ -149,11 +155,66 @@ export function PostCard({
       if (copyPostTimerRef.current !== null) {
         window.clearTimeout(copyPostTimerRef.current);
       }
+      if (longPressTimerRef.current !== null) {
+        window.clearTimeout(longPressTimerRef.current);
+      }
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
         window.speechSynthesis.cancel();
       }
     };
   }, []);
+
+  const cancelLongPress = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    longPressOriginRef.current = null;
+  };
+
+  const isInteractiveTarget = (target: EventTarget | null) => {
+    if (!(target instanceof HTMLElement)) return false;
+    return Boolean(
+      target.closest(
+        'button, a, input, textarea, select, video, audio, [role="button"], [role="menuitem"], [data-no-long-press]'
+      )
+    );
+  };
+
+  const handleCardPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button && e.button !== 0) return;
+    if (editing || confirmDelete || moreMenuOpen || lightboxUrl) return;
+    if (isInteractiveTarget(e.target)) return;
+    cancelLongPress();
+    longPressOriginRef.current = { x: e.clientX, y: e.clientY };
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressTimerRef.current = null;
+      longPressOriginRef.current = null;
+      try {
+        navigator.vibrate?.(18);
+      } catch {
+        // Ignore haptics unsupported
+      }
+      setMoreMenuOpen(true);
+    }, 450);
+  };
+
+  const handleCardPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const origin = longPressOriginRef.current;
+    if (!origin) return;
+    if (Math.hypot(e.clientX - origin.x, e.clientY - origin.y) > 10) {
+      cancelLongPress();
+    }
+  };
+
+  const handleCardContextMenu = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (editing || confirmDelete || lightboxUrl) return;
+    if (isInteractiveTarget(e.target)) return;
+    const selectedText = window.getSelection?.()?.toString().trim();
+    if (selectedText) return;
+    e.preventDefault();
+    setMoreMenuOpen(true);
+  };
 
   // Real deduplicated view recording after post stays >= 50% visible for 800ms
   useEffect(() => {
@@ -329,7 +390,15 @@ export function PostCard({
   );
 
   return (
-    <GlassCard padding={compact ? 'sm' : 'md'} className="space-y-4">
+    <GlassCard
+      padding={compact ? 'sm' : 'md'}
+      className="space-y-4 select-text"
+      onPointerDown={handleCardPointerDown}
+      onPointerMove={handleCardPointerMove}
+      onPointerUp={cancelLongPress}
+      onPointerCancel={cancelLongPress}
+      onContextMenu={handleCardContextMenu}
+    >
       <div ref={cardAnchorRef} className="sr-only" aria-hidden="true" />
       {post.isPinned && (
         <div className="tami-post-pin-badge inline-flex items-center gap-1.5 text-[11px] font-bold text-[#B91C1C] dark:text-[#FBBF24] bg-[#DC2626]/12 border border-[#F59E0B]/30 px-2.5 py-1 rounded-lg">
@@ -364,7 +433,7 @@ export function PostCard({
                   businessName={authorVerification.businessLegalName}
                 />
               )}
-              <span className="text-xs text-[var(--tami-text-muted)] truncate min-w-0 shrink">
+              <span className="hidden sm:inline text-xs text-[var(--tami-text-muted)] truncate min-w-0 shrink">
                 @{displayAuthorUsername}
               </span>
             </div>
@@ -396,87 +465,17 @@ export function PostCard({
           </div>
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
-          {!isOwnPost && isAuthenticated && (
-            <button
-              type="button"
-              onClick={() => void toggleFollowUser(post.authorId)}
-              aria-label={isFollowingAuthor ? dict.common.following : dict.common.follow}
-              className={`min-h-[36px] px-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-all active:scale-95 ${
-                isFollowingAuthor
-                  ? 'tami-glass-subtle text-[var(--tami-text-secondary)] hover:text-[var(--tami-text-primary)]'
-                  : 'tami-gradient-soft text-[var(--tami-accent-text)] border border-[#F59E0B]/35 hover:brightness-110'
-              }`}
-            >
-              {isFollowingAuthor ? (
-                <UserCheck strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5" />
-              ) : (
-                <UserPlus strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5" />
-              )}
-              <span className="hidden sm:inline">
-                {isFollowingAuthor ? dict.common.following : dict.common.follow}
-              </span>
-            </button>
-          )}
-
-          {canManagePost && (
-            <>
-              <button
-                type="button"
-                onClick={() => void togglePinPost(post)}
-                aria-label={post.isPinned ? 'Bỏ ghim bài viết' : 'Ghim bài viết'}
-                title={post.isPinned ? 'Bỏ ghim bài viết' : 'Ghim bài viết'}
-                className={`min-w-[36px] min-h-[36px] rounded-xl flex items-center justify-center transition-all active:scale-95 ${
-                  post.isPinned
-                    ? 'tami-post-pin-btn text-[#B91C1C] dark:text-[#FBBF24] bg-[#DC2626]/15'
-                    : 'text-[var(--tami-text-muted)] hover:text-[var(--tami-text-primary)] hover:bg-[var(--tami-glass-subtle)]'
-                }`}
-              >
-                <Pin strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setEditContent(post.content);
-                  setEditPrivacy(post.privacy || 'public');
-                  setEditMedia(mediaList);
-                  setEditError('');
-                  setEditing((v) => !v);
-                  setConfirmDelete(false);
-                }}
-                aria-label="Chỉnh sửa bài viết"
-                title="Chỉnh sửa bài viết"
-                className="min-w-[36px] min-h-[36px] rounded-xl flex items-center justify-center text-[var(--tami-text-muted)] hover:text-[var(--tami-text-primary)] hover:bg-[var(--tami-glass-subtle)] transition-all active:scale-95"
-              >
-                <Edit3 strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmDelete((v) => !v)}
-                aria-label="Xóa bài viết"
-                title="Xóa bài viết"
-                className="min-w-[36px] min-h-[36px] rounded-xl flex items-center justify-center text-[var(--tami-text-muted)] hover:text-red-500 hover:bg-[var(--tami-glass-subtle)] transition-all active:scale-95"
-              >
-                <Trash2 strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4" />
-              </button>
-            </>
-          )}
-
-          <button
-            type="button"
-            onClick={() => void toggleSavePost(post.id)}
-            aria-label={post.isSaved ? dict.common.saved : dict.common.bookmark}
-            className={`min-w-[36px] min-h-[36px] rounded-xl flex items-center justify-center transition-all active:scale-95 shrink-0 ${
-              post.isSaved
-                ? 'text-[var(--tami-accent-text)] bg-[var(--tami-glass-subtle)]'
-                : 'text-[var(--tami-text-muted)] hover:text-[var(--tami-text-primary)] hover:bg-[var(--tami-glass-subtle)]'
-            }`}
+        <div className="flex items-center shrink-0">
+          <ActionIconButton
+            aria-label="Tùy chọn bài viết"
+            title="Nhấn giữ bài viết hoặc bấm để xem tùy chọn"
+            aria-haspopup="dialog"
+            aria-expanded={moreMenuOpen}
+            onClick={() => setMoreMenuOpen(true)}
+            className="w-9 h-9 p-2"
           >
-            <Bookmark
-              strokeWidth={TAMI_ICON_STROKE}
-              className={`w-4 h-4 ${post.isSaved ? 'fill-current' : ''}`}
-            />
-          </button>
+            <ActionIconMore className="w-[19px] h-[19px]" />
+          </ActionIconButton>
         </div>
       </div>
 
@@ -761,93 +760,6 @@ export function PostCard({
           >
             <ActionIconCopy className="w-[19px] h-[19px]" />
           </ActionIconButton>
-
-          <div className="relative shrink-0" ref={moreMenuRef}>
-            <ActionIconButton
-              aria-label="Thêm"
-              title="Thêm"
-              aria-haspopup="menu"
-              aria-expanded={moreMenuOpen}
-              onClick={() => setMoreMenuOpen((v) => !v)}
-              className="min-w-[36px] min-h-[38px] p-2"
-            >
-              <ActionIconMore className="w-[19px] h-[19px]" />
-            </ActionIconButton>
-
-            {moreMenuOpen && (
-              <div
-                role="menu"
-                className="absolute bottom-full right-0 mb-2 z-40 min-w-[184px] rounded-2xl bg-[var(--tami-canvas-elevated)] backdrop-blur-xl border border-[var(--tami-glass-border)] shadow-[0_12px_32px_rgba(0,0,0,0.28)] p-1.5 text-[12.5px] font-medium text-[var(--tami-text-primary)]"
-              >
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    void toggleSavePost(post.id);
-                  }}
-                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors"
-                >
-                  {post.isSaved ? 'Bỏ lưu bài viết' : 'Lưu bài viết'}
-                </button>
-                {safeContent.trim() && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setMoreMenuOpen(false);
-                      handleToggleSpeakPost();
-                    }}
-                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors"
-                  >
-                    {speakingPost ? 'Dừng đọc' : 'Đọc to bài viết'}
-                  </button>
-                )}
-                {canManagePost && (
-                  <>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setMoreMenuOpen(false);
-                        void togglePinPost(post);
-                      }}
-                      className="w-full text-left px-3 py-2 rounded-xl hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors"
-                    >
-                      {post.isPinned ? 'Bỏ ghim bài viết' : 'Ghim bài viết'}
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setMoreMenuOpen(false);
-                        setEditContent(post.content);
-                        setEditPrivacy(post.privacy || 'public');
-                        setEditMedia(mediaList);
-                        setEditError('');
-                        setEditing((v) => !v);
-                        setConfirmDelete(false);
-                      }}
-                      className="w-full text-left px-3 py-2 rounded-xl hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors"
-                    >
-                      Chỉnh sửa bài viết
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setMoreMenuOpen(false);
-                        setConfirmDelete(true);
-                      }}
-                      className="w-full text-left px-3 py-2 rounded-xl text-red-500 hover:bg-red-500/10 transition-colors"
-                    >
-                      Xóa bài viết
-                    </button>
-                  </>
-                )}
-              </div>
-            )}
-          </div>
         </div>
       </div>
 
@@ -1074,6 +986,162 @@ export function PostCard({
           />
         </div>
       )}
+      {/* Unified Long-Press & More Bottom Action Sheet */}
+      {moreMenuOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[120] bg-black/55 backdrop-blur-[2px] flex items-end justify-center p-2 sm:p-4 sm:items-center"
+            onClick={() => setMoreMenuOpen(false)}
+          >
+            <div
+              ref={moreMenuRef}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Tùy chọn bài viết"
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-[440px] rounded-[28px] bg-[var(--tami-canvas-elevated)] border border-[var(--tami-glass-border)] shadow-[0_20px_60px_rgba(0,0,0,0.45)] p-3 pb-[calc(14px+env(safe-area-inset-bottom,0px))] space-y-2.5 text-[var(--tami-text-primary)]"
+            >
+              <div className="w-10 h-1 rounded-full bg-black/15 dark:bg-white/20 mx-auto mb-1" />
+
+              {/* Primary actions group */}
+              <div className="rounded-2xl bg-black/[0.03] dark:bg-white/[0.05] overflow-hidden divide-y divide-[var(--tami-divider)]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    void toggleSavePost(post.id);
+                  }}
+                  className="w-full flex items-center gap-3.5 px-4 py-3.5 text-left hover:bg-black/[0.04] dark:hover:bg-white/[0.07] active:scale-[0.99] transition"
+                >
+                  <Bookmark
+                    strokeWidth={TAMI_ICON_STROKE}
+                    className={`w-5 h-5 shrink-0 ${post.isSaved ? 'fill-current text-[var(--tami-accent-text)]' : ''}`}
+                  />
+                  <div className="min-w-0">
+                    <p className="text-[14px] font-semibold leading-tight">
+                      {post.isSaved ? 'Bỏ lưu bài viết' : 'Lưu bài viết'}
+                    </p>
+                    <p className="text-xs text-[var(--tami-text-muted)] mt-0.5">
+                      {post.isSaved
+                        ? 'Xóa khỏi danh sách đã lưu.'
+                        : 'Thêm vào danh sách các mục đã lưu.'}
+                    </p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    void sharePost(post);
+                  }}
+                  className="w-full flex items-center gap-3.5 px-4 py-3.5 text-left hover:bg-black/[0.04] dark:hover:bg-white/[0.07] active:scale-[0.99] transition"
+                >
+                  <ActionIconShare className="w-5 h-5 shrink-0" />
+                  <span className="text-[14px] font-semibold">Chia sẻ bài viết</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    void handleCopyPost();
+                  }}
+                  className="w-full flex items-center gap-3.5 px-4 py-3.5 text-left hover:bg-black/[0.04] dark:hover:bg-white/[0.07] active:scale-[0.99] transition"
+                >
+                  <ActionIconCopy className="w-5 h-5 shrink-0" />
+                  <span className="text-[14px] font-semibold">Sao chép nội dung</span>
+                </button>
+
+                {safeContent.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      handleToggleSpeakPost();
+                    }}
+                    className="w-full flex items-center gap-3.5 px-4 py-3.5 text-left hover:bg-black/[0.04] dark:hover:bg-white/[0.07] active:scale-[0.99] transition"
+                  >
+                    <ActionIconSpeak className="w-5 h-5 shrink-0" />
+                    <span className="text-[14px] font-semibold">
+                      {speakingPost ? 'Dừng đọc' : 'Đọc to bài viết'}
+                    </span>
+                  </button>
+                )}
+
+                {!isOwnPost && isAuthenticated && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      void toggleFollowUser(post.authorId);
+                    }}
+                    className="w-full flex items-center gap-3.5 px-4 py-3.5 text-left hover:bg-black/[0.04] dark:hover:bg-white/[0.07] active:scale-[0.99] transition"
+                  >
+                    {isFollowingAuthor ? (
+                      <UserCheck strokeWidth={TAMI_ICON_STROKE} className="w-5 h-5 shrink-0" />
+                    ) : (
+                      <UserPlus strokeWidth={TAMI_ICON_STROKE} className="w-5 h-5 shrink-0" />
+                    )}
+                    <span className="text-[14px] font-semibold">
+                      {isFollowingAuthor ? `Bỏ theo dõi ${displayAuthorName}` : `Theo dõi ${displayAuthorName}`}
+                    </span>
+                  </button>
+                )}
+              </div>
+
+              {/* Owner / Business Admin actions group */}
+              {canManagePost && (
+                <div className="rounded-2xl bg-black/[0.03] dark:bg-white/[0.05] overflow-hidden divide-y divide-[var(--tami-divider)]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      void togglePinPost(post);
+                    }}
+                    className="w-full flex items-center gap-3.5 px-4 py-3.5 text-left hover:bg-black/[0.04] dark:hover:bg-white/[0.07] active:scale-[0.99] transition"
+                  >
+                    <Pin strokeWidth={TAMI_ICON_STROKE} className="w-5 h-5 shrink-0" />
+                    <span className="text-[14px] font-semibold">
+                      {post.isPinned ? 'Bỏ ghim bài viết' : 'Ghim bài viết'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      setEditContent(post.content);
+                      setEditPrivacy(post.privacy || 'public');
+                      setEditMedia(mediaList);
+                      setEditError('');
+                      setEditing((v) => !v);
+                      setConfirmDelete(false);
+                    }}
+                    className="w-full flex items-center gap-3.5 px-4 py-3.5 text-left hover:bg-black/[0.04] dark:hover:bg-white/[0.07] active:scale-[0.99] transition"
+                  >
+                    <Edit3 strokeWidth={TAMI_ICON_STROKE} className="w-5 h-5 shrink-0" />
+                    <span className="text-[14px] font-semibold">Chỉnh sửa bài viết</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      setConfirmDelete(true);
+                    }}
+                    className="w-full flex items-center gap-3.5 px-4 py-3.5 text-left text-red-500 hover:bg-red-500/10 active:scale-[0.99] transition"
+                  >
+                    <Trash2 strokeWidth={TAMI_ICON_STROKE} className="w-5 h-5 shrink-0" />
+                    <span className="text-[14px] font-semibold">Xóa bài viết</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>,
+          document.body
+        )}
     </GlassCard>
   );
 }

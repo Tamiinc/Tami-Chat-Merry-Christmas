@@ -3302,14 +3302,14 @@ export function TamiAiPage() {
                       )}
 
                       {msg.status === 'done' && (msg.text || msg.imageUrl) && (
-                        <div className="flex items-center justify-between w-full max-w-[340px] pt-1">
+                        <div className="inline-flex items-center gap-0.5 pt-0.5 -ml-1.5">
                           <ActionIconButton
                             surface="dark"
                             pressed={msg.feedback === 'up'}
                             onClick={() => handleFeedback(msg.id, 'up')}
                             aria-label="Thích"
                             title="Thích"
-                            className="flex-1 max-w-[40px] aspect-square p-2.5"
+                            className="w-8 h-8 p-[7px] shrink-0"
                           >
                             <ActionIconLike
                               className="w-full h-full"
@@ -3323,7 +3323,7 @@ export function TamiAiPage() {
                             onClick={() => handleFeedback(msg.id, 'down')}
                             aria-label="Không thích"
                             title="Không thích"
-                            className="flex-1 max-w-[40px] aspect-square p-2.5"
+                            className="w-8 h-8 p-[7px] shrink-0"
                           >
                             <ActionIconDislike
                               className="w-full h-full"
@@ -3341,7 +3341,7 @@ export function TamiAiPage() {
                             }}
                             aria-label="Tải lại"
                             title="Tạo lại câu trả lời"
-                            className="flex-1 max-w-[40px] aspect-square p-2.5"
+                            className="w-8 h-8 p-[7px] shrink-0"
                           >
                             <ActionIconReload className="w-full h-full" />
                           </ActionIconButton>
@@ -3351,7 +3351,7 @@ export function TamiAiPage() {
                             onClick={() => void handleShareMessage(msg.text)}
                             aria-label="Chia sẻ"
                             title="Chia sẻ"
-                            className="flex-1 max-w-[40px] aspect-square p-2.5"
+                            className="w-8 h-8 p-[7px] shrink-0"
                           >
                             <ActionIconShare className="w-full h-full" />
                           </ActionIconButton>
@@ -3362,7 +3362,7 @@ export function TamiAiPage() {
                             onClick={() => void handleCopyMessage(msg.id, msg.text)}
                             aria-label="Sao chép"
                             title="Sao chép"
-                            className="flex-1 max-w-[40px] aspect-square p-2.5"
+                            className="w-8 h-8 p-[7px] shrink-0"
                           >
                             <ActionIconCopy
                               className="w-full h-full"
@@ -3370,7 +3370,7 @@ export function TamiAiPage() {
                             />
                           </ActionIconButton>
 
-                          <div className="relative flex-1 max-w-[40px] flex justify-center" data-ai-more-menu>
+                          <div className="relative shrink-0 flex justify-center" data-ai-more-menu>
                             <ActionIconButton
                               surface="dark"
                               aria-label="Thêm"
@@ -3380,7 +3380,7 @@ export function TamiAiPage() {
                               onClick={() =>
                                 setOpenMoreMsgId((prev) => (prev === msg.id ? null : msg.id))
                               }
-                              className="w-full aspect-square p-2.5"
+                              className="w-8 h-8 p-[7px]"
                             >
                               <ActionIconMore className="w-full h-full" />
                             </ActionIconButton>
@@ -3467,7 +3467,7 @@ export function TamiAiPage() {
                                 ? 'Dừng đọc'
                                 : 'Đọc to'
                             }
-                            className="flex-1 max-w-[40px] aspect-square p-2.5"
+                            className="w-8 h-8 p-[7px] shrink-0"
                           >
                             <ActionIconSpeak
                               className="w-full h-full"
