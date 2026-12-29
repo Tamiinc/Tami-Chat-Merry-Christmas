@@ -280,6 +280,11 @@ export interface BusinessAdminMember {
 export interface ProfileMusicStatus {
   title: string;
   artist?: string;
+  audioUrl?: string;
+  audioStoragePath?: string;
+  coverUrl?: string;
+  coverStoragePath?: string;
+  durationSec?: number;
   updatedAtMs?: number;
 }
 

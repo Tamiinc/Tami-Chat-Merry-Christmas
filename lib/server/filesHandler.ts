@@ -68,6 +68,7 @@ export const ALLOWED_CHAT_EXTENSIONS = new Set([
   'ogg',
   'm4a',
   'aac',
+  'flac',
   // E2EE ciphertext wrapper
   'enc',
 ]);
@@ -146,11 +147,15 @@ const ALLOWED_CHAT_MIMES = new Set([
   'audio/mpeg',
   'audio/mp3',
   'audio/wav',
+  'audio/x-wav',
   'audio/ogg',
   'audio/webm',
   'audio/mp4',
   'audio/m4a',
+  'audio/x-m4a',
   'audio/aac',
+  'audio/flac',
+  'audio/x-flac',
 ]);
 
 const BLOCKED_DANGEROUS_MIME_PATTERNS = [
@@ -197,6 +202,7 @@ const EXTENSION_TO_MIME: Record<string, string> = {
   ogg: 'audio/ogg',
   m4a: 'audio/mp4',
   aac: 'audio/aac',
+  flac: 'audio/flac',
 };
 
 const rateMap = new Map<string, number[]>();

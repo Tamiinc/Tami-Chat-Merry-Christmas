@@ -76,6 +76,7 @@ export function ProfilePage() {
     toggleFollowUser,
     startDirectConversation,
     startCall,
+    activeCall,
     isAuthenticated,
     logoutSession,
     updateProfile,
@@ -645,6 +646,7 @@ export function ProfilePage() {
         isOtherProfile={isOtherProfile}
         isViewAs={effectiveIsViewAs}
         isAuthenticated={isAuthenticated}
+        suspendMusic={Boolean(activeCall) || musicModalOpen}
         followersCount={followersDisplayCount}
         followingCount={followingDisplayCount}
         onEditAvatar={() => setCropMode('avatar')}

@@ -191,15 +191,52 @@ export function sanitizeBusinessAdmins(raw: unknown): {
   return { admins, adminUids: admins.map((a) => a.uid) };
 }
 
+function sanitizeMusicMediaUrl(raw?: string | null): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 1000) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return undefined;
+    if (!parsed.hostname || !parsed.hostname.includes('.')) return undefined;
+    return parsed.toString();
+  } catch {
+    return undefined;
+  }
+}
+
+function sanitizeMusicStoragePath(raw?: string | null): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 360 || trimmed.includes('..') || trimmed.startsWith('/')) {
+    return undefined;
+  }
+  return trimmed;
+}
+
 export function sanitizeMusicStatus(raw: unknown): ProfileMusicStatus | null {
   if (!raw || typeof raw !== 'object') return null;
   const row = raw as Partial<ProfileMusicStatus>;
-  const title = typeof row.title === 'string' ? row.title.trim().slice(0, 80) : '';
+  const title = typeof row.title === 'string' ? row.title.trim().slice(0, 100) : '';
   if (!title) return null;
   const artist = typeof row.artist === 'string' ? row.artist.trim().slice(0, 80) : '';
+  const audioUrl = sanitizeMusicMediaUrl(row.audioUrl);
+  const audioStoragePath = sanitizeMusicStoragePath(row.audioStoragePath);
+  const coverUrl = sanitizeMusicMediaUrl(row.coverUrl);
+  const coverStoragePath = sanitizeMusicStoragePath(row.coverStoragePath);
+  const durationSec =
+    typeof row.durationSec === 'number' && Number.isFinite(row.durationSec) && row.durationSec > 0
+      ? Math.round(row.durationSec)
+      : undefined;
+
   return {
     title,
     ...(artist ? { artist } : {}),
+    ...(audioUrl ? { audioUrl } : {}),
+    ...(audioStoragePath ? { audioStoragePath } : {}),
+    ...(coverUrl ? { coverUrl } : {}),
+    ...(coverStoragePath ? { coverStoragePath } : {}),
+    ...(durationSec ? { durationSec } : {}),
     updatedAtMs: typeof row.updatedAtMs === 'number' ? row.updatedAtMs : Date.now(),
   };
 }

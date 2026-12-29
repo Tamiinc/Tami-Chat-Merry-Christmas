@@ -318,6 +318,13 @@ export function ContactInfoDrawer({
                 </button>
               )}
             </div>
+            {!conversation.isGroup &&
+              peerVerification?.verificationStatus === 'verified' &&
+              peerVerification.verificationType === 'business' && (
+                <p className="text-xs font-semibold text-[#FB923C] text-center">
+                  Tài khoản OA
+                </p>
+              )}
 
             {conversation.isSecret && (
               <p className="text-[11px] font-semibold text-amber-400 inline-flex items-center gap-1">

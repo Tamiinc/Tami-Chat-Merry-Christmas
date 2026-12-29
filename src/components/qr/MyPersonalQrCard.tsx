@@ -235,6 +235,13 @@ export function MyPersonalQrCard({
             )}
           </div>
 
+          {verification?.verificationStatus === 'verified' &&
+            verification.verificationType === 'business' && (
+              <p className="text-xs font-semibold text-[#FDE047] mt-0.5">
+                Tài khoản OA
+              </p>
+            )}
+
           <p className="text-[13px] font-semibold text-amber-200/90 mt-0.5 truncate max-w-full">
             @{handle}
           </p>

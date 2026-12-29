@@ -1,5 +1,16 @@
-import React, { useState } from 'react';
-import { Camera, Check, Music2, RotateCcw } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Camera,
+  Check,
+  Disc3,
+  Music2,
+  Pause,
+  Pencil,
+  Play,
+  RotateCcw,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { Avatar } from '@/src/components/ui/Avatar';
 import { SmartImage } from '@/src/components/ui/SmartImage';
 import { TAMI_ICON_STROKE, VerifiedGradientBadge } from '@/src/components/ui/TamiIcons';
@@ -17,6 +28,7 @@ interface ProfileHeaderHeroProps {
   isOtherProfile: boolean;
   isViewAs?: boolean;
   isAuthenticated: boolean;
+  suspendMusic?: boolean;
   followersCount: number;
   followingCount: number;
   onEditAvatar: () => void;
@@ -34,6 +46,14 @@ interface ProfileHeaderHeroProps {
   actionSlot: React.ReactNode;
 }
 
+function formatTrackTime(sec?: number): string {
+  if (!sec || !Number.isFinite(sec) || sec <= 0) return '0:00';
+  const total = Math.floor(sec);
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
 export function ProfileHeaderHero({
   profile,
   displayName,
@@ -45,6 +65,7 @@ export function ProfileHeaderHero({
   isOtherProfile,
   isViewAs = false,
   isAuthenticated,
+  suspendMusic = false,
   followersCount,
   followingCount,
   onEditAvatar,
@@ -67,6 +88,12 @@ export function ProfileHeaderHero({
   const privacy = profile.profilePrivacy || {};
   const showFollowerCounts = isOwnerInteractive || privacy.showFollowers !== false;
 
+  const isOaAccount =
+    (verification?.verificationStatus === 'verified' &&
+      verification.verificationType === 'business') ||
+    (profile.verificationStatus === 'verified' &&
+      profile.verificationType === 'business');
+
   const categoryText = (profile.category || profile.roleLabel || '').trim();
   const bioText = (profile.bio || '').trim();
   const subtitleText = bioText || categoryText;
@@ -75,10 +102,143 @@ export function ProfileHeaderHero({
 
   const musicTitle = (profile.musicStatus?.title || '').trim();
   const musicArtist = (profile.musicStatus?.artist || '').trim();
+  const musicAudioUrl = (profile.musicStatus?.audioUrl || '').trim();
+  const musicCoverUrl = (profile.musicStatus?.coverUrl || '').trim();
+  const musicSavedDuration = profile.musicStatus?.durationSec;
   const showMusicRow = Boolean(musicTitle) || isOwnerInteractive;
+
+  // Profile Background Audio Auto-Play State
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const userPausedRef = useRef(false);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [isMuted, setIsMuted] = useState(false);
+  const [needsGesture, setNeedsGesture] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [trackDuration, setTrackDuration] = useState<number>(musicSavedDuration || 0);
+
+  useEffect(() => {
+    setTrackDuration(musicSavedDuration || 0);
+    setCurrentTime(0);
+  }, [musicAudioUrl, musicSavedDuration]);
+
+  useEffect(() => {
+    userPausedRef.current = false;
+  }, [profile.id, musicAudioUrl]);
+
+  useEffect(() => {
+    const el = audioRef.current;
+    if (!musicAudioUrl || !el) {
+      setIsPlaying(false);
+      setNeedsGesture(false);
+      return;
+    }
+
+    if (suspendMusic) {
+      el.pause();
+      setIsPlaying(false);
+      return;
+    }
+
+    let cancelled = false;
+    let gestureListenerBound = false;
+
+    const removeGestureListeners = () => {
+      if (!gestureListenerBound || typeof window === 'undefined') return;
+      gestureListenerBound = false;
+      window.removeEventListener('pointerdown', onFirstGesture);
+      window.removeEventListener('keydown', onFirstGesture);
+    };
+
+    const attemptAutoPlay = async () => {
+      if (cancelled || userPausedRef.current || !audioRef.current) return;
+      try {
+        audioRef.current.muted = isMuted;
+        await audioRef.current.play();
+        if (!cancelled) {
+          setIsPlaying(true);
+          setNeedsGesture(false);
+          removeGestureListeners();
+        }
+      } catch {
+        if (!cancelled) {
+          setIsPlaying(false);
+          setNeedsGesture(true);
+          if (!gestureListenerBound && typeof window !== 'undefined') {
+            gestureListenerBound = true;
+            window.addEventListener('pointerdown', onFirstGesture, { passive: true });
+            window.addEventListener('keydown', onFirstGesture, { passive: true });
+          }
+        }
+      }
+    };
+
+    const onFirstGesture = () => {
+      void attemptAutoPlay();
+    };
+
+    void attemptAutoPlay();
+
+    return () => {
+      cancelled = true;
+      removeGestureListeners();
+      el.pause();
+    };
+  }, [profile.id, musicAudioUrl, suspendMusic, isMuted]);
+
+  const handleTogglePlay = () => {
+    const el = audioRef.current;
+    if (!el || !musicAudioUrl) return;
+    if (isPlaying) {
+      userPausedRef.current = true;
+      el.pause();
+      setIsPlaying(false);
+    } else {
+      userPausedRef.current = false;
+      void el
+        .play()
+        .then(() => {
+          setIsPlaying(true);
+          setNeedsGesture(false);
+        })
+        .catch(() => setIsPlaying(false));
+    }
+  };
+
+  const handleToggleMute = () => {
+    const next = !isMuted;
+    setIsMuted(next);
+    if (audioRef.current) {
+      audioRef.current.muted = next;
+    }
+  };
+
+  const displayDuration = trackDuration || musicSavedDuration || 0;
 
   return (
     <section className="w-full bg-[#000000] text-white" aria-label="Thông tin hồ sơ cá nhân">
+      {musicAudioUrl && (
+        <audio
+          ref={audioRef}
+          src={musicAudioUrl}
+          loop
+          playsInline
+          preload="auto"
+          onLoadedMetadata={(e) => {
+            const d = Number(e.currentTarget.duration);
+            if (Number.isFinite(d) && d > 0) setTrackDuration(d);
+          }}
+          onTimeUpdate={(e) => {
+            setCurrentTime(e.currentTarget.currentTime || 0);
+          }}
+          onPlay={() => {
+            setIsPlaying(true);
+            setNeedsGesture(false);
+          }}
+          onPause={() => setIsPlaying(false)}
+          className="hidden"
+        />
+      )}
+
       {/* 1. ẢNH BÌA + 2. ẢNH ĐẠI DIỆN CHỒNG LÊN CẠNH DƯỚI */}
       <div className="relative w-full h-[184px] sm:h-[224px] bg-[#121212]">
         <div
@@ -179,17 +339,24 @@ export function ProfileHeaderHero({
 
       {/* Vùng thông tin căn giữa: 3. TÊN → 4. TIỂU SỬ → 5. NGƯỜI THEO DÕI → 6. NÚT CHỨC NĂNG */}
       <div className="w-full pt-[68px] sm:pt-[78px] px-4 pb-4 flex flex-col items-center gap-2.5 bg-[#000000]">
-        {/* 3. TÊN */}
-        <div className="w-full flex items-center justify-center gap-1.5 flex-wrap text-center">
-          <h1 className="text-[22px] sm:text-[26px] font-bold tracking-tight text-white leading-tight break-words max-w-full">
-            {displayName}
-          </h1>
-          {verification?.verificationStatus === 'verified' && (
-            <VerifiedGradientBadge
-              type={verification.verificationType || 'personal'}
-              size={20}
-              businessName={verification.businessLegalName}
-            />
+        {/* 3. TÊN + NHÃN TÀI KHOẢN OA */}
+        <div className="w-full flex flex-col items-center gap-0.5 text-center">
+          <div className="w-full flex items-center justify-center gap-1.5 flex-wrap text-center">
+            <h1 className="text-[22px] sm:text-[26px] font-bold tracking-tight text-white leading-tight break-words max-w-full">
+              {displayName}
+            </h1>
+            {verification?.verificationStatus === 'verified' && (
+              <VerifiedGradientBadge
+                type={verification.verificationType || 'personal'}
+                size={20}
+                businessName={verification.businessLegalName}
+              />
+            )}
+          </div>
+          {isOaAccount && (
+            <p className="text-xs font-semibold text-[#FB923C] tracking-wide">
+              Tài khoản OA
+            </p>
           )}
         </div>
 
@@ -213,26 +380,110 @@ export function ProfileHeaderHero({
           </div>
         )}
 
-        {/* Trạng thái âm nhạc (đặt gọn trong luồng Flexbox, không chồng đè lên ảnh) */}
-        {showMusicRow && (
-          <button
-            type="button"
-            disabled={!isOwnerInteractive}
-            onClick={() => isOwnerInteractive && onOpenMusicEditor?.()}
-            className={`max-w-full px-3.5 py-1.5 rounded-full bg-[#121212] border border-white/10 inline-flex items-center gap-2 text-xs transition-colors ${
-              isOwnerInteractive
-                ? 'cursor-pointer hover:border-white/25 text-white'
-                : 'cursor-default text-[#d4d4d8]'
-            }`}
-          >
-            <Music2 className="w-3.5 h-3.5 text-[#FB923C] shrink-0" />
-            <span className="truncate font-semibold">
-              {musicTitle
-                ? `${musicTitle}${musicArtist ? ` · ${musicArtist}` : ''}`
-                : 'Thêm bài hát yêu thích'}
-            </span>
-          </button>
-        )}
+        {/* Trình phát bài hát yêu thích (có ảnh nền & tự phát khi vào trang cá nhân) */}
+        {showMusicRow &&
+          (musicTitle && (musicAudioUrl || musicCoverUrl) ? (
+            <div className="relative w-full max-w-md rounded-2xl overflow-hidden border border-white/15 bg-[#121212] shadow-[0_8px_24px_rgba(0,0,0,0.45)]">
+              {musicCoverUrl && (
+                <>
+                  <img
+                    src={musicCoverUrl}
+                    alt={musicTitle}
+                    referrerPolicy="no-referrer"
+                    className="absolute inset-0 w-full h-full object-cover"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/65 to-black/45" />
+                </>
+              )}
+
+              <div className="relative z-10 px-3.5 py-2.5 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <div
+                    className={`w-10 h-10 rounded-full tami-fire-gradient flex items-center justify-center text-white shrink-0 shadow-md ${
+                      isPlaying ? 'animate-spin [animation-duration:6s]' : ''
+                    }`}
+                  >
+                    <Disc3 className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[13px] font-bold text-white truncate">
+                      {musicTitle}
+                    </p>
+                    <p className="text-[11px] text-white/80 truncate tabular-nums">
+                      {musicArtist ? `${musicArtist}` : 'Nhạc nền trang cá nhân'}
+                      {musicAudioUrl && displayDuration > 0
+                        ? ` · ${formatTrackTime(currentTime)} / ${formatTrackTime(displayDuration)}`
+                        : needsGesture && musicAudioUrl
+                          ? ' · Chạm để phát nhạc'
+                          : ''}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {musicAudioUrl && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={handleTogglePlay}
+                        aria-label={isPlaying ? 'Tạm dừng nhạc' : 'Phát nhạc'}
+                        title={isPlaying ? 'Tạm dừng nhạc' : 'Phát nhạc'}
+                        className="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 border border-white/20 text-white flex items-center justify-center transition-colors"
+                      >
+                        {isPlaying ? (
+                          <Pause className="w-4 h-4" />
+                        ) : (
+                          <Play className="w-4 h-4 ml-0.5" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleToggleMute}
+                        aria-label={isMuted ? 'Bật tiếng' : 'Tắt tiếng'}
+                        title={isMuted ? 'Bật tiếng' : 'Tắt tiếng'}
+                        className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white flex items-center justify-center transition-colors"
+                      >
+                        {isMuted ? (
+                          <VolumeX className="w-4 h-4" />
+                        ) : (
+                          <Volume2 className="w-4 h-4" />
+                        )}
+                      </button>
+                    </>
+                  )}
+                  {isOwnerInteractive && onOpenMusicEditor && (
+                    <button
+                      type="button"
+                      onClick={onOpenMusicEditor}
+                      aria-label="Chỉnh sửa bài hát"
+                      title="Chỉnh sửa bài hát"
+                      className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white flex items-center justify-center transition-colors"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              disabled={!isOwnerInteractive}
+              onClick={() => isOwnerInteractive && onOpenMusicEditor?.()}
+              className={`max-w-full px-3.5 py-1.5 rounded-full bg-[#121212] border border-white/10 inline-flex items-center gap-2 text-xs transition-colors ${
+                isOwnerInteractive
+                  ? 'cursor-pointer hover:border-white/25 text-white'
+                  : 'cursor-default text-[#d4d4d8]'
+              }`}
+            >
+              <Music2 className="w-3.5 h-3.5 text-[#FB923C] shrink-0" />
+              <span className="truncate font-semibold">
+                {musicTitle
+                  ? `${musicTitle}${musicArtist ? ` · ${musicArtist}` : ''}`
+                  : 'Thêm bài hát yêu thích'}
+              </span>
+            </button>
+          ))}
 
         {/* Thông tin tên gợi nhớ / trạng thái trực tuyến khi xem trang người khác */}
         {isOtherProfile && (aliasValue || (presenceLabel && presence.status !== 'unknown')) && (

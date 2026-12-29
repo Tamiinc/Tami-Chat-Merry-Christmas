@@ -92,6 +92,10 @@ export function ProfileStickyHeader({
                   )}
                 </div>
                 <p className="text-[11px] text-[var(--tami-text-muted)] truncate">
+                  {verification?.verificationStatus === 'verified' &&
+                  verification.verificationType === 'business'
+                    ? 'Tài khoản OA · '
+                    : ''}
                   @{profile.username}
                 </p>
               </div>
