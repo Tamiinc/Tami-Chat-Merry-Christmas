@@ -15,6 +15,7 @@ import { LiquidGlassCloseButton } from '@/src/components/ui/LiquidGlassCloseButt
 import { GradientButton } from '@/src/components/ui/GradientButton';
 import { Avatar } from '@/src/components/ui/Avatar';
 import { TamiGradientSpinner } from '@/src/components/ui/TamiGradientSpinner';
+import { TamiFormatToolbar } from '@/src/components/ui/TamiRichText';
 import {
   PrivacySvgIcon,
   TAMI_ICON_STROKE,
@@ -88,6 +89,7 @@ export function ProfileComposerModal({
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [hasSavedDraft, setHasSavedDraft] = useState(false);
+  const contentTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const videoInputRef = useRef<HTMLInputElement | null>(null);
@@ -540,12 +542,18 @@ export function ProfileComposerModal({
             )}
 
             <textarea
+              ref={contentTextareaRef}
               rows={5}
               value={content}
               onChange={(e) => setContent(e.target.value)}
               maxLength={4000}
               placeholder="Bạn đang nghĩ gì? Chia sẻ cập nhật mới lên trang của bạn..."
               className="w-full p-3.5 rounded-2xl tami-glass-subtle text-sm text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] resize-y focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
+            />
+            <TamiFormatToolbar
+              value={content}
+              onChange={setContent}
+              textareaRef={contentTextareaRef}
             />
 
             {/* Hidden File Inputs */}

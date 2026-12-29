@@ -24,6 +24,7 @@ import {
   ActionIconShare,
   ActionIconSpeak,
 } from '@/src/components/ui/ActionIconBar';
+import { TamiFormatToolbar, TamiRichText } from '@/src/components/ui/TamiRichText';
 import { GlassCard } from '@/src/components/ui/GlassCard';
 import { LiquidGlassCloseButton } from '@/src/components/ui/LiquidGlassCloseButton';
 import { Avatar } from '@/src/components/ui/Avatar';
@@ -103,6 +104,7 @@ export function PostCard({
   ];
   const longPressTimerRef = useRef<number | null>(null);
   const longPressOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const editTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const isOwnPost = isAuthenticated && post.authorId === currentUser.id;
   const canManagePost = isOwnPost || (isAuthenticated && canManageAsBusinessAdmin);
@@ -334,8 +336,25 @@ export function PostCard({
   };
 
   const safeContent = typeof post.content === 'string' ? post.content : '';
-  const shouldTruncate = !expandedText && safeContent.length > 280;
-  const visibleText = shouldTruncate ? `${safeContent.slice(0, 280).trimEnd()}...` : safeContent;
+  const shouldTruncate = !expandedText && safeContent.length > 360;
+  const visibleText = useMemo(() => {
+    if (!shouldTruncate) return safeContent;
+    let slice = safeContent.slice(0, 360).trimEnd();
+    // Avoid breaking an inline <badge ...>...</badge> tag
+    const lastOpenBadge = slice.lastIndexOf('<badge');
+    if (lastOpenBadge !== -1 && slice.indexOf('</badge>', lastOpenBadge) === -1) {
+      const closeInFull = safeContent.indexOf('</badge>', lastOpenBadge);
+      if (closeInFull !== -1) {
+        slice = safeContent.slice(0, closeInFull + '</badge>'.length);
+      }
+    }
+    // Avoid leaving an unclosed fenced code block
+    const fenceCount = (slice.match(/```/g) || []).length;
+    if (fenceCount % 2 === 1) {
+      slice += '\n```';
+    }
+    return `${slice}...`;
+  }, [safeContent, shouldTruncate]);
 
   const handleCopyPost = async () => {
     const fallbackUrl =
@@ -506,11 +525,17 @@ export function PostCard({
       {/* Inline Post Editor */}
       {editing && canManagePost ? (
         <form onSubmit={handleSaveEdit} className="space-y-3 tami-glass-subtle p-3.5 rounded-2xl">
+          <TamiFormatToolbar
+            value={editContent}
+            onChange={setEditContent}
+            textareaRef={editTextareaRef}
+          />
           <textarea
+            ref={editTextareaRef}
             rows={3}
             value={editContent}
             onChange={(e) => setEditContent(e.target.value)}
-            className="w-full rounded-xl p-2.5 bg-black/10 dark:bg-white/5 text-sm text-[var(--tami-text-primary)] resize-none focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
+            className="w-full rounded-2xl p-2.5 bg-black/10 dark:bg-white/5 text-sm text-[var(--tami-text-primary)] resize-none focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
           />
           {editMedia.length > 0 && (
             <div className="flex flex-wrap gap-2">
@@ -588,10 +613,12 @@ export function PostCard({
       ) : (
         safeContent && (
           <div className="space-y-1.5">
-            <p className="text-[15px] leading-relaxed text-[var(--tami-text-primary)] whitespace-pre-line break-words">
-              {visibleText}
-            </p>
-            {safeContent.length > 280 && (
+            <TamiRichText
+              text={visibleText}
+              tone="auto"
+              className="text-[var(--tami-text-primary)]"
+            />
+            {safeContent.length > 360 && (
               <button
                 type="button"
                 onClick={() => setExpandedText((v) => !v)}

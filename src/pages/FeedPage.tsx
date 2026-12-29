@@ -25,6 +25,7 @@ import { PostCard } from '@/src/components/feed/PostCard';
 import { EmptyState } from '@/src/components/ui/EmptyState';
 import { PostSkeletonList } from '@/src/components/ui/Skeleton';
 import { TamiGradientSpinner } from '@/src/components/ui/TamiGradientSpinner';
+import { TamiFormatToolbar } from '@/src/components/ui/TamiRichText';
 import {
   PrivacySvgIcon,
   TAMI_ICON_STROKE,
@@ -82,6 +83,7 @@ export function FeedPage() {
   const [composerError, setComposerError] = useState('');
   const [pendingMedia, setPendingMedia] = useState<UnifiedMediaProgressItem[]>([]);
   const [isPublishing, setIsPublishing] = useState(false);
+  const composerTextareaRef = React.useRef<HTMLTextAreaElement | null>(null);
 
   const [suggestedUsers, setSuggestedUsers] = useState<UserProfile[]>([]);
   const [memberSearchQuery, setMemberSearchQuery] = useState('');
@@ -594,6 +596,7 @@ export function FeedPage() {
               <Avatar src={currentUser.avatarUrl} name={currentUser.name} size="md" />
               <div className="flex-1 min-w-0 space-y-2">
                 <textarea
+                  ref={composerTextareaRef}
                   rows={3}
                   value={composerText}
                   onChange={(e) => {
@@ -601,7 +604,15 @@ export function FeedPage() {
                     if (composerError) setComposerError('');
                   }}
                   placeholder={dict.home.composerPlaceholder}
-                  className="w-full rounded-xl p-3 tami-glass-subtle text-sm text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] resize-none focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
+                  className="w-full rounded-2xl p-3 tami-glass-subtle text-sm text-[var(--tami-text-primary)] placeholder:text-[var(--tami-text-muted)] resize-none focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
+                />
+                <TamiFormatToolbar
+                  value={composerText}
+                  onChange={(next) => {
+                    setComposerText(next);
+                    if (composerError) setComposerError('');
+                  }}
+                  textareaRef={composerTextareaRef}
                 />
                 {composerError && (
                   <p className="text-xs font-semibold text-red-600 dark:text-red-400" role="alert">

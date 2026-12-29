@@ -107,6 +107,7 @@ const ChatAiMessengerDrawer = lazy(() =>
   }))
 );
 import { TamiGradientSpinner } from '@/src/components/ui/TamiGradientSpinner';
+import { TamiFormatToolbar, TamiRichText } from '@/src/components/ui/TamiRichText';
 import {
   PresenceSvgBadge,
   SolidPhoneSvgIcon,
@@ -1340,6 +1341,7 @@ export function ChatPage() {
   const [chatSettingsModalOpen, setChatSettingsModalOpen] = useState(false);
   const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [formatBarOpen, setFormatBarOpen] = useState(false);
   const [pickerTab, setPickerTab] = useState<'emoji' | 'sticker' | 'fav' | 'recent'>('sticker');
   const [favoriteStickers, setFavoriteStickers] = useState<string[]>(() => getFavoriteStickerIds());
   const [recentStickers, setRecentStickers] = useState<string[]>(() => getRecentStickerIds());
@@ -4281,9 +4283,11 @@ export function ChatPage() {
                                   )}
 
                                   {msg.content && !msg.poll && !msg.location && (
-                                    <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
-                                      {msg.content}
-                                    </p>
+                                    <TamiRichText
+                                      text={msg.content}
+                                      tone={msg.isOwn ? 'bubbleOwn' : 'onDark'}
+                                      compact
+                                    />
                                   )}
                                 </>
                               )}
@@ -5165,8 +5169,17 @@ export function ChatPage() {
                       <ImageIcon strokeWidth={TAMI_ICON_STROKE} className="w-[21px] h-[21px]" />
                     </button>
 
-                    {/* Liquid Glass Auto-Resizing Pill Input + Bare Inner Emoji/Sticker Trigger */}
+                    {/* Liquid Glass Auto-Resizing Pill Input + Bare Inner Aa & Emoji/Sticker Triggers */}
                     <div className="relative flex-1 min-w-0 flex items-center">
+                      {formatBarOpen && (
+                        <div className="absolute bottom-full left-0 right-0 mb-2 z-40 px-2 py-1.5 rounded-2xl bg-[#161924]/95 backdrop-blur-xl border border-white/14 shadow-[0_12px_28px_rgba(0,0,0,0.45)]">
+                          <TamiFormatToolbar
+                            value={messageInput}
+                            onChange={setMessageInput}
+                            textareaRef={textareaRef}
+                          />
+                        </div>
+                      )}
                       <textarea
                         ref={textareaRef}
                         rows={1}
@@ -5182,12 +5195,30 @@ export function ChatPage() {
                         onKeyDown={handleTextareaKeyDown}
                         onPaste={handlePaste}
                         placeholder={editingMessageTarget ? 'Nhập nội dung mới...' : 'Nhập tin nhắn...'}
-                        className="w-full min-h-[44px] max-h-[132px] py-2.5 pl-4 pr-10 rounded-[24px] bg-white/[0.07] hover:bg-white/[0.10] focus:bg-[#1B1F2D] border border-white/[0.12] focus:border-[#F59E0B]/65 backdrop-blur-md text-sm text-[#F4F6FB] placeholder:text-[#7D8596] resize-none focus:outline-none transition-all duration-150 leading-relaxed shadow-sm"
+                        className="w-full min-h-[44px] max-h-[132px] py-2.5 pl-4 pr-[68px] rounded-[24px] bg-white/[0.07] hover:bg-white/[0.10] focus:bg-[#1B1F2D] border border-white/[0.12] focus:border-[#F59E0B]/65 backdrop-blur-md text-sm text-[#F4F6FB] placeholder:text-[#7D8596] resize-none focus:outline-none transition-all duration-150 leading-relaxed shadow-sm"
                       />
                       <button
                         type="button"
                         onClick={() => {
                           setAttachMenuOpen(false);
+                          setPickerOpen(false);
+                          setFormatBarOpen((o) => !o);
+                        }}
+                        aria-label="Định dạng văn bản (in đậm, code, tiêu đề)"
+                        title="Định dạng văn bản (in đậm, code, tiêu đề)"
+                        className={`absolute right-9 top-1/2 -translate-y-1/2 px-1 py-0.5 bg-transparent border-0 rounded-none flex items-center justify-center text-[12.5px] font-extrabold tracking-tight transition-colors ${
+                          formatBarOpen
+                            ? 'text-[#FBBF24]'
+                            : 'text-[#8E96A8] hover:text-white'
+                        }`}
+                      >
+                        Aa
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAttachMenuOpen(false);
+                          setFormatBarOpen(false);
                           setPickerOpen((o) => !o);
                         }}
                         aria-label="Emoji và Sticker"
