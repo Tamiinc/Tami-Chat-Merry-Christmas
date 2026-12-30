@@ -1,4 +1,5 @@
 import type { CallRingtonePresetId, CallRingtoneSettings } from '@/src/types/tami';
+import { startCallVibrationLoop, stopCallVibrationLoop } from '@/src/lib/ui/haptics';
 
 /**
  * Tami Chat Call Audio Manager
@@ -315,23 +316,12 @@ class CallAudioManager {
       window.clearInterval(this.vibrationTimerId);
       this.vibrationTimerId = null;
     }
-    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-      try {
-        navigator.vibrate(0);
-      } catch {}
-    }
+    stopCallVibrationLoop();
   }
 
   private startVibrationLoop() {
     this.stopVibrationLoop();
-    if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return;
-    const pulse = () => {
-      try {
-        navigator.vibrate([550, 300, 550, 900]);
-      } catch {}
-    };
-    pulse();
-    this.vibrationTimerId = window.setInterval(pulse, 2400);
+    startCallVibrationLoop();
   }
 
   /**

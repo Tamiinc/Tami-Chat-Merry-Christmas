@@ -2406,54 +2406,68 @@ input[type="range"]:active::-moz-range-thumb {
 }
 
 /* =========================================================
-   Diagonal Sprouting Expandable Liquid Notification (#tami-noti)
+   Global Soft Rounded Iconography
+   ========================================================= */
+svg {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* =========================================================
+   Exact Liquid Glass Notification Banner (#tami-noti)
    ========================================================= */
 #tami-noti {
   position: fixed;
-  z-index: 80;
+  z-index: 81;
   left: max(12px, calc(50% - 210px));
+  right: auto;
   top: calc(12px + env(safe-area-inset-top, 0px));
-  width: min(420px, calc(100vw - 24px));
-  height: 78px;
+  margin: 0;
+  width: min(420px, calc(100% - 24px));
+  height: 80px;
   overflow: hidden;
-  padding: 13px 14px;
+  padding: 14px;
   display: flex;
   gap: 12px;
   align-items: center;
   touch-action: none;
-  transform-origin: 0 0;
+  transform-origin: 50% 0;
+  translate: 0 -50px;
+  scale: 0.4 0.62;
+  opacity: 0;
+  visibility: hidden;
+  --tint: #ffffff59;
+  color: #000;
   border-radius: 34px;
-  color: #0b1116;
-  background: rgba(255, 255, 255, 0.68);
-  border: 0.5px solid rgba(255, 255, 255, 0.85);
-  backdrop-filter: blur(8px) saturate(2) brightness(1.06);
-  -webkit-backdrop-filter: blur(8px) saturate(2) brightness(1.06);
+  font: 400 15px/1.3 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  letter-spacing: -0.2px;
+  background: var(--tint);
+  border: 0.5px solid #ffffffb0;
+  backdrop-filter: blur(4px) saturate(2) brightness(1.1);
+  -webkit-backdrop-filter: blur(4px) saturate(2) brightness(1.1);
   box-shadow:
-    inset 2px 2px 2px -1px #ffffff,
-    inset -2px -2px 2px -1px rgba(255, 255, 255, 0.85),
-    inset 0 0 16px 2px rgba(255, 255, 255, 0.52),
-    0 12px 34px rgba(0, 0, 0, 0.26);
-  font-size: 14.5px;
-  line-height: 1.32;
-  letter-spacing: -0.15px;
+    inset 2px 2px 2px -1px #fff,
+    inset -2px -2px 2px -1px #fff,
+    inset 0 0 16px 2px #ffffff80,
+    0 10px 32px #0004;
   transition:
-    height 0.45s cubic-bezier(0.3, 1.4, 0.5, 1),
-    border-radius 0.36s ease,
-    translate 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.24s ease,
-    scale 0.26s ease;
-  will-change: transform, opacity, height;
+    width 0.4s cubic-bezier(0.4, 0, 0.2, 1),
+    border-radius 0.4s,
+    scale 0.3s 0.25s,
+    opacity 0.2s 0.35s,
+    translate 0.4s,
+    visibility 0.55s;
 }
 
 .dark #tami-noti {
+  --tint: rgba(20, 24, 34, 0.62);
   color: #f8fafc;
-  background: rgba(22, 26, 38, 0.62);
-  border-color: rgba(255, 255, 255, 0.34);
+  border-color: rgba(255, 255, 255, 0.36);
   box-shadow:
-    inset 2px 2px 3px -1px rgba(255, 255, 255, 0.42),
-    inset -2px -2px 3px -1px rgba(255, 255, 255, 0.22),
-    inset 0 0 18px 2px rgba(255, 255, 255, 0.10),
-    0 16px 40px rgba(0, 0, 0, 0.52);
+    inset 2px 2px 2px -1px rgba(255, 255, 255, 0.42),
+    inset -2px -2px 2px -1px rgba(255, 255, 255, 0.22),
+    inset 0 0 16px 2px rgba(255, 255, 255, 0.12),
+    0 14px 36px rgba(0, 0, 0, 0.52);
 }
 
 #tami-noti::after {
@@ -2462,54 +2476,101 @@ input[type="range"]:active::-moz-range-thumb {
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.38), transparent 46%);
+  background: linear-gradient(160deg, #ffffff40, transparent 45%);
+}
+
+#tami-noti.tami-noti-show {
+  translate: 0 0;
+  scale: 1;
+  opacity: 1;
+  visibility: visible;
+  width: min(420px, calc(100% - 24px));
+  border-radius: 28px;
+  transition: translate 0.4s, visibility 0s;
+  will-change: scale;
 }
 
 #tami-noti.tami-noti-big {
-  height: 136px;
+  height: 150px;
   align-items: flex-start;
-  border-radius: 30px;
+}
+
+#tami-noti.tami-noti-show.tami-noti-big {
+  transition: height 0.45s cubic-bezier(0.3, 1.4, 0.5, 1);
 }
 
 #tami-noti.tami-noti-measure {
+  width: min(420px, calc(100% - 24px));
+  border-radius: 24px;
   transition: none !important;
 }
 
 #tami-noti .tami-noti-ic {
-  width: 48px;
-  height: 48px;
+  width: 50px;
+  height: 50px;
   flex: none;
-  border-radius: 16px;
+  border-radius: 50%;
   display: grid;
   place-items: center;
-  background: linear-gradient(160deg, #343746, #14161f);
+  background: linear-gradient(#3a3a46, #14141c);
   box-shadow:
-    inset 0 0 0 0.5px rgba(255, 255, 255, 0.42),
-    0 4px 10px rgba(0, 0, 0, 0.28);
+    inset 0 0 0 0.5px #fff6,
+    0 2px 6px #0003;
 }
 
-#tami-noti .tami-noti-body {
+#tami-noti .tami-noti-ic svg {
+  width: 30px;
+  height: 30px;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#tami-noti.tami-noti-ring .tami-noti-ic {
+  animation: tamiNotiRing 1.2s ease-out infinite;
+}
+
+@keyframes tamiNotiRing {
+  from {
+    box-shadow: 0 0 0 0 #30d158cc;
+  }
+  to {
+    box-shadow: 0 0 0 12px #30d15800;
+  }
+}
+
+#tami-noti > .tami-noti-body {
   flex: 1;
   min-width: 0;
-  opacity: 0;
-  filter: blur(8px);
-  transition:
-    opacity 0.18s ease,
-    filter 0.18s ease;
+  opacity: 1;
+  transition: opacity 0.15s, filter 0.15s;
 }
 
-#tami-noti.tami-noti-show .tami-noti-body,
-#tami-noti.tami-noti-measure .tami-noti-body {
+#tami-noti.tami-noti-show > .tami-noti-body,
+#tami-noti.tami-noti-measure > .tami-noti-body {
   opacity: 1;
   filter: none;
-  transition:
-    opacity 0.38s 0.22s ease,
-    filter 0.45s 0.22s ease;
+  transition: opacity 0.4s 0.4s, filter 0.5s 0.4s;
+}
+
+#tami-noti b {
+  font-weight: 600;
+}
+
+#tami-noti small {
+  font-size: 13px;
+  color: #0008;
+}
+
+.dark #tami-noti small {
+  color: rgba(255, 255, 255, 0.58);
 }
 
 #tami-noti .tami-noti-more {
   display: none;
-  margin-top: 12px;
+  margin-top: 14px;
   gap: 8px;
 }
 
@@ -2520,25 +2581,70 @@ input[type="range"]:active::-moz-range-thumb {
 #tami-noti .tami-noti-more button {
   flex: 1;
   text-align: center;
-  padding: 7px 10px;
+  padding: 9px;
   border-radius: 14px;
-  background: rgba(255, 255, 255, 0.62);
-  color: #0b1116;
-  font-size: 12px;
-  font-weight: 700;
-  border: 1px solid rgba(255, 255, 255, 0.72);
-  transition: transform 0.15s ease, background-color 0.15s ease;
+  background: #ffffff80;
+  color: #000;
+  font-size: 13px;
+  font-weight: 600;
+  border: 0;
+  cursor: pointer;
 }
 
 .dark #tami-noti .tami-noti-more button {
-  background: rgba(255, 255, 255, 0.14);
-  color: #ffffff;
-  border-color: rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
 }
 
-#tami-noti .tami-noti-more button:active {
-  transform: scale(0.96);
+#tami-noti-cb {
+  display: none;
+  gap: 10px;
+  flex: none;
+  min-width: 0;
 }
+
+#tami-noti.tami-noti-call #tami-noti-cb {
+  display: flex;
+}
+
+#tami-noti.tami-noti-call small,
+#tami-noti.tami-noti-call .tami-noti-more {
+  display: none;
+}
+
+#tami-noti.tami-noti-call > .tami-noti-body {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#tami-noti-cb button {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 1px solid #fff9;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: #fff;
+  cursor: pointer;
+  box-shadow:
+    inset 0 0 8px #fff8,
+    0 4px 12px #0003;
+  transition: scale 0.35s cubic-bezier(0.3, 1.8, 0.5, 1);
+}
+
+#tami-noti-cb button:active {
+  scale: 1.18;
+}
+
+#tami-noti-cb svg {
+  width: 24px;
+  height: 24px;
+  fill: #fff;
+}
+
 
 /* =========================================================
    Floating Stretchy Search FAB (#tami-liquid-find) & Input

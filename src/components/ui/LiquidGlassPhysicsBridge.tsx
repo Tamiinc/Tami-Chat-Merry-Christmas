@@ -277,9 +277,14 @@ export function LiquidGlassPhysicsBridge() {
       if (!dataUrl) return;
 
       const filterId = `tami-lg-r-${seq++}`;
-      const isHighDisp = el.id === 'tami-noti' || el.id === 'tami-liquid-find';
-      const scaleVal = Math.round((isHighDisp ? 74 : 48) * refRatio);
-      const blurPx = isNoti ? 3 : el.id === 'tami-liquid-find' ? 2 : blurBase;
+      const isDock =
+        el.id === 'tami-liquid-dock' ||
+        el.id === 'dock' ||
+        el.classList.contains('tami-lg-dock');
+      const isSmallThumb = el.matches('b, em');
+      const isHighDisp = isNoti || isDock;
+      const scaleVal = Math.round((isHighDisp ? 100 : isSmallThumb ? 60 * 0.4 : 60) * refRatio);
+      const blurPx = isNoti ? 3 : isDock || isSmallThumb ? 0 : blurBase;
 
       const filter = document.createElementNS(SVG_NS, 'filter');
       filter.setAttribute('id', filterId);
@@ -307,7 +312,7 @@ export function LiquidGlassPhysicsBridge() {
       filter.appendChild(feDisp);
       svgEl.appendChild(filter);
 
-      const bf = `url(#${filterId}) blur(${blurPx}px) saturate(1.7)`;
+      const bf = `url(#${filterId}) blur(${blurPx}px) saturate(1.6)`;
       el.style.backdropFilter = bf;
       (el.style as CSSStyleDeclaration & { webkitBackdropFilter?: string }).webkitBackdropFilter = bf;
       el.dataset.lgRefractApplied = '1';

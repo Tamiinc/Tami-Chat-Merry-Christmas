@@ -51,9 +51,9 @@ import type { PostPrivacy, VerificationType } from '@/src/types/tami';
 
 /**
  * Unified Tami Chat SVG Icon System
- * Consistent stroke width (1.85), crisp geometric Lucide primitives, and subtle interactive micro-motion.
+ * Consistent rounded stroke width (2.15), crisp soft Lucide primitives, and subtle interactive micro-motion.
  */
-export const TAMI_ICON_STROKE = 1.85;
+export const TAMI_ICON_STROKE = 2.15;
 
 export const TamiSvg = {
   User: UserRound,

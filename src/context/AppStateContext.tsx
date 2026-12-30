@@ -88,6 +88,7 @@ import {
 } from '@/src/lib/firebase/groupCommunityService';
 import { callAudioManager } from '@/src/lib/audio/callAudioManager';
 import { callSignalingClient } from '@/src/lib/call/signalingClient';
+import { showLiquidNotification } from '@/src/lib/ui/dynamicIsland';
 import {
   ensurePushServiceWorkerRegistration,
   subscribeIncomingCallWebPush,
@@ -378,6 +379,7 @@ interface AppStateContextValue {
   openCapabilityNotice: (key: FutureCapabilityKey) => void;
   closeCapabilityNotice: () => void;
   activeCall: CallSession | null;
+  acceptedCallId: string | null;
   callHistory: CallHistoryItem[];
   startCall: (
     calleeId: string,
@@ -386,6 +388,8 @@ interface AppStateContextValue {
     conversationId?: string,
     calleeAvatar?: string
   ) => Promise<void>;
+  acceptIncomingCall: (call: CallSession) => Promise<void>;
+  rejectIncomingCall: (call: CallSession) => Promise<void>;
   endCall: () => void;
   compactFeed: boolean;
   setCompactFeed: (value: boolean) => void;
@@ -461,10 +465,13 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [compactFeed, setCompactFeed] = useState(false);
   const [isAiProcessing, setIsAiProcessing] = useState(false);
   const [activeCall, setActiveCall] = useState<CallSession | null>(null);
+  const [acceptedCallId, setAcceptedCallId] = useState<string | null>(null);
   const activeCallRef = useRef<CallSession | null>(null);
   activeCallRef.current = activeCall;
   const ackedCallIdsRef = useRef<Set<string>>(new Set());
   const notifiedCallIdsRef = useRef<Set<string>>(new Set());
+  const feedHydratedRef = useRef<boolean>(false);
+  const seenPostIdsRef = useRef<Set<string>>(new Set());
   const isStartingCallRef = useRef<boolean>(false);
   const lastToastTimestampsRef = useRef<Map<string, number>>(new Map());
   const [callHistory, setCallHistory] = useState<CallHistoryItem[]>([]);
@@ -1420,10 +1427,42 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     setIsLoadingFeed(true);
     setFeedPermissionWarning(null);
     const activeUid = isAuthenticated && currentUser.id ? currentUser.id : null;
+    feedHydratedRef.current = false;
+    seenPostIdsRef.current = new Set();
     const unsub = subscribeFeedPosts(
       activeUid,
       followingIds,
       (list) => {
+        if (!feedHydratedRef.current) {
+          feedHydratedRef.current = true;
+          const seeded = new Set<string>();
+          for (const p of list) seeded.add(p.id);
+          seenPostIdsRef.current = seeded;
+        } else {
+          for (const p of list) {
+            if (seenPostIdsRef.current.has(p.id)) continue;
+            seenPostIdsRef.current.add(p.id);
+            if (p.privacy === 'public' && (!activeUid || p.authorId !== activeUid)) {
+              const rawText = (p.content || '')
+                .replace(/<[^>]+>/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+              const snippet = rawText
+                ? rawText.length > 96
+                  ? `${rawText.slice(0, 95)}…`
+                  : rawText
+                : 'Vừa đăng một bài viết công khai mới.';
+              showLiquidNotification({
+                kind: 'post',
+                title: p.authorName || 'Bài đăng mới',
+                message: snippet,
+                postId: p.id,
+                actionLabel: 'Xem bài',
+                onAction: () => openUserProfile(p.authorId),
+              });
+            }
+          }
+        }
         setPosts(list);
         setIsLoadingFeed(false);
       },
@@ -1447,15 +1486,31 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     lastConvNotifiedStampRef.current = {};
 
     const dispatchIncomingMessageNotification = async (conv: ChatConversation) => {
-      if (typeof window === 'undefined' || !('Notification' in window)) return;
-      if (Notification.permission !== 'granted') return;
       const pref = conversationPrefsRef.current[conv.id];
       if (pref?.muted || pref?.hidden) return;
       const viewingThisChat =
+        typeof document !== 'undefined' &&
         document.visibilityState === 'visible' &&
         routeRef.current === 'chat' &&
         activeConversationIdRef.current === conv.id;
       if (viewingThisChat) return;
+
+      const isGroup = Boolean(conv.isGroup);
+      showLiquidNotification({
+        kind: isGroup ? 'chat' : 'msg',
+        title: conv.participantName || (isGroup ? 'Nhóm chat' : 'Tin nhắn'),
+        message: conv.lastMessage || 'Bạn có một tin nhắn mới.',
+        conversationId: conv.id,
+        actionLabel: 'Trả lời',
+        onAction: () => {
+          setActiveConversationId(conv.id);
+          setIsChatThreadOpen(true);
+          navigate('chat');
+        },
+      });
+
+      if (typeof window === 'undefined' || !('Notification' in window)) return;
+      if (Notification.permission !== 'granted') return;
 
       const title = `${dictRef.current.notifications.newMessagePrefix} ${conv.participantName}`;
       const body = conv.lastMessage || '...';
@@ -2197,9 +2252,42 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const endCall = () => {
+  const acceptIncomingCall = async (call: CallSession) => {
+    setAcceptedCallId(call.id);
+    callAudioManager.stopAll();
+    void callAudioManager.unlockPlayback();
+    void callSignalingClient.acceptCall(call.id);
+    try {
+      await updateCallStatus(call.id, 'connecting', { acceptedAtMs: Date.now() });
+    } catch {
+      // Ignore transient status update error; CallModal handles retry
+    }
+  };
+
+  const rejectIncomingCall = async (call: CallSession) => {
+    callAudioManager.stopAll();
+    try {
+      callSignalingClient.rejectCall(call.id, 'rejected_by_callee');
+      await updateCallStatus(call.id, 'rejected', { endedAtMs: Date.now() });
+    } catch {
+      // Ignore transient reject error
+    }
+    setAcceptedCallId((prev) => (prev === call.id ? null : prev));
     setActiveCall(null);
   };
+
+  const endCall = () => {
+    setAcceptedCallId(null);
+    setActiveCall(null);
+  };
+
+  useEffect(() => {
+    if (!activeCall) {
+      setAcceptedCallId(null);
+    } else if (acceptedCallId && acceptedCallId !== activeCall.id) {
+      setAcceptedCallId(null);
+    }
+  }, [activeCall?.id, acceptedCallId]);
 
   useEffect(() => {
     const onHashChange = () => {
@@ -4781,8 +4869,11 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         openCapabilityNotice,
         closeCapabilityNotice,
         activeCall,
+        acceptedCallId,
         callHistory,
         startCall,
+        acceptIncomingCall,
+        rejectIncomingCall,
         endCall,
         compactFeed,
         setCompactFeed,

@@ -11,6 +11,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const {
     route,
     activeCall,
+    acceptedCallId,
+    currentUser,
     endCall,
     isAuthenticated,
     isAuthLoading,
@@ -30,6 +32,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const isFullscreenRoute = route === 'chat' || route === 'ai';
   const isProfileRoute = route === 'profile';
+  const isIncomingRingingInBanner = Boolean(
+    activeCall &&
+      currentUser.id &&
+      activeCall.callerId !== currentUser.id &&
+      activeCall.status === 'ringing' &&
+      acceptedCallId !== activeCall.id
+  );
 
   return (
     <div
@@ -66,8 +75,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {route !== 'ai' && <LiquidGlassDock />}
       {route !== 'ai' && <FloatingLiquidSearch />}
 
-      {/* Real-time LiveKit Voice/Video Call Modal */}
-      {activeCall && (
+      {/* Real-time LiveKit Voice/Video Call Modal (waits for banner Accept on incoming ringing calls) */}
+      {activeCall && !isIncomingRingingInBanner && (
         <Suspense fallback={null}>
           <CallModal call={activeCall} onClose={endCall} />
         </Suspense>
