@@ -31,13 +31,13 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     } else {
       root.classList.remove('dark', 'night');
     }
-    const themeColorMeta = document.querySelector('meta[name="theme-color"]');
-    if (themeColorMeta) {
-      themeColorMeta.setAttribute(
-        'content',
-        theme === 'dark' ? '#14161D' : theme === 'night' ? '#181920' : '#f4f5f8'
-      );
+    let themeColorMeta = document.querySelector('meta[name="theme-color"]');
+    if (!themeColorMeta) {
+      themeColorMeta = document.createElement('meta');
+      themeColorMeta.setAttribute('name', 'theme-color');
+      document.head.appendChild(themeColorMeta);
     }
+    themeColorMeta.setAttribute('content', '#ff6500');
     window.localStorage.setItem(THEME_STORAGE_KEY, theme);
   }, [theme]);
 

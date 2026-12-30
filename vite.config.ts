@@ -46,7 +46,7 @@ export default defineConfig(() => {
           short_name: 'Tami Chat',
           description:
             'Tami Chat — Mạng xã hội và nhắn tin cộng đồng với giao diện Liquid Glass quang học.',
-          theme_color: '#14161D',
+          theme_color: '#ff6500',
           background_color: '#14161D',
           display: 'standalone',
           orientation: 'portrait-primary',
