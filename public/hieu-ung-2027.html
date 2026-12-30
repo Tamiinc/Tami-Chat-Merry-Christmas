@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Hiệu ứng 2027</title>
+<meta name="claude:search" content="Hiệu ứng đếm năm mới: số kính lỏng trong suốt 2026 bay vào, lật thành 2027 rồi nổ pháo giấy trên nền tối. Chạm để xem lại.">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600&family=Quicksand:wght@700&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#101012;color-scheme:dark}
+canvas{position:fixed;top:0;left:0;width:100%;height:100%;touch-action:manipulation;cursor:pointer}
+</style>
+</head>
+<body>
+<canvas id="gl" aria-label="Hiệu ứng 2027 kính lỏng, chạm để bỏ qua" tabindex="0"></canvas>
+<canvas id="fx" style="pointer-events:none"></canvas>
+<canvas id="hoa" style="pointer-events:none"></canvas>
+<script>
+const $=i=>document.getElementById(i),c=$('gl'),x=$('fx').getContext('2d');
+const gl=c.getContext('webgl');
+// nền tối trơn, hơi ánh tím để kính có cái mà khúc xạ
+const bg=document.createElement('canvas');bg.width=872;bg.height=1920;
+(()=>{const g=bg.getContext('2d');g.fillStyle='#101012';g.fillRect(0,0,872,1920);
+  const r=g.createRadialGradient(436,900,0,436,900,430);r.addColorStop(0,'#4a2a6e');r.addColorStop(.55,'#24163f');r.addColorStop(1,'#101012');
+  g.fillStyle=r;g.fillRect(0,0,872,1920)})();
+const mk=(w,h)=>{const o=document.createElement('canvas');o.width=w;o.height=h;return o};
+const mask=mk(654,1440),m=mask.getContext('2d'),S={};
+
+// Tạo "bản đồ độ phồng": càng xa mép càng cao, mép cong tròn
+function dome(draw,n=360,R=30,N=14){
+  const o=mk(n,n),g=o.getContext('2d');
+  g.fillStyle=g.strokeStyle='#fff';g.lineJoin=g.lineCap='round';draw(g);
+  const im=g.getImageData(0,0,n,n),p=im.data,d=new Float32Array(n*n);
+  for(let i=0;i<n*n;i++)d[i]=p[i*4+3]>127?999:0;
+  const run=(a,b,s)=>{for(let i=a;i!==b;i+=s){if(!d[i])continue;
+    d[i]=Math.min(d[i],d[i-s]+1,d[i-s*n]+1,d[i-s*(n-1)]+1.41,d[i-s*(n+1)]+1.41)}};
+  run(n+1,n*n-n-1,1);run(n*n-n-2,n,-1);
+  let z=d.map(v=>{const k=1-Math.min(v/R,1);return Math.sqrt(1-k*k)});
+  for(let r=0;r<N;r++){const s=z.slice();
+    for(let i=n*2;i<n*n-n*2;i++)z[i]=(s[i]+s[i-2]+s[i+2]+s[i-2*n]+s[i+2*n])/5;}
+  for(let i=0;i<n*n;i++)p[i*4]=p[i*4+1]=p[i*4+2]=z[i]*255;
+  g.putImageData(im,0,0);return o;
+}
+
+const VS='attribute vec2 p;varying vec2 u;void main(){u=vec2(p.x+1.,1.-p.y)*.5;gl_Position=vec4(p,0,1);}';
+const FS=`precision highp float;varying vec2 u;uniform sampler2D B,M;uniform float time;uniform vec4 fit,red;
+vec3 bgc(vec2 q){if(q.x<0.||q.y<0.||q.x>1.||q.y>1.)return vec3(.063);return texture2D(B,q).rgb;}
+void main(){
+  vec2 q=(u-fit.xy)/fit.zw, e=vec2(4./436.,4./960.);
+  vec3 col=bgc(q);
+  vec4 s=texture2D(M,q);
+  float a=s.a*step(0.,q.x)*step(q.x,1.);
+  if(a>.01){
+    vec2 g=vec2(texture2D(M,q+vec2(e.x,0)).r-texture2D(M,q-vec2(e.x,0)).r,
+                texture2D(M,q+vec2(0,e.y)).r-texture2D(M,q-vec2(0,e.y)).r);
+    vec3 N=normalize(vec3(-g*1.4,.6));
+    vec2 off=-N.xy*vec2(.055,.025); // khúc xạ
+    vec3 r=vec3(bgc(q+off*1.06).r,bgc(q+off).g,bgc(q+off*.94).b); // tán sắc
+    float rim=pow(1.-N.z,1.6);
+    float spec=pow(max(dot(N,normalize(vec3(-.5,-.7,.5))),0.),24.);
+    float back=pow(max(dot(N,normalize(vec3(.5,.7,.5))),0.),18.);
+    r=r*1.1+.08+rim*.5+smoothstep(.0,.25,a)*(1.-smoothstep(.6,1.,a))*.35+spec*.8+back*.35;
+    float k=q.x<.266?red.x:q.x<.431?red.y:q.x<.615?red.z:red.w;
+    r=mix(r,r*vec3(1.,.12,.16)+vec3(.55,0.,.04)+spec*.8+rim*vec3(.4,.1,.1),k);
+    float sw=fract((q.x+q.y)*1.5-time*.45); r+=smoothstep(.08,0.,abs(sw-.5))*.3;
+    
+    col=mix(col,r,a);
+  }
+  gl_FragColor=vec4(col,1);
+}`;
+let fitU,redU,timeU;
+function init(){
+  const pr=gl.createProgram();
+  [[35633,VS],[35632,FS]].forEach(([t,src])=>{const s=gl.createShader(t);gl.shaderSource(s,src);gl.compileShader(s);gl.attachShader(pr,s)});
+  gl.linkProgram(pr);gl.useProgram(pr);
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+  ['B','M'].forEach((name,i)=>{
+    gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+    [[10242,33071],[10243,33071],[10241,9729]].forEach(([k,v])=>gl.texParameteri(gl.TEXTURE_2D,k,v));
+    gl.uniform1i(gl.getUniformLocation(pr,name),i);
+  });
+  fitU=gl.getUniformLocation(pr,'fit');redU=gl.getUniformLocation(pr,'red');timeU=gl.getUniformLocation(pr,'time');
+  gl.activeTexture(gl.TEXTURE0);upload(bg);gl.activeTexture(gl.TEXTURE1);
+  [...'0267'].forEach(ch=>S[ch]=dome(g=>{g.font='600 280px Fredoka,"Arial Rounded MT Bold",sans-serif';
+    g.textAlign='center';g.textBaseline='middle';g.lineWidth=28;g.strokeText(ch,180,190);g.fillText(ch,180,190)}));
+  S.c=dome(g=>{g.beginPath();g.moveTo(400,230);[[720,230,720,570],[720,570,80,570],[80,570,80,230],[80,230,400,230]].forEach(p=>g.arcTo(...p,90));g.fill()},800,20,6);
+  S.s=dome(g=>{g.beginPath();g.moveTo(180,10);[[300,180],[180,350],[60,180],[180,10]].forEach(p=>g.quadraticCurveTo(180,180,...p));g.fill()});
+}
+const upload=img=>gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img);
+
+const clamp=v=>Math.max(0,Math.min(1,v));
+const back=v=>1+2.7*(v-1)**3+1.7*(v-1)**2;
+function put(img,px,py,s,rot,sx=1){
+  if(s<=0)return;
+  m.save();m.translate(px*.75,py*.75);m.rotate(rot);m.scale(sx,1);
+  m.drawImage(img,-s*.375,-s*.375,s*.75,s*.75);m.restore();
+}
+const POS=[[206,900,-.08],[356,870,.03],[512,900,-.05],[668,875,.07]];
+const y=$('hoa').getContext('2d');
+function flower(g,a,b,r,rot){ // hoa đào 5 cánh
+  g.save();g.translate(a,b);g.rotate(rot);
+  for(let k=0;k<5;k++){g.rotate(1.2566);
+    const c=g.createRadialGradient(0,0,0,0,0,r);c.addColorStop(0,'#e8467c');c.addColorStop(.45,'#ff9dbd');c.addColorStop(1,'#ffd9e6');
+    g.fillStyle=c;g.beginPath();g.moveTo(0,0);g.bezierCurveTo(-r*.8,-r*.3,-r*.65,-r*1.15,-r*.12,-r);
+    g.lineTo(0,-r*.88);g.lineTo(r*.12,-r);g.bezierCurveTo(r*.65,-r*1.15,r*.8,-r*.3,0,0);g.fill()}
+  g.strokeStyle='#a8174a';g.fillStyle='#ffd34d';g.lineWidth=1.5;
+  for(let k=0;k<7;k++){const q=k*.9,px=Math.cos(q)*r*.38,py=Math.sin(q)*r*.38;
+    g.beginPath();g.moveTo(0,0);g.lineTo(px,py);g.stroke();g.beginPath();g.arc(px,py,2.5,0,7);g.fill()}
+  g.restore();
+}
+const petals=Array.from({length:12},(_,i)=>({x:(i*263+60)%872,y:i*173,r:18+Math.random()*10,v:70+Math.random()*50,p:Math.random()*7}));
+function hoa(t){
+  y.setTransform(1,0,0,1,0,0);y.clearRect(0,0,W,H);y.setTransform(k0,0,0,k0,ox,oy);
+  petals.forEach(o=>{ // từng cánh đào, không lật
+    const r=o.r*1.1;y.save();y.translate(o.x+Math.sin(t*.9+o.p)*35,(o.y+t*o.v)%2080-80);y.rotate(o.p+Math.sin(t*.7+o.p)*.3);y.scale(.75,1.1);
+    const c=y.createLinearGradient(0,r,0,-r);c.addColorStop(0,'#f0558a');c.addColorStop(.5,'#ff9dbd');c.addColorStop(1,'#ffdce8');
+    y.fillStyle=c;y.beginPath();y.moveTo(0,r);y.bezierCurveTo(-r*1.05,r*.2,-r*.85,-r*1.1,-r*.18,-r*.9);
+    y.lineTo(0,-r*.7);y.lineTo(r*.18,-r*.9);y.bezierCurveTo(r*.85,-r*1.1,r*1.05,r*.2,0,r);y.fill();y.restore();
+  });
+}
+let W,H,k0,ox,oy,t0,last,raf,bits=[],rockets=[],flash=0,next=0;
+const COL=['#ff2d55','#ff8a00','#ffd60a','#32ff6a','#19e3ff','#3d7bff','#b15cff','#ff5ad1'];
+const rnd=(a,b)=>a+Math.random()*(b-a);
+function rocket(){rockets.push({x:rnd(100,770),y:1920,ty:rnd(260,900),c:COL[rnd(0,8)|0]})}
+function boom(r){
+  flash=.015;
+  const type=rnd(0,3)|0, c2=COL[rnd(0,8)|0], R=rnd(20,30);
+  for(let i=0;i<230;i++){
+    const a=rnd(0,6.283);
+    // 0: cầu 2 màu, 1: vòng đôi, 2: liễu rủ vàng
+    let v=R*Math.sqrt(Math.random()), c=i<110?c2:r.c, g=.22, fade=rnd(.009,.016);
+    if(type==1){v=(i%3?R:R*.55)*rnd(.94,1.04);c=i%3?r.c:c2}
+    if(type==2){v*=.8;c=i%5?'#ffc54d':r.c;fade=rnd(.009,.015)}
+    bits.push({x:r.x,y:r.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,g,fade,w:rnd(3,7),c:i%11?c:'#fff',life:1});
+  }
+}
+const box=(a,b,w,h,col,r=12)=>{x.fillStyle=col;x.beginPath();x.moveTo(a+r,b);
+  [[a+w,b,a+w,b+h],[a+w,b+h,a,b+h],[a,b+h,a,b],[a,b,a+w,b]].forEach(p=>x.arcTo(...p,r));x.fill()};
+const dot=(a,b,r,col)=>{x.fillStyle=col;x.beginPath();x.arc(a,b,r,0,7);x.fill()};
+function tree(col,heart,t){ // cành mai / đào, gốc ở (0,0)
+  x.strokeStyle='#8a5a3b';x.lineCap='round';
+  const br=[[0,0,20,-170,18],[20,-170,-55,-300,11],[20,-170,85,-290,11],[8,-90,-75,-170,8],[14,-120,90,-165,8]];
+  br.forEach(([a,b,c,d,w])=>{x.lineWidth=w;x.beginPath();x.moveTo(a,b);x.quadraticCurveTo(a,(b+d)/2,c,d);x.stroke()});
+  br.slice(1).flatMap(([a,b,c,d])=>[[c,d],[(a+c)/2,(b+d)/2-18],[c+28,d+30]]).forEach(([a,b],i)=>{
+    const r=13+i%3*3;
+    for(let k=0;k<5;k++){const g=k*1.257+Math.sin(t*2+i)*.2;dot(a+Math.cos(g)*r,b+Math.sin(g)*r,r*.75,col)}
+    dot(a,b,r*.45,heart)});
+}
+const TET=[
+ [120,1780,t=>tree('#ffd21f','#e8590c',t)],
+ [752,1780,t=>tree('#ff8fb8','#d6336c',t)],
+ [330,1350,()=>{box(-85,-85,170,170,'#3f7d32');box(-85,-42,170,9,'#e8d28a',3);box(-85,33,170,9,'#e8d28a',3);
+   box(-42,-85,9,170,'#e8d28a',3);box(33,-85,9,170,'#e8d28a',3)},'Bánh chưng'],
+ [560,1350,()=>{box(-100,-52,200,104,'#4c8c36',44);[-55,0,55].forEach(a=>box(a-5,-54,10,108,'#e8d28a',3))},'Bánh tét'],
+ [330,1570,()=>{box(-60,-85,120,170,'#d6202a');x.fillStyle='#ffd43b';x.beginPath();x.moveTo(-60,-70);x.lineTo(0,-30);x.lineTo(60,-70);x.fill();
+   dot(0,15,30,'#ffd43b')},'Lì xì'],
+ [560,1570,()=>{dot(0,0,88,'#1f6f35');dot(0,0,72,'#f4f1d0');dot(0,0,63,'#e63946');
+   for(let i=0;i<7;i++)dot(Math.cos(i*.9)*34,Math.sin(i*.9)*34,7,'#222')},'Dưa hấu']];
+function tet(t){
+  const a=clamp(t-4.4);if(!a)return;
+  const g=x.createLinearGradient(0,1180,0,1420);g.addColorStop(0,'#1a050800');g.addColorStop(1,'#1a0508');
+  x.globalAlpha=a*.93;x.fillStyle=g;x.fillRect(0,1180,872,740);x.globalAlpha=1;
+  TET.forEach(([px,py,draw,name],i)=>{
+    const p=clamp((t-4.6-i*.5)/.5);if(!p)return;
+    x.save();x.translate(px,py);const s=back(p);x.scale(s,s);
+    x.rotate(Math.sin(t*2+i)*.035);draw(t);
+    if(name){x.fillStyle='#fff';x.font='700 32px Quicksand,sans-serif';x.textAlign='center';x.fillText(name,0,128)}
+    x.restore();
+  });
+}
+function frame(now){
+  const t=(now-t0)/1000,dt=Math.min(3,(now-last)/16.7||1);last=now;
+  m.clearRect(0,0,654,1440);
+  const red=[0,0,0,0];
+  const fall=i=>0;
+  POS.forEach(([px,py,rot],i)=>{
+    const p=clamp((t-1-i*.45)/.5),d=fall(i);if(!p||d>=1300)return;
+    put(S['2027'[i]],px,py+d+Math.sin(t*3+i*1.3)*9,375*back(p),rot*(1+d/250)+(1-p)*(i-1.5)*.6);
+  });
+  const s=back(clamp((t-2.7)/.4)),q=Math.sin(t*6)*.12;
+  put(S.s,120,975+fall(0),200*s*(1+q),t*.5);put(S.s,590,750+fall(2),170*s*(1-q),-t*.6);put(S.s,755,990+fall(3),150*s*(1+q),t*.7);
+  if(t>2.8&&t<8.8&&t>next){rocket();if(Math.random()<.4)rocket();next=t+.35}
+  gl.uniform4f(redU,...red);gl.uniform1f(timeU,t);
+  upload(mask);gl.drawArrays(gl.TRIANGLES,0,3);
+  x.setTransform(1,0,0,1,0,0);x.globalCompositeOperation='destination-out';x.fillStyle='rgba(0,0,0,.24)';x.fillRect(0,0,W,H);
+  x.setTransform(k0,0,0,k0,ox,oy);
+  x.globalCompositeOperation='lighter';x.lineCap='round';
+  if(flash>0){x.fillStyle=`rgba(255,220,240,${flash})`;x.fillRect(0,0,872,1920);flash-=.012*dt}
+  const line=(o,len,col,w,al)=>{x.globalAlpha=al;x.strokeStyle=col;x.lineWidth=w;
+    x.beginPath();x.moveTo(o.x,o.y);x.lineTo(o.x-(o.vx||0)*len,o.y-(o.vy||-26)*len);x.stroke()};
+  rockets=rockets.filter(r=>{r.y-=38*dt;line(r,4,r.c,9,1);if(r.y>r.ty)return true;boom(r);return false});
+  bits=bits.filter(b=>{b.x+=b.vx*dt;b.y+=b.vy*dt;b.vx*=.93**dt;b.vy*=.93**dt;b.life-=b.fade*dt;
+    if(b.life<=0)return false;
+    const al=clamp(b.life*1.5)*(b.life<.4&&Math.random()<.4?.15:1); // tàn lửa nhấp nháy
+    line(b,1.6,b.c,b.w*3,al*.16); // quầng sáng
+    line(b,1.6,b.c,b.w*(.4+b.life*.6),al);return true});
+  // bụi lấp lánh rơi nhẹ
+  x.fillStyle='#fff';
+  for(let i=0;i<35;i++){x.globalAlpha=Math.max(0,Math.sin(t*3+i*2))*.8;
+    x.beginPath();x.arc(i*211%872,(i*397+t*60)%1920,2+i%3,0,7);x.fill()}
+  // pháo hoa lùi ra sau số và chữ
+  x.globalCompositeOperation='destination-out';x.globalAlpha=1;
+  x.drawImage(mask,0,0,872,1920);
+  x.save();x.translate(436,960);x.scale(1,.62);
+  const hole=x.createRadialGradient(0,0,200,0,0,500);hole.addColorStop(0,'rgba(0,0,0,.6)');hole.addColorStop(1,'rgba(0,0,0,0)');
+  x.fillStyle=hole;x.fillRect(-500,-500,1000,1000);x.restore();
+  x.globalAlpha=1;x.globalCompositeOperation='source-over';
+  hoa(t);
+  raf=requestAnimationFrame(frame);
+}
+let finished=false;
+function done(){ // báo cho Tami Chat biết màn mở đầu đã xong
+  if(finished)return;finished=true;
+  if(parent!==window)parent.postMessage('tami-splash-done','*');
+  window.dispatchEvent(new Event('tami-splash-done'));
+}
+function fitScreen(){
+  const d=Math.min(devicePixelRatio||1,3);
+  W=c.width=x.canvas.width=y.canvas.width=innerWidth*d;H=c.height=x.canvas.height=y.canvas.height=innerHeight*d;
+  gl.viewport(0,0,W,H);
+  k0=Math.min(W/872,H/1920);ox=(W-872*k0)/2;oy=(H-1920*k0)/2;
+  gl.uniform4f(fitU,ox/W,oy/H,872*k0/W,1920*k0/H);
+}
+function play(){
+  cancelAnimationFrame(raf);fitScreen();
+  bits=[];rockets=[];next=0;t0=last=performance.now();raf=requestAnimationFrame(frame);
+}
+function start(){
+  if(!gl){done();return}
+  init();play();c.onclick=done; // chạm để bỏ qua
+  setTimeout(done,9800);
+  onresize=fitScreen;
+}
+Promise.all([Promise.race([Promise.all([document.fonts.load('600 280px Fredoka'),document.fonts.load('700 68px Quicksand')]),new Promise(r=>setTimeout(r,4000))])]).then(start,start);
+</script>
+</body>
+</html>
