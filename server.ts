@@ -36,6 +36,7 @@ import {
 import { handleQrAuthRequest } from './lib/server/qrAuthHandler.js';
 import { handleHeliumTasksRequest } from './lib/server/ai/heliumTaskHandler.js';
 import { handleTamiLiveRequest } from './lib/server/ai/tamiLiveHandler.js';
+import { handleTamiVoiceRequest } from './lib/server/ai/tamiVoiceHandler.js';
 import {
   handleRealtimeSessionRequest,
   initOpenRouterRealtimeProxy,
@@ -181,6 +182,11 @@ async function startServer() {
   // OpenRouter Gemini 4 Live Realtime WebSocket session ticket API (keeps OPENROUTER_API_KEY server-side)
   app.all('/api/ai/realtime/session', (req, res) => {
     void handleRealtimeSessionRequest(req, res);
+  });
+
+  // Hey Tami Voice Assistant API (POST /api/tami -> { reply, sources, suggestions, timer, pendingPreference })
+  app.all('/api/tami', (req, res) => {
+    void handleTamiVoiceRequest(req, res);
   });
 
   mountTamiAiRoute('/api/ai');

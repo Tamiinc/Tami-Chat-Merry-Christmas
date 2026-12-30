@@ -13,10 +13,17 @@ export interface HeyTamiVoiceProfile {
   updatedAtMs: number;
 }
 
+export interface HeyTamiPreference {
+  id: string;
+  text: string;
+  createdAtMs: number;
+}
+
 export interface HeyTamiSettings {
   enabled: boolean;
   onlyMyVoice: boolean;
   profile: HeyTamiVoiceProfile | null;
+  preferences: HeyTamiPreference[];
   updatedAtMs: number;
 }
 
@@ -37,6 +44,7 @@ export const DEFAULT_HEY_TAMI_SETTINGS: HeyTamiSettings = {
   enabled: false,
   onlyMyVoice: false,
   profile: null,
+  preferences: [],
   updatedAtMs: 0,
 };
 
@@ -190,10 +198,31 @@ function sanitizeSettings(raw: unknown): HeyTamiSettings {
       };
     }
   }
+  const preferences: HeyTamiPreference[] = Array.isArray(obj.preferences)
+    ? obj.preferences
+        .map((item) => {
+          if (!item || typeof item !== 'object') return null;
+          const rec = item as Partial<HeyTamiPreference>;
+          const text = typeof rec.text === 'string' ? rec.text.trim().slice(0, 140) : '';
+          if (!text) return null;
+          const id =
+            typeof rec.id === 'string' && rec.id.trim()
+              ? rec.id.trim().slice(0, 64)
+              : `pref_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+          return {
+            id,
+            text,
+            createdAtMs: typeof rec.createdAtMs === 'number' ? rec.createdAtMs : Date.now(),
+          };
+        })
+        .filter((x): x is HeyTamiPreference => Boolean(x))
+        .slice(0, 20)
+    : [];
   return {
     enabled: Boolean(obj.enabled),
     onlyMyVoice: Boolean(obj.onlyMyVoice && profile),
     profile,
+    preferences,
     updatedAtMs: typeof obj.updatedAtMs === 'number' ? obj.updatedAtMs : 0,
   };
 }
@@ -244,6 +273,7 @@ export async function saveHeyTamiSettingsToCloud(
       enabled: settings.enabled,
       onlyMyVoice: settings.onlyMyVoice && Boolean(settings.profile),
       profile: settings.profile,
+      preferences: settings.preferences.slice(0, 20),
       updatedAtMs: settings.updatedAtMs || Date.now(),
     });
     return true;

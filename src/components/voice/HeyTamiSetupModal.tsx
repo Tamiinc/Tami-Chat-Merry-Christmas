@@ -33,6 +33,7 @@ export function HeyTamiSetupModal() {
     permMessage,
     voiceMessage,
     hintMessage,
+    locationMessage,
     boostRef,
     closeSetupModal,
     setSetupScreen,
@@ -40,6 +41,8 @@ export function HeyTamiSetupModal() {
     toggleEnabled,
     toggleOnlyMyVoice,
     forgetVoice,
+    removePreference,
+    clearPreferences,
     setTrainingBridge,
     resetTrainingCapture,
     snapshotTrainingPhrase,
@@ -234,6 +237,14 @@ export function HeyTamiSetupModal() {
                 className="text-[13px] text-[#e5202e] dark:text-[#ff7a6e]"
               >
                 {permMessage}
+              </small>
+            )}
+            {locationMessage && (
+              <small
+                aria-live="polite"
+                className="text-[12.5px] text-[#9a6352] dark:text-[#c99e8f]"
+              >
+                {locationMessage}
               </small>
             )}
             <div className="flex items-center justify-between gap-3 mt-auto pt-3">
@@ -469,6 +480,52 @@ export function HeyTamiSetupModal() {
             >
               Xoá giọng đã lưu
             </button>
+
+            {/* Saved personal preferences (only stored after user confirmation) */}
+            <div className="pt-2 border-t border-[#24140f]/10 dark:border-white/10 grid gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <b className="text-[14.5px] font-semibold">Sở thích đã nhớ</b>
+                {settings.preferences.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={clearPreferences}
+                    className="text-[12.5px] font-medium text-[#e5202e] dark:text-[#ff8a80] hover:underline"
+                  >
+                    Xoá tất cả
+                  </button>
+                )}
+              </div>
+              {settings.preferences.length === 0 ? (
+                <small className="text-[12.5px] text-[#77605a] dark:text-[#c3aaa1]">
+                  Chưa có sở thích nào. Khi bạn chia sẻ thói quen, Tami sẽ hỏi trước khi lưu.
+                </small>
+              ) : (
+                <ul className="grid gap-1.5">
+                  {settings.preferences.map((pref) => (
+                    <li
+                      key={pref.id}
+                      className="flex items-center justify-between gap-2 rounded-2xl px-3.5 py-2 bg-[#fbeee6] dark:bg-[#261a16] text-[13.5px]"
+                    >
+                      <span className="truncate">{pref.text}</span>
+                      <button
+                        type="button"
+                        onClick={() => removePreference(pref.id)}
+                        aria-label={`Xoá sở thích ${pref.text}`}
+                        className="w-6 h-6 shrink-0 rounded-full flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 text-[#77605a] dark:text-[#c3aaa1]"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            {locationMessage && (
+              <small className="text-[12.5px] text-[#9a6352] dark:text-[#c99e8f]">
+                {locationMessage}
+              </small>
+            )}
 
             <div className="mt-auto pt-3">
               <button

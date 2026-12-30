@@ -87,6 +87,19 @@ import {
   type TamiAiConversationMessage,
   type TamiTtsVoiceId,
 } from '@/src/lib/ai/tamiAiClient';
+import {
+  consumePendingOpenAiConversation,
+  getBgAiTask,
+  isUserViewingAiConversation,
+  notifyTamiAiFinished,
+  removeBgAiTask,
+  requestOpenAiConversation,
+  setAiViewPresence,
+  setBgAiTask,
+  subscribeBgAiTask,
+  TAMI_AI_OPEN_CONV_EVENT,
+  updateBgAiTask,
+} from '@/src/lib/ai/tamiAiBackground';
 import { db, auth } from '@/src/lib/firebase/config';
 import { useAppState } from '@/src/context/AppStateContext';
 import { Avatar } from '@/src/components/ui/Avatar';
@@ -781,6 +794,9 @@ export function TamiAiPage() {
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
   const [messages, setMessages] = useState<TamiAiConversationMessage[]>([]);
+  const isMountedRef = useRef(true);
+  const activeConvIdRef = useRef<string | null>(activeConvId);
+  activeConvIdRef.current = activeConvId;
   const [schedules, setSchedules] = useState<AiScheduleItem[]>([]);
 
   // Composer state
@@ -1042,6 +1058,84 @@ export function TamiAiPage() {
     void refreshSchedules();
   }, [refreshStatus, refreshConversations, refreshSchedules]);
 
+  // Keep global presence synced so completion notifications know if user is looking at this chat
+  useEffect(() => {
+    setAiViewPresence(true, activeConvId);
+  }, [activeConvId]);
+
+  // Restore conversation requested by clicking a "Tami AI đã trả lời xong" notification
+  useEffect(() => {
+    const openById = (convId: string) => {
+      if (!convId) return;
+      const bgTask = getBgAiTask(convId);
+      if (bgTask) {
+        abortRef.current = bgTask.controller;
+        setActiveConvId(convId);
+        activeConvIdRef.current = convId;
+        setActiveMode(bgTask.mode);
+        setMessages(bgTask.messages);
+        setIsStreaming(bgTask.status === 'streaming');
+        setStreamingStatusLabel(bgTask.streamingStatusLabel);
+        setActiveView('chat');
+        setSidebarOpenMobile(false);
+        return;
+      }
+      const existing = conversations.find((c) => c.id === convId);
+      if (existing) {
+        setActiveConvId(existing.id);
+        activeConvIdRef.current = existing.id;
+        setMessages((existing.messages || []).map((m) => ({ ...m, status: 'done' })));
+        setIsStreaming(false);
+        setStreamingStatusLabel(null);
+        setActiveView('chat');
+        setSidebarOpenMobile(false);
+      } else {
+        void fetchAiConversations().then((list) => {
+          if (!isMountedRef.current) return;
+          setConversations(list);
+          const found = list.find((c) => c.id === convId);
+          if (found) {
+            setActiveConvId(found.id);
+            activeConvIdRef.current = found.id;
+            setMessages((found.messages || []).map((m) => ({ ...m, status: 'done' })));
+            setIsStreaming(false);
+            setStreamingStatusLabel(null);
+            setActiveView('chat');
+            setSidebarOpenMobile(false);
+          }
+        });
+      }
+    };
+
+    const pending = consumePendingOpenAiConversation();
+    if (pending) {
+      openById(pending);
+    }
+
+    const onOpenEvent = (ev: Event) => {
+      const convId = (ev as CustomEvent<{ convId?: string }>).detail?.convId;
+      if (convId) {
+        consumePendingOpenAiConversation();
+        openById(convId);
+      }
+    };
+    window.addEventListener(TAMI_AI_OPEN_CONV_EVENT, onOpenEvent);
+    return () => {
+      window.removeEventListener(TAMI_AI_OPEN_CONV_EVENT, onOpenEvent);
+    };
+  }, [conversations]);
+
+  // Sync live updates from any background stream matching activeConvId
+  useEffect(() => {
+    const unsub = subscribeBgAiTask((convId, task) => {
+      if (!isMountedRef.current || activeConvIdRef.current !== convId) return;
+      setMessages(task.messages);
+      setIsStreaming(task.status === 'streaming');
+      setStreamingStatusLabel(task.streamingStatusLabel);
+    });
+    return unsub;
+  }, []);
+
   useEffect(() => {
     if (!quota?.locked || !quota.unlockAtMs) return;
     const timer = window.setInterval(() => {
@@ -1085,8 +1179,11 @@ export function TamiAiPage() {
   const imageProgressTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
+    isMountedRef.current = true;
     return () => {
-      abortRef.current?.abort();
+      isMountedRef.current = false;
+      setAiViewPresence(false, null);
+      // Do NOT abort abortRef here so Tami AI finishes responding in the background across tabs!
       recognitionRef.current?.stop?.();
       if (imageProgressTimerRef.current) {
         window.clearInterval(imageProgressTimerRef.current);
@@ -1613,6 +1710,21 @@ export function TamiAiPage() {
       const controller = new AbortController();
       abortRef.current = controller;
 
+      const convTitleSeed =
+        conversations.find((c) => c.id === convIdForTurn)?.title?.trim() ||
+        (userMsg.text || 'Cuộc trò chuyện Tami AI').trim().slice(0, 72);
+      const convCreatedSeed = conversations.find((c) => c.id === convIdForTurn)?.createdAtMs;
+
+      setBgAiTask({
+        convId: convIdForTurn,
+        mode: modeToSend,
+        messages: [...baseMessages, placeholderAssistant],
+        status: 'streaming',
+        streamingStatusLabel: null,
+        updatedAtMs: Date.now(),
+        controller,
+      });
+
       let accumulatedText = '';
       let receivedImageUrl: string | undefined;
 
@@ -1627,38 +1739,47 @@ export function TamiAiPage() {
         },
         {
           onStatus: (label) => {
-            if (label && label.trim()) setStreamingStatusLabel(label.trim());
+            const cleaned = label && label.trim() ? label.trim() : null;
+            updateBgAiTask(convIdForTurn, (prev) => ({
+              ...prev,
+              streamingStatusLabel: cleaned,
+              updatedAtMs: Date.now(),
+            }));
           },
           onDelta: (chunk) => {
             accumulatedText += chunk;
-            setMessages((prev) =>
-              prev.map((m) => (m.id === assistantMsgId ? { ...m, text: accumulatedText } : m))
-            );
+            updateBgAiTask(convIdForTurn, (prev) => ({
+              ...prev,
+              messages: prev.messages.map((m) =>
+                m.id === assistantMsgId ? { ...m, text: accumulatedText } : m
+              ),
+              updatedAtMs: Date.now(),
+            }));
           },
           onImage: (url) => {
             receivedImageUrl = url;
             stopImageProgressTimer();
-            setMessages((prev) =>
-              prev.map((m) =>
+            updateBgAiTask(convIdForTurn, (prev) => ({
+              ...prev,
+              messages: prev.messages.map((m) =>
                 m.id === assistantMsgId
                   ? { ...m, imageUrl: url, imageProgress: 100, isGeneratingImage: false }
                   : m
-              )
-            );
+              ),
+              updatedAtMs: Date.now(),
+            }));
           },
           onQuota: (nextQuota) => {
-            applyQuotaSnapshot(nextQuota);
+            if (isMountedRef.current) applyQuotaSnapshot(nextQuota);
           },
           onDone: (done) => {
             stopImageProgressTimer();
             const finalText = done.text || accumulatedText;
             const finalImage = done.imageUrl || receivedImageUrl;
             const report = done.attachmentReport;
-            if (done.quota) {
+            if (done.quota && isMountedRef.current) {
               applyQuotaSnapshot(done.quota);
             }
-            setIsStreaming(false);
-            setStreamingStatusLabel(null);
 
             const enrichedUserMsg: TamiAiConversationMessage =
               report && report.length > 0
@@ -1688,22 +1809,85 @@ export function TamiAiPage() {
               suggestions: dynamicSuggestions,
             };
             const finalMessages = [...messages, enrichedUserMsg, completedAssistant];
-            setMessages(finalMessages);
-            void persistConversation(convIdForTurn, finalMessages, modeToSend);
+
+            updateBgAiTask(convIdForTurn, (prev) => ({
+              ...prev,
+              messages: finalMessages,
+              status: 'done',
+              streamingStatusLabel: null,
+              updatedAtMs: Date.now(),
+            }));
+
+            // Persist even when unmounted so returning opens the exact saved conversation
+            void saveAiConversation({
+              id: convIdForTurn,
+              title: convTitleSeed,
+              mode: modeToSend,
+              status: 'completed',
+              createdAtMs: convCreatedSeed,
+              messages: finalMessages.map((m) => ({
+                id: m.id,
+                role: m.role,
+                text: m.text,
+                mode: m.mode,
+                createdAtMs: m.createdAtMs,
+                ...(m.imageUrl ? { imageUrl: m.imageUrl } : {}),
+                ...(m.attachmentsSummary && m.attachmentsSummary.length > 0
+                  ? {
+                      attachmentsSummary: m.attachmentsSummary.map((att) => ({
+                        ...(att.id ? { id: att.id } : {}),
+                        name: att.name,
+                        ...(att.formatLabel ? { formatLabel: att.formatLabel } : {}),
+                        ...(typeof att.size === 'number' ? { size: att.size } : {}),
+                        kind: att.kind,
+                        ...(att.url ? { url: att.url } : {}),
+                        ...(att.storagePath ? { storagePath: att.storagePath } : {}),
+                        ...(att.extractStatus ? { extractStatus: att.extractStatus } : {}),
+                      })),
+                    }
+                  : {}),
+                ...(m.attachmentReport && m.attachmentReport.length > 0
+                  ? { attachmentReport: m.attachmentReport }
+                  : {}),
+              })),
+            }).then((saved) => {
+              if (saved && isMountedRef.current) {
+                setConversations((prev) => {
+                  const rest = prev.filter((c) => c.id !== saved.id);
+                  return [saved, ...rest].sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+                });
+              }
+            });
+
+            if (!isUserViewingAiConversation(convIdForTurn)) {
+              notifyTamiAiFinished({
+                source: 'chat',
+                convId: convIdForTurn,
+                onReturn: () => {
+                  requestOpenAiConversation(convIdForTurn);
+                  navigate('ai');
+                },
+              });
+            } else {
+              removeBgAiTask(convIdForTurn);
+            }
           },
           onError: (err) => {
             stopImageProgressTimer();
-            if (err.quota) {
-              applyQuotaSnapshot(err.quota);
+            if (isMountedRef.current) {
+              if (err.quota) {
+                applyQuotaSnapshot(err.quota);
+              }
+              if (err.code === 'TITANIUM_ADMIN_ONLY' || err.code === 'MODEL_LOCKED') {
+                setActiveMode('auto');
+                pushToast(err.message || TITANIUM_ADMIN_ONLY_MESSAGE, 'info');
+              }
             }
-            if (err.code === 'TITANIUM_ADMIN_ONLY' || err.code === 'MODEL_LOCKED') {
-              setActiveMode('auto');
-              pushToast(err.message || TITANIUM_ADMIN_ONLY_MESSAGE, 'info');
-            }
-            setIsStreaming(false);
-            setStreamingStatusLabel(null);
-            setMessages((prev) =>
-              prev.map((m) =>
+            updateBgAiTask(convIdForTurn, (prev) => ({
+              ...prev,
+              status: 'error',
+              streamingStatusLabel: null,
+              messages: prev.messages.map((m) =>
                 m.id === assistantMsgId
                   ? {
                       ...m,
@@ -1713,8 +1897,9 @@ export function TamiAiPage() {
                       isGeneratingImage: false,
                     }
                   : m
-              )
-            );
+              ),
+              updatedAtMs: Date.now(),
+            }));
           },
         },
         controller.signal

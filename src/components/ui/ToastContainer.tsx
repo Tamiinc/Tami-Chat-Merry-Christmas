@@ -17,6 +17,9 @@ interface ActiveBanner {
   fromToastId?: string;
   actionLabel?: string;
   secondaryLabel?: string;
+  iconUrl?: string;
+  iconFallbackUrl?: string;
+  openOnTap?: boolean;
   onAction?: () => void;
 }
 
@@ -244,6 +247,9 @@ export function ToastContainer() {
           tone: 'info',
           actionLabel: detail.actionLabel,
           secondaryLabel: detail.secondaryLabel,
+          iconUrl: detail.iconUrl,
+          iconFallbackUrl: detail.iconFallbackUrl,
+          openOnTap: detail.openOnTap,
           onAction: detail.onAction,
         },
         detail.autoHideMs ?? 4000
@@ -371,6 +377,12 @@ export function ToastContainer() {
     }
 
     if (tap) {
+      if (banner?.openOnTap && banner.onAction) {
+        const fn = banner.onAction;
+        hideBanner(banner.fromToastId);
+        fn();
+        return;
+      }
       setIsExpanded((prev) => {
         const next = !prev;
         if (!next && banner) {
@@ -435,10 +447,29 @@ export function ToastContainer() {
       onPointerCancel={handlePointerEnd}
       className={className}
     >
-      <span className="tami-noti-ic" aria-hidden="true" style={{ background: iconBg }}>
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          {ICON_PATHS[iconKey]}
-        </svg>
+      <span
+        className="tami-noti-ic overflow-hidden"
+        aria-hidden="true"
+        style={{ background: !isCallMode && banner?.iconUrl ? '#ffffff' : iconBg }}
+      >
+        {!isCallMode && banner?.iconUrl ? (
+          <img
+            src={banner.iconUrl}
+            alt=""
+            onError={(e) => {
+              const img = e.currentTarget as HTMLImageElement;
+              if (banner.iconFallbackUrl && !img.dataset.fallbackUsed) {
+                img.dataset.fallbackUsed = '1';
+                img.src = banner.iconFallbackUrl;
+              }
+            }}
+            className="w-full h-full object-cover rounded-full"
+          />
+        ) : (
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            {ICON_PATHS[iconKey]}
+          </svg>
+        )}
       </span>
 
       <div className="tami-noti-body">

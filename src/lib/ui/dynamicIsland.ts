@@ -20,6 +20,9 @@ export interface DynamicIslandEventDetail {
   secondaryLabel?: string;
   postId?: string;
   conversationId?: string;
+  iconUrl?: string;
+  iconFallbackUrl?: string;
+  openOnTap?: boolean;
   onAction?: () => void;
 }
 
@@ -32,6 +35,9 @@ export interface LiquidNotificationPayload {
   secondaryLabel?: string;
   postId?: string;
   conversationId?: string;
+  iconUrl?: string;
+  iconFallbackUrl?: string;
+  openOnTap?: boolean;
   onAction?: () => void;
 }
 
@@ -64,6 +70,9 @@ export function showLiquidNotification(payload: LiquidNotificationPayload): void
         secondaryLabel: payload.secondaryLabel,
         postId: payload.postId,
         conversationId: payload.conversationId,
+        iconUrl: payload.iconUrl,
+        iconFallbackUrl: payload.iconFallbackUrl,
+        openOnTap: payload.openOnTap,
         onAction: payload.onAction,
       },
     })

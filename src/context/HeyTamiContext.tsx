@@ -20,18 +20,37 @@ import {
   saveHeyTamiSettingsToCloud,
   stripWakeWordCommand,
   type HeyTamiFrame,
+  type HeyTamiPreference,
   type HeyTamiSettings,
   type HeyTamiVoiceVector,
 } from '@/src/lib/voice/heyTamiVoiceStore';
 import {
   speakWithBrowserFallback,
-  streamTamiAiMessage,
   synthesizeTamiSpeech,
   TAMI_TTS_VOICE_STORAGE_KEY,
   type TamiTtsVoiceId,
 } from '@/src/lib/ai/tamiAiClient';
+import { TAMI_AI_LOGO_FALLBACK, TAMI_AI_LOGO_URL } from '@/src/lib/ai/aiPreferences';
+import { notifyTamiAiFinished } from '@/src/lib/ai/tamiAiBackground';
+import { showLiquidNotification } from '@/src/lib/ui/dynamicIsland';
+import { vibrateNotification } from '@/src/lib/ui/haptics';
 
 export type HeyTamiScreen = 0 | 1 | 2 | 3;
+
+export interface HeyTamiSource {
+  title: string;
+  url: string;
+}
+
+export interface ActiveHeyTamiTimer {
+  id: string;
+  label: string;
+  durationSec: number;
+  endsAtMs: number;
+  remainingSec: number;
+}
+
+export type HeyTamiLocationStatus = 'idle' | 'prompting' | 'granted' | 'denied' | 'unavailable';
 
 interface SpeechRecognitionAlternativeLike {
   transcript: string;
@@ -83,6 +102,47 @@ function getSavedTtsVoice(): TamiTtsVoiceId {
   return 'zephyr';
 }
 
+function safeHttpUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  try {
+    const parsed = new URL(raw.trim());
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+function playTimerChime(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const win = window as Window & { webkitAudioContext?: typeof AudioContext };
+    const AC = window.AudioContext || win.webkitAudioContext;
+    if (!AC) return;
+    const ctx = new AC();
+    const notes = [659.25, 880, 1046.5];
+    notes.forEach((freq, idx) => {
+      const start = ctx.currentTime + idx * 0.16;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.18, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.45);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.5);
+    });
+    window.setTimeout(() => {
+      void ctx.close().catch(() => {});
+    }, 1500);
+  } catch {
+    // Ignore audio restriction errors
+  }
+}
+
 interface TrainingBridge {
   onTranscript?: (transcript: string) => void;
   onVoiceProgress?: (voiced: number, quiet: number) => void;
@@ -95,6 +155,12 @@ interface HeyTamiContextValue {
   setupScreen: HeyTamiScreen;
   isSheetOpen: boolean;
   saidText: string;
+  sources: HeyTamiSource[];
+  suggestions: string[];
+  pendingPreference: string | null;
+  timers: ActiveHeyTamiTimer[];
+  locationStatus: HeyTamiLocationStatus;
+  locationMessage: string;
   isAsking: boolean;
   isSpeaking: boolean;
   permMessage: string;
@@ -114,6 +180,12 @@ interface HeyTamiContextValue {
   toggleEnabled: (enabled: boolean) => void;
   toggleOnlyMyVoice: (only: boolean) => void;
   forgetVoice: () => void;
+  confirmPreference: () => void;
+  dismissPreference: () => void;
+  removePreference: (id: string) => void;
+  clearPreferences: () => void;
+  cancelTimer: (id: string) => void;
+  requestLocation: () => void;
   ensureMicOn: () => Promise<boolean>;
   releaseMic: () => void;
   startListening: () => void;
@@ -136,6 +208,12 @@ export function HeyTamiProvider({ children }: { children: React.ReactNode }) {
   const [setupScreen, setSetupScreenState] = useState<HeyTamiScreen>(0);
   const [isSheetOpen, setIsSheetOpen] = useState(false);
   const [saidText, setSaidText] = useState('');
+  const [sources, setSources] = useState<HeyTamiSource[]>([]);
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [pendingPreference, setPendingPreference] = useState<string | null>(null);
+  const [timers, setTimers] = useState<ActiveHeyTamiTimer[]>([]);
+  const [locationStatus, setLocationStatus] = useState<HeyTamiLocationStatus>('idle');
+  const [locationMessage, setLocationMessage] = useState('');
   const [isAsking, setIsAsking] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [permMessage, setPermMessage] = useState('');
@@ -159,6 +237,8 @@ export function HeyTamiProvider({ children }: { children: React.ReactNode }) {
   activeCallRef.current = activeCall;
   const speakingRef = useRef(false);
   const wantListenRef = useRef(false);
+  const coordsRef = useRef<{ lat: number; lon: number } | null>(null);
+  const locationRequestedRef = useRef(false);
 
   const boostRef = useRef<number>(0);
   const recRef = useRef<SpeechRecognitionLike | null>(null);
@@ -181,6 +261,7 @@ export function HeyTamiProvider({ children }: { children: React.ReactNode }) {
   const ttsAudioRef = useRef<HTMLAudioElement | null>(null);
   const ttsAudioUrlRef = useRef<string | null>(null);
   const historyRef = useRef<Array<{ role: 'user' | 'assistant'; text: string }>>([]);
+  const openSheetRef = useRef<() => void>(() => {});
 
   const isAndroid =
     typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
@@ -212,6 +293,7 @@ export function HeyTamiProvider({ children }: { children: React.ReactNode }) {
       setIsLoaded(false);
       setIsSetupOpen(false);
       setIsSheetOpen(false);
+      setPendingPreference(null);
       return;
     }
     const cached = loadHeyTamiSettingsCache(uid);
@@ -231,6 +313,45 @@ export function HeyTamiProvider({ children }: { children: React.ReactNode }) {
     };
   }, [uid]);
 
+  // Live timer countdown + chime + Liquid Glass notification on completion
+  useEffect(() => {
+    if (timers.length === 0) return;
+    const id = window.setInterval(() => {
+      const now = Date.now();
+      setTimers((prev) => {
+        const finished: ActiveHeyTamiTimer[] = [];
+        const remaining: ActiveHeyTamiTimer[] = [];
+        for (const t of prev) {
+          const left = Math.ceil((t.endsAtMs - now) / 1000);
+          if (left <= 0) {
+            finished.push(t);
+          } else {
+            remaining.push({ ...t, remainingSec: left });
+          }
+        }
+        if (finished.length > 0) {
+          for (const done of finished) {
+            playTimerChime();
+            vibrateNotification();
+            showLiquidNotification({
+              kind: 'cal',
+              title: 'Hết giờ · Hey Tami',
+              message: `${done.label} đã kết thúc.`,
+              iconUrl: TAMI_AI_LOGO_URL,
+              iconFallbackUrl: TAMI_AI_LOGO_FALLBACK,
+              openOnTap: true,
+              actionLabel: 'Mở Tami',
+              autoHideMs: 9000,
+              onAction: () => openSheetRef.current(),
+            });
+          }
+        }
+        return remaining;
+      });
+    }, 500);
+    return () => window.clearInterval(id);
+  }, [timers.length]);
+
   // Resume AudioContext on first user gesture
   useEffect(() => {
     const onPointerDown = () => {
@@ -240,6 +361,38 @@ export function HeyTamiProvider({ children }: { children: React.ReactNode }) {
     };
     window.addEventListener('pointerdown', onPointerDown, { passive: true });
     return () => window.removeEventListener('pointerdown', onPointerDown);
+  }, []);
+
+  const requestLocation = useCallback(() => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setLocationStatus('unavailable');
+      setLocationMessage('Thiết bị chưa hỗ trợ định vị. Bạn có thể nói tên thành phố khi hỏi thời tiết.');
+      return;
+    }
+    setLocationStatus('prompting');
+    setLocationMessage('');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        coordsRef.current = {
+          lat: pos.coords.latitude,
+          lon: pos.coords.longitude,
+        };
+        setLocationStatus('granted');
+        setLocationMessage('');
+      },
+      (err) => {
+        if (err.code === err.PERMISSION_DENIED) {
+          setLocationStatus('denied');
+          setLocationMessage(
+            'Chưa được cấp quyền vị trí. Bạn vẫn có thể hỏi thời tiết bằng cách nói tên thành phố (vd “Thời tiết Đà Nẵng”).'
+          );
+        } else {
+          setLocationStatus('unavailable');
+          setLocationMessage('Chưa lấy được vị trí hiện tại. Bạn có thể nêu tên địa điểm khi hỏi.');
+        }
+      },
+      { enableHighAccuracy: false, timeout: 8000, maximumAge: 5 * 60 * 1000 }
+    );
   }, []);
 
   const stopSpeechOutput = useCallback(() => {
@@ -274,7 +427,7 @@ export function HeyTamiProvider({ children }: { children: React.ReactNode }) {
 
   const noMicFallback = useCallback(() => {
     setPermMessage(
-      'Chưa được cấp quyền micro. Hãy mở bằng Chrome qua HTTPS và cho phép micro.'
+      'Micro đang bị chặn. Vào biểu tượng ổ khoá cạnh thanh địa chỉ (HTTPS) → Quyền Micro → Cho phép, rồi tải lại trang.'
     );
     setHintMessage('Micro chưa dùng được. Chạm vào sóng để thử.');
     if (isSheetOpenRef.current) {
@@ -467,7 +620,6 @@ export function HeyTamiProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      // Fallback to browser Vietnamese voice if TTS endpoint is unavailable
       if (res.error === 'ABORTED') {
         speakingRef.current = false;
         setIsSpeaking(false);
@@ -505,58 +657,143 @@ export function HeyTamiProvider({ children }: { children: React.ReactNode }) {
       askAbortRef.current = abort;
       setIsAsking(true);
       setSaidText('Đang nghĩ…');
+      setSources([]);
+      setSuggestions([]);
+      setPendingPreference(null);
 
-      let accumulated = '';
-      let doneText = '';
-      let hadError = false;
-
-      await streamTamiAiMessage(
-        {
-          mode: 'auto',
-          prompt,
-          history: historyRef.current.slice(-6),
-        },
-        {
-          onDelta: (chunk) => {
-            if (abort.signal.aborted || !isSheetOpenRef.current) return;
-            accumulated += chunk;
-            setSaidText(accumulated.replace(/[*_#`]+/g, '').trim() || 'Đang nghĩ…');
-          },
-          onDone: (data) => {
-            doneText = data.text || accumulated;
-          },
-          onError: (err) => {
-            hadError = true;
-            if (!abort.signal.aborted && isSheetOpenRef.current) {
-              setSaidText(err.message || 'Không kết nối được với Tami. Hãy thử lại.');
-            }
-          },
-        },
-        abort.signal
-      );
-
-      if (abort.signal.aborted) {
-        setIsAsking(false);
-        return;
+      let clientTimezone = 'Asia/Ho_Chi_Minh';
+      try {
+        const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        if (tz) clientTimezone = tz;
+      } catch {
+        // Fallback default
       }
-      setIsAsking(false);
 
-      if (hadError || !doneText.trim()) return;
-      const cleanDisplay = doneText.replace(/[*_#`]+/g, '').trim();
-      if (!isSheetOpenRef.current) return;
+      try {
+        const res = await fetch('/api/tami', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: abort.signal,
+          body: JSON.stringify({
+            message: prompt,
+            lat: coordsRef.current?.lat ?? null,
+            lon: coordsRef.current?.lon ?? null,
+            history: historyRef.current.slice(-10),
+            preferences: settingsRef.current.preferences.map((p) => p.text),
+            clientTimezone,
+          }),
+        });
 
-      setSaidText(cleanDisplay);
-      historyRef.current = [
-        ...historyRef.current.slice(-5),
-        { role: 'user', text: prompt },
-        { role: 'assistant', text: cleanDisplay },
-      ];
-      void speakAnswerWithTamiVoice(cleanDisplay);
+        const data = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          reply?: string;
+          sources?: Array<{ title?: string; url?: string }>;
+          suggestions?: string[];
+          timer?: { label?: string; durationSec?: number } | null;
+          pendingPreference?: string | null;
+        } | null;
+
+        if (abort.signal.aborted) {
+          setIsAsking(false);
+          return;
+        }
+        setIsAsking(false);
+
+        const cleanDisplay = (data?.reply || '').replace(/[*_#`]+/g, '').trim();
+        if (!res.ok || !cleanDisplay) {
+          if (isSheetOpenRef.current) {
+            setSaidText(cleanDisplay || 'Không kết nối được với Tami. Hãy thử lại nhé.');
+          }
+          return;
+        }
+
+        const safeSources: HeyTamiSource[] = Array.isArray(data?.sources)
+          ? data.sources
+              .map((s) => {
+                const url = safeHttpUrl(s?.url);
+                if (!url) return null;
+                return {
+                  url,
+                  title:
+                    typeof s?.title === 'string' && s.title.trim()
+                      ? s.title.trim().slice(0, 80)
+                      : url,
+                };
+              })
+              .filter((x): x is HeyTamiSource => Boolean(x))
+              .slice(0, 6)
+          : [];
+
+        const nextSuggestions: string[] = Array.isArray(data?.suggestions)
+          ? data.suggestions
+              .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+              .map((s) => s.trim().slice(0, 60))
+              .slice(0, 3)
+          : [];
+
+        const nextPendingPref =
+          typeof data?.pendingPreference === 'string' && data.pendingPreference.trim()
+            ? data.pendingPreference.trim().slice(0, 140)
+            : null;
+
+        if (data?.timer && typeof data.timer.durationSec === 'number' && data.timer.durationSec >= 5) {
+          const durationSec = Math.min(86400, Math.round(data.timer.durationSec));
+          const label =
+            typeof data.timer.label === 'string' && data.timer.label.trim()
+              ? data.timer.label.trim().slice(0, 60)
+              : 'Hẹn giờ';
+          const newTimer: ActiveHeyTamiTimer = {
+            id: `timer_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            label,
+            durationSec,
+            endsAtMs: Date.now() + durationSec * 1000,
+            remainingSec: durationSec,
+          };
+          setTimers((prev) => [...prev.slice(-2), newTimer]);
+        }
+
+        setSaidText(cleanDisplay);
+        setSources(safeSources);
+        setSuggestions(nextSuggestions);
+        setPendingPreference(nextPendingPref);
+
+        historyRef.current = [
+          ...historyRef.current.slice(-9),
+          { role: 'user', text: prompt },
+          { role: 'assistant', text: cleanDisplay },
+        ];
+
+        const isHiddenTab =
+          typeof document !== 'undefined' && document.visibilityState === 'hidden';
+        if (!isSheetOpenRef.current || isHiddenTab) {
+          notifyTamiAiFinished({
+            source: 'hey-tami',
+            onReturn: () => {
+              setSaidText(cleanDisplay);
+              setSources(safeSources);
+              setSuggestions(nextSuggestions);
+              setPendingPreference(nextPendingPref);
+              setIsSheetOpen(true);
+              isSheetOpenRef.current = true;
+            },
+          });
+          return;
+        }
+
+        void speakAnswerWithTamiVoice(cleanDisplay);
+      } catch (err: any) {
+        if (err?.name === 'AbortError' || abort.signal.aborted) {
+          setIsAsking(false);
+          return;
+        }
+        setIsAsking(false);
+        if (isSheetOpenRef.current) {
+          setSaidText('Không kết nối được với máy chủ Tami. Bạn thử lại nhé.');
+        }
+      }
     },
     [speakAnswerWithTamiVoice, stopSpeechOutput]
   );
-
-  const openSheetRef = useRef<() => void>(() => {});
 
   const startListening = useCallback(() => {
     if (activeCallRef.current) return;
@@ -648,25 +885,26 @@ export function HeyTamiProvider({ children }: { children: React.ReactNode }) {
   const openSheet = useCallback(() => {
     setIsSheetOpen(true);
     isSheetOpenRef.current = true;
-    setSaidText('Tami đang nghe…');
+    setSaidText((prev) => (prev && prev !== 'Tami đang nghe…' ? prev : 'Tami đang nghe…'));
     try {
       navigator.vibrate?.(30);
     } catch {
       // Ignore
     }
+    if (!locationRequestedRef.current) {
+      locationRequestedRef.current = true;
+      requestLocation();
+    }
+    void ensureMicOn();
     startListening();
-  }, [startListening]);
+  }, [ensureMicOn, requestLocation, startListening]);
 
   openSheetRef.current = openSheet;
 
   const closeSheet = useCallback(() => {
     setIsSheetOpen(false);
     isSheetOpenRef.current = false;
-    if (askAbortRef.current) {
-      askAbortRef.current.abort();
-      askAbortRef.current = null;
-    }
-    setIsAsking(false);
+    // Do NOT abort askAbortRef here so Hey Tami finishes responding in the background
     stopSpeechOutput();
   }, [stopSpeechOutput]);
 
@@ -678,11 +916,13 @@ export function HeyTamiProvider({ children }: { children: React.ReactNode }) {
         initialScreen !== undefined ? initialScreen : settingsRef.current.profile ? 3 : 0;
       setSetupScreenState(target);
       setupScreenRef.current = target;
-      if (target === 0 || target === 1) {
-        void ensureMicOn();
+      void ensureMicOn();
+      if (!locationRequestedRef.current) {
+        locationRequestedRef.current = true;
+        requestLocation();
       }
     },
-    [ensureMicOn]
+    [ensureMicOn, requestLocation]
   );
 
   const setSetupScreen = useCallback(
@@ -827,6 +1067,59 @@ export function HeyTamiProvider({ children }: { children: React.ReactNode }) {
     pushToast('Đã xoá hồ sơ giọng nói đã lưu.', 'info');
   }, [commitSettings, pushToast, releaseMic]);
 
+  const confirmPreference = useCallback(() => {
+    const text = pendingPreference?.trim();
+    if (!text) return;
+    setPendingPreference(null);
+    const exists = settingsRef.current.preferences.some(
+      (p) => p.text.toLowerCase() === text.toLowerCase()
+    );
+    if (exists) {
+      pushToast('Sở thích này đã được Tami ghi nhớ rồi.', 'info');
+      return;
+    }
+    const item: HeyTamiPreference = {
+      id: `pref_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      text: text.slice(0, 140),
+      createdAtMs: Date.now(),
+    };
+    commitSettings({
+      ...settingsRef.current,
+      preferences: [item, ...settingsRef.current.preferences].slice(0, 20),
+      updatedAtMs: Date.now(),
+    });
+    pushToast('Đã lưu sở thích vào tài khoản của bạn.', 'success');
+  }, [commitSettings, pendingPreference, pushToast]);
+
+  const dismissPreference = useCallback(() => {
+    setPendingPreference(null);
+  }, []);
+
+  const removePreference = useCallback(
+    (id: string) => {
+      commitSettings({
+        ...settingsRef.current,
+        preferences: settingsRef.current.preferences.filter((p) => p.id !== id),
+        updatedAtMs: Date.now(),
+      });
+      pushToast('Đã xoá sở thích.', 'info');
+    },
+    [commitSettings, pushToast]
+  );
+
+  const clearPreferences = useCallback(() => {
+    commitSettings({
+      ...settingsRef.current,
+      preferences: [],
+      updatedAtMs: Date.now(),
+    });
+    pushToast('Đã xoá toàn bộ sở thích đã nhớ.', 'info');
+  }, [commitSettings, pushToast]);
+
+  const cancelTimer = useCallback((id: string) => {
+    setTimers((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
   const setTrainingBridge = useCallback((bridge: TrainingBridge | null) => {
     trainingBridgeRef.current = bridge;
   }, []);
@@ -859,6 +1152,7 @@ export function HeyTamiProvider({ children }: { children: React.ReactNode }) {
         return false;
       }
       commitSettings({
+        ...settingsRef.current,
         enabled: true,
         onlyMyVoice: true,
         profile,
@@ -894,6 +1188,12 @@ export function HeyTamiProvider({ children }: { children: React.ReactNode }) {
       setupScreen,
       isSheetOpen,
       saidText,
+      sources,
+      suggestions,
+      pendingPreference,
+      timers,
+      locationStatus,
+      locationMessage,
       isAsking,
       isSpeaking,
       permMessage,
@@ -913,6 +1213,12 @@ export function HeyTamiProvider({ children }: { children: React.ReactNode }) {
       toggleEnabled,
       toggleOnlyMyVoice,
       forgetVoice,
+      confirmPreference,
+      dismissPreference,
+      removePreference,
+      clearPreferences,
+      cancelTimer,
+      requestLocation,
       ensureMicOn,
       releaseMic,
       startListening,
@@ -929,6 +1235,12 @@ export function HeyTamiProvider({ children }: { children: React.ReactNode }) {
       setupScreen,
       isSheetOpen,
       saidText,
+      sources,
+      suggestions,
+      pendingPreference,
+      timers,
+      locationStatus,
+      locationMessage,
       isAsking,
       isSpeaking,
       permMessage,
@@ -946,6 +1258,12 @@ export function HeyTamiProvider({ children }: { children: React.ReactNode }) {
       toggleEnabled,
       toggleOnlyMyVoice,
       forgetVoice,
+      confirmPreference,
+      dismissPreference,
+      removePreference,
+      clearPreferences,
+      cancelTimer,
+      requestLocation,
       ensureMicOn,
       releaseMic,
       startListening,
