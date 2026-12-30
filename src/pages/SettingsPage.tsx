@@ -15,6 +15,7 @@ import {
   LogIn,
   LogOut,
   MessageSquare,
+  Mic,
   Moon,
   Play,
   Plus,
@@ -58,6 +59,7 @@ import {
   setPeachPetalsEnabled,
 } from '@/src/components/effects/FallingPeachBlossomBranches';
 import { useAppState } from '@/src/context/AppStateContext';
+import { useHeyTami } from '@/src/context/HeyTamiContext';
 import {
   callAudioManager,
   DEFAULT_CALL_RINGTONE_SETTINGS,
@@ -197,6 +199,7 @@ export function SettingsPage() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [aiPrefs, setAiPrefs] = useState<TamiAiPreferences>(() => loadAiPreferences());
   const [aiMemories, setAiMemories] = useState<TamiAiMemoryItem[]>(() => loadAiMemories());
+  const heyTami = useHeyTami();
   const [newMemoryInput, setNewMemoryInput] = useState('');
   const [highlightAiToggle, setHighlightAiToggle] = useState(false);
   const aiToggleRef = useRef<HTMLDivElement | null>(null);
@@ -1514,6 +1517,72 @@ export function SettingsPage() {
                     ariaLabel="Xử lý AI siêu nhanh Beta"
                     size="md"
                   />
+                </div>
+
+                {/* Hey Tami — Gọi bằng giọng nói & Ghi nhớ giọng */}
+                <div className="pt-3 border-t border-[var(--tami-divider)] space-y-2.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <button
+                      type="button"
+                      onClick={() => heyTami.openSetupModal(heyTami.settings.profile ? 3 : 0)}
+                      className="flex-1 min-w-0 flex items-center gap-3 text-left group"
+                    >
+                      <span
+                        className="w-10 h-10 rounded-[50%_50%_50%_8px] flex items-center justify-center shrink-0 text-white"
+                        style={{
+                          background: 'linear-gradient(100deg,#e5202e,#ff7a18 55%,#ffc81f)',
+                        }}
+                      >
+                        <Mic className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-[var(--tami-text-primary)] flex items-center gap-1">
+                          <span>“Hey Tami”</span>
+                          <ChevronRight className="w-3.5 h-3.5 opacity-60 group-hover:translate-x-0.5 transition-transform" />
+                        </p>
+                        <p className="text-xs text-[var(--tami-text-muted)] truncate">
+                          {heyTami.settings.profile
+                            ? heyTami.settings.enabled
+                              ? heyTami.settings.onlyMyVoice
+                                ? 'Đang nghe · Chỉ giọng của bạn'
+                                : 'Đang nghe · Đã nhớ giọng'
+                              : 'Đã nhớ giọng của bạn'
+                            : 'Bật để luyện giọng và gọi rảnh tay'}
+                        </p>
+                      </div>
+                    </button>
+                    <IOSToggleSwitch
+                      checked={heyTami.settings.enabled}
+                      onChange={(val) => {
+                        if (val && !heyTami.settings.profile) {
+                          heyTami.openSetupModal(0);
+                        } else {
+                          heyTami.toggleEnabled(val);
+                        }
+                      }}
+                      ariaLabel="Bật hoặc tắt Hey Tami"
+                      size="md"
+                    />
+                  </div>
+                  {heyTami.settings.profile && heyTami.settings.profile.env.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => heyTami.openSetupModal(3)}
+                      className="w-full h-10 rounded-xl px-2.5 flex items-center gap-[2px] bg-[#ff7a18]/10 hover:bg-[#ff7a18]/15 transition"
+                      aria-label="Mở cấu hình giọng nói Hey Tami"
+                    >
+                      {heyTami.settings.profile.env.map((v, i, arr) => {
+                        const max = Math.max(...arr, 0.01);
+                        return (
+                          <i
+                            key={i}
+                            className="flex-1 rounded-full block bg-[#ff7a18]"
+                            style={{ height: `${Math.max(3, 3 + (v / max) * 26)}px` }}
+                          />
+                        );
+                      })}
+                    </button>
+                  )}
                 </div>
 
                 {/* Ký ức AI */}

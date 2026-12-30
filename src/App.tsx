@@ -5,8 +5,11 @@ import { ThemeProvider } from '@/src/context/ThemeContext';
 import { LanguageProvider } from '@/src/context/LanguageContext';
 import { LiquidGlassProvider } from '@/src/context/LiquidGlassContext';
 import { AppStateProvider, useAppState } from '@/src/context/AppStateContext';
+import { HeyTamiProvider } from '@/src/context/HeyTamiContext';
 import { AppShell } from '@/src/components/layout/AppShell';
 import { ToastContainer } from '@/src/components/ui/ToastContainer';
+import { HeyTamiSetupModal } from '@/src/components/voice/HeyTamiSetupModal';
+import { HeyTamiFloatingSheet } from '@/src/components/voice/HeyTamiFloatingSheet';
 import { CapabilityNoticeModal } from '@/src/components/ui/CapabilityNoticeModal';
 import { TamiScrollbar } from '@/src/components/ui/TamiScrollbar';
 import { OfflineIndicator } from '@/src/components/ui/OfflineIndicator';
@@ -303,39 +306,43 @@ export default function App() {
         <LanguageProvider>
           <LiquidGlassProvider>
             <AppStateProvider>
-              <AppShell>
-                <TamiRouter />
-              </AppShell>
-              <SilentErrorBoundary>
-                <AccountLifecycleOverlay />
-              </SilentErrorBoundary>
-              <SilentErrorBoundary>
-                <DeviceLockOverlay />
-              </SilentErrorBoundary>
-              <SilentErrorBoundary>
-                <QrAuthOverlays />
-              </SilentErrorBoundary>
-              <SilentErrorBoundary>
-                <RemoteSoundOverlay />
-              </SilentErrorBoundary>
-              <SilentErrorBoundary>
-                <TamiScrollbar />
-                <StartupExperienceOrchestrator />
-                <OfflineIndicator />
-              </SilentErrorBoundary>
-              <SilentErrorBoundary>
-                <FallingPeachBlossomBranches />
-              </SilentErrorBoundary>
-              <SilentErrorBoundary>
-                <SecurityFirewallOverlay />
-              </SilentErrorBoundary>
-              <SilentErrorBoundary>
-                <PrivacyBlackoutOverlay />
-              </SilentErrorBoundary>
-              <SilentErrorBoundary>
-                <ToastContainer />
-                <CapabilityNoticeModal />
-              </SilentErrorBoundary>
+              <HeyTamiProvider>
+                <AppShell>
+                  <TamiRouter />
+                </AppShell>
+                <SilentErrorBoundary>
+                  <AccountLifecycleOverlay />
+                </SilentErrorBoundary>
+                <SilentErrorBoundary>
+                  <DeviceLockOverlay />
+                </SilentErrorBoundary>
+                <SilentErrorBoundary>
+                  <QrAuthOverlays />
+                </SilentErrorBoundary>
+                <SilentErrorBoundary>
+                  <RemoteSoundOverlay />
+                </SilentErrorBoundary>
+                <SilentErrorBoundary>
+                  <TamiScrollbar />
+                  <StartupExperienceOrchestrator />
+                  <OfflineIndicator />
+                </SilentErrorBoundary>
+                <SilentErrorBoundary>
+                  <FallingPeachBlossomBranches />
+                </SilentErrorBoundary>
+                <SilentErrorBoundary>
+                  <SecurityFirewallOverlay />
+                </SilentErrorBoundary>
+                <SilentErrorBoundary>
+                  <PrivacyBlackoutOverlay />
+                </SilentErrorBoundary>
+                <SilentErrorBoundary>
+                  <ToastContainer />
+                  <CapabilityNoticeModal />
+                  <HeyTamiSetupModal />
+                  <HeyTamiFloatingSheet />
+                </SilentErrorBoundary>
+              </HeyTamiProvider>
             </AppStateProvider>
           </LiquidGlassProvider>
         </LanguageProvider>

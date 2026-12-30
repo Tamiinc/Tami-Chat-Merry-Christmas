@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Tami – Gọi bằng giọng nói</title>
+<style>
+:root{color-scheme:light dark;--bg:#fffaf6;--fg:#24140f;--mute:#77605a;--card:#fbeee6;--g:linear-gradient(100deg,#e5202e,#ff7a18 55%,#ffc81f)}
+@media(prefers-color-scheme:dark){:root{--bg:#160e0c;--fg:#fff3ec;--mute:#c3aaa1;--card:#261a16}}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif;height:100dvh;overflow:hidden}
+main{max-width:430px;height:100%;margin:auto;position:relative}
+section{display:none;height:100%;flex-direction:column;gap:16px;padding:calc(24px + env(safe-area-inset-top)) 24px calc(20px + env(safe-area-inset-bottom));overflow:auto}
+section.on{display:flex}
+h1{font-size:28px;line-height:1.25;font-weight:600}
+p,small{color:var(--mute)}
+button{font:600 15px system-ui;border:0;border-radius:99px;padding:12px 22px;cursor:pointer;background:var(--card);color:var(--fg)}
+button.p{background:var(--g);color:#24140f}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:auto}
+.logo{width:44px;height:44px;border-radius:50% 50% 50% 8px;background:var(--g);display:flex;gap:4px;align-items:center;justify-content:center;flex:none}
+.logo i{width:5px;height:12px;border-radius:5px;background:#fff}.logo i:nth-child(2){height:24px}
+canvas{width:calc(100% + 48px);height:230px;margin:0 -24px;flex:none;cursor:pointer}
+#s2 canvas{height:0;flex:1 1 0;min-height:240px;margin-top:-30px}#phrase{position:relative;z-index:1}
+#bars{display:flex;gap:6px;width:130px}
+#bars i{flex:1;height:6px;border-radius:9px;background:var(--card)}#bars i.on{background:var(--g)}
+#phrase span{opacity:.35;transition:opacity .2s}#phrase span.on{opacity:1}
+#ok{display:none;flex:1 1 0;min-height:240px;align-items:center;justify-content:center}
+#ok circle,#ok path{stroke-dasharray:1 2;stroke-dashoffset:1.01;animation:draw .6s ease-out forwards}#ok path{animation-delay:.3s}
+@keyframes draw{to{stroke-dashoffset:0}}
+@media(prefers-reduced-motion:reduce){#ok circle,#ok path{animation:none;stroke-dashoffset:0}}
+ul{padding-left:20px;display:grid;gap:12px;color:var(--mute)}
+input[type=checkbox]{width:44px;height:24px;accent-color:#ff5a1f}
+#sheet{position:absolute;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));padding:2px;border-radius:32px;background:var(--g);box-shadow:0 -10px 70px #ff6a1888;transform:translateY(130%);visibility:hidden;transition:.35s}
+#sheet.on{transform:none;visibility:visible}
+.in{background:var(--bg);border-radius:30px;padding:14px;display:grid;gap:10px}
+.in canvas{height:80px;width:100%;margin:0}
+#said{font-size:18px}
+.bar{display:flex;gap:8px}.bar input{flex:1;min-width:0;border:0;border-radius:99px;padding:0 16px;background:var(--card);color:var(--fg);font-size:16px}
+.bar button{padding:12px 16px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+#mem{display:flex;align-items:center;gap:2px;height:52px;flex:none}#mem i{flex:1;border-radius:9px;background:#ff7a18}
+</style></head><body><main>
+
+<section class="on" id="s0">
+<div class="logo"><i></i><i></i><i></i></div>
+<h1>Chỉ cần gọi “Hey Tami”</h1>
+<p>Nhờ Tami hẹn giờ, trả lời câu hỏi và làm việc giúp bạn mà không cần chạm tay.</p>
+<canvas></canvas>
+<small>Khi bật, Tami nghe chờ câu “Hey Tami” trong lúc trang này đang mở.</small>
+<small id="perm" aria-live="polite"></small>
+<div class="row"><button onclick="go(3)">Để sau</button><button class="p" onclick="go(1)">Bật</button></div>
+</section>
+
+<section id="s1">
+<h1>Luyện cùng Tami</h1>
+<canvas></canvas>
+<ul><li>Bạn đọc 4 câu ngắn để kiểm tra Tami nghe rõ bạn.</li><li>Trình duyệt chuyển giọng nói thành chữ, có thể qua máy chủ của hãng trình duyệt.</li><li>Đặc điểm giọng và dạng sóng được lưu trên máy này; bạn xoá được trong cài đặt.</li></ul>
+<div class="row"><button onclick="go(0)">Quay lại</button><button class="p" onclick="train()">Bắt đầu</button></div>
+</section>
+
+<section id="s2">
+<div class="row" style="margin:0"><div class="logo"><i></i><i></i><i></i></div><div id="bars"><i></i><i></i><i></i><i></i></div></div>
+<h1 id="phrase"></h1>
+<canvas onclick="fake()"></canvas>
+<div id="ok"><svg width="150" height="150" viewBox="0 0 120 120" fill="none" stroke="url(#wg)" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Đã xong">
+<defs><linearGradient id="wg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ff3b30"/><stop offset=".5" stop-color="#ff7a18"/><stop offset="1" stop-color="#ffc81f"/></linearGradient></defs>
+<circle cx="60" cy="60" r="54" stroke-width="3.5" pathLength="1" transform="rotate(-90 60 60)"/>
+<path d="M38 62L49 73Q53 77 57 73L83 48" stroke-width="7" pathLength="1"/></svg></div>
+<small id="hint">Đọc to câu trên. Không có micro? Chạm vào sóng.</small>
+<div class="row"><button onclick="go(3)">Huỷ</button></div>
+</section>
+
+<section id="s3">
+<div><button onclick="go(0)" aria-label="Quay lại">←</button></div>
+<h1>Trò chuyện với Tami bằng giọng nói</h1>
+<label class="row" style="margin:0"><span><b>“Hey Tami”</b><br><small>Tami trả lời khi bạn gọi.</small></span><input type="checkbox" id="sw" onchange="sw.checked?(me?.only&&micOn(),listen()):(stop(),micOff())"></label>
+<label class="row" style="margin:0"><span><b>Chỉ giọng của tôi</b><br><small>Thử nghiệm, có thể nhận nhầm.</small></span><input type="checkbox" id="only" onchange="setOnly(this.checked)"></label>
+<small id="vmsg" aria-live="polite"></small><div id="mem"></div>
+<button onclick="train()">Luyện lại giọng nói</button>
+<button onclick="forget()">Xoá giọng đã lưu</button>
+<div class="row"><button class="p" style="width:100%" onclick="openSheet()">Gọi thử Tami</button></div>
+</section>
+
+<div id="sheet"><div class="in">
+<div class="row"><button onclick="share()">Chia sẻ màn hình</button><button onclick="closeSheet()" aria-label="Đóng">✕</button></div>
+<p id="said" aria-live="polite"></p>
+<canvas></canvas>
+<div class="bar"><button onclick="q.click()" aria-label="Đính kèm">+</button><input type="file" id="q" hidden onchange="say('Đã chọn: '+this.files[0].name)"><input id="txt" placeholder="Hỏi Tami" onkeydown="if(event.key=='Enter'){ask(this.value);this.value=''}"><button class="p" onclick="listen()" aria-label="Nói">🎤</button></div>
+</div></div>
+</main>
+<script>
+// ===== CẤU HÌNH AI CỦA BẠN =====
+const CONFIG={
+ lang:'vi-VN',
+ phrases:['Hey Tami, tối nay nên nấu món gì?','Ok Tami, hẹn giờ 5 phút','Hey Tami, vì sao có cầu vồng?','Tami ơi, nhắc tôi uống nước'],
+ // Đổi sang API của bạn (gọi qua máy chủ riêng, đừng để API key ở đây):
+ // async reply(t){const r=await fetch('/api/tami',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:t})});return (await r.json()).reply}
+ async reply(t){return 'Tami đã nghe: '+t}
+};
+const $=id=>document.getElementById(id),SR=window.SpeechRecognition||window.webkitSpeechRecognition,TTS=window.speechSynthesis;
+let screen=0,step=0,rec,want=false,speaking=false,done=false,boost=0;
+const norm=s=>s.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replace(/đ/g,'d').replace(/[^a-z0-9 ]/g,'').replace(/\b(ta ?mi|ta ?my|tam mi|tammy)\b/g,'tami').replace(/\b(hay|he)\b/g,'hey').replace(/\bnam\b/g,'5');
+const isOpen=()=>$('sheet').classList.contains('on');
+function go(n){screen=n;document.querySelectorAll('section').forEach((s,i)=>s.classList.toggle('on',i==n));closeSheet();if(n!=2&&!(n==3&&$('sw').checked))stop();if(n!=2&&!(n==3&&$('sw').checked&&me?.only))micOff()}
+function train(){step=0;vecs=[];env=[];go(2);micOn();show();droid?stop():listen()}
+function show(){done=false;fr=[];voiced=quiet=0;gotSR=false;$('ok').style.display='none';document.querySelector('#s2 canvas').style.display='';
+ $('phrase').replaceChildren(...CONFIG.phrases[step].split(' ').map(w=>{const s=document.createElement('span');s.textContent=w+' ';return s}));
+ [...$('bars').children].forEach((b,i)=>b.classList.toggle('on',i<step))}
+function match(heard){const h=norm(heard).split(' ');let j=0,n=0;const spans=[...$('phrase').children];
+ spans.forEach(s=>{const k=h.indexOf(norm(s.textContent).trim(),j);if(k>=0){j=k+1;n++;s.className='on'}});
+ if(n>=spans.length*.7&&h.includes('tami'))pass()}
+function pass(){if(done)return;done=true;navigator.vibrate?.(40);vecs.push(vector(fr));env.push(...fr.map(x=>x.rms));
+ document.querySelector('#s2 canvas').style.display='none';$('ok').style.display='flex';$('bars').children[step].className='on';
+ setTimeout(()=>{if(screen!=2)return;if(++step<CONFIG.phrases.length)show();else{$('sw').checked=true;enroll();go(3);me?.only?micOn():micOff();listen()}},1500)}
+function fake(){[...$('phrase').children].forEach((s,i)=>setTimeout(()=>{s.className='on';boost=1},i*180));const at=step;setTimeout(()=>{if(screen==2&&step==at)pass()},$('phrase').children.length*180+200)}
+function listen(){want=true;if(!SR)return noMic();if(rec)return;
+ rec=new SR();rec.lang=CONFIG.lang;rec.continuous=true;rec.interimResults=true;
+ rec.onresult=e=>{if(speaking)return;boost=1;const r=e.results[e.results.length-1],t=r[0].transcript;
+  if(screen==2){gotSR=true;if(!done)match(t)}
+  else if(isOpen()){$('said').textContent=t;if(r.isFinal){const c=t.replace(/^.*?(tami|ta mi|ta my)[,\s]*/i,'');if(c.trim())ask(c)}}
+  else if($('sw').checked&&/\btami\b/.test(norm(t))){if(!isMe()){if(r.isFinal)$('vmsg').textContent='Giọng chưa khớp hoặc chưa nghe rõ. Thử lại, hoặc tắt “Chỉ giọng của tôi”.';return}openSheet();if(r.isFinal){const c=t.replace(/^.*?(tami|ta mi|ta my)[,\s]*/i,'');if(c.trim())ask(c)}}};
+ rec.onerror=e=>{if(e.error=='audio-capture'&&stream)return micOff();if(/not-allowed|service|audio/.test(e.error)){want=false;noMic()}};
+ rec.onend=()=>{rec=null;if(want)setTimeout(listen,300)};
+ try{rec.start()}catch{rec=null}}
+function stop(){want=false;rec?.abort()}
+function noMic(){$('perm').textContent='Chưa được cấp quyền micro. Hãy mở bằng Chrome qua HTTPS và cho phép micro.';$('hint').textContent='Micro chưa dùng được. Chạm vào sóng để thử.';if(isOpen())say('Micro chưa dùng được, bạn gõ câu hỏi nhé.')}
+function openSheet(){$('sheet').classList.add('on');say('Tami đang nghe…');navigator.vibrate?.(30);listen()}
+function closeSheet(){$('sheet').classList.remove('on');TTS?.cancel();speaking=false}
+function say(t){$('said').textContent=t}
+async function ask(t){if(!t.trim())return;say('Đang nghĩ…');
+ try{const a=await CONFIG.reply(t);if(!isOpen())return;say(a);
+  if(!TTS||!window.SpeechSynthesisUtterance)return;
+  const u=new SpeechSynthesisUtterance(a);u.lang=CONFIG.lang;speaking=true;u.onend=u.onerror=()=>speaking=false;TTS.speak(u)}
+ catch{say('Không kết nối được với Tami. Hãy thử lại.')}}
+async function share(){try{await navigator.mediaDevices.getDisplayMedia({video:true});say('Đang chia sẻ màn hình.')}catch{say('Chưa chia sẻ được màn hình trên thiết bị này.')}}
+// Sóng ánh sáng: một đường mềm, màu toả lên trên và phản chiếu mờ bên dưới
+const cvs=[...document.querySelectorAll('canvas')],calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let level=0;
+(function draw(ms=0){const t=calm?0:ms/1000;boost*=.96;level+=(boost-level)*.08;
+ for(const c of cvs){const w=c.clientWidth,h=c.clientHeight;if(!w||!h||(c.closest('#sheet')&&!isOpen()))continue;
+  if(c.width!=w*2||c.height!=h*2){c.width=w*2;c.height=h*2}
+  const x=c.getContext('2d');x.setTransform(2,0,0,2,0,0);x.globalCompositeOperation='source-over';x.clearRect(0,0,w,h);
+  const amp=h*(.045+level*.085),Y=p=>{const u=p/w;return h*.66+amp*(Math.sin(u*7-t*2.2)*.8+Math.sin(u*3.5+t*1.4)*.6)*(.4+.6*Math.sin(Math.PI*u))};
+  const col=(p,top,bot,extra,stops)=>{const g=x.createLinearGradient(0,top,0,bot);stops.forEach((a,i)=>g.addColorStop(i/(stops.length-1),`rgba(0,0,0,${a})`));x.fillStyle=g;x.fillRect(p,top,2,bot-top+extra)};
+  for(let p=0;p<w;p+=2){const y=Y(p+1);col(p,y-h*.5,y,12,[0,.14,.48,1])}
+  x.globalCompositeOperation='destination-out';x.beginPath();x.moveTo(0,h);
+  for(let p=0;p<=w+2;p+=2)x.lineTo(p,Y(p));
+  x.lineTo(w,h);x.fillStyle='#000';x.fill();
+  x.globalCompositeOperation='source-over';
+  for(let p=0;p<w;p+=2){const y=Y(p+1);col(p,y,y+h*.28,0,[0,.24,.1,0])}
+  x.globalCompositeOperation='source-in';
+  const g=x.createLinearGradient(0,0,w,0);['#e5202e','#ff6a00','#ffc81f','#ff8a1f','#e5202e'].forEach((k,i)=>g.addColorStop(i/4,k));
+  x.fillStyle=g;x.fillRect(0,0,w,h)}
+ requestAnimationFrame(draw)})();
+
+// ===== QUYỀN MICRO + NHỚ GIỌNG (lưu trên máy) =====
+const droid=/Android/i.test(navigator.userAgent);
+let ac,an,stream,opening,timer,fr=[],vecs=[],env=[],voiced=0,quiet=0,gotSR=false,me=null;
+try{me=JSON.parse(localStorage.getItem('tami'))}catch{}
+function save(){try{me?localStorage.setItem('tami',JSON.stringify(me)):localStorage.removeItem('tami')}catch{}}
+function micOn(){ac?.resume();return opening=opening||(async()=>{try{
+  stream=await navigator.mediaDevices.getUserMedia({audio:true});
+  ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume();
+  an=ac.createAnalyser();an.fftSize=2048;an.smoothingTimeConstant=0;ac.createMediaStreamSource(stream).connect(an);
+  clearInterval(timer);timer=setInterval(sample,50);$('perm').textContent=''
+ }catch{opening=null;noMic()}})()}
+function micOff(){clearInterval(timer);stream?.getTracks().forEach(t=>t.stop());stream=opening=null}
+addEventListener('pointerdown',()=>ac?.resume());
+function sample(){if(speaking)return;
+ const b=new Float32Array(2048);an.getFloatTimeDomainData(b);
+ const rms=Math.sqrt(b.reduce((a,x)=>a+x*x,0)/2048);boost=Math.max(boost,Math.min(1,rms*9));
+ const f=rms>.012&&features(b);
+ if(f){fr.push({t:Date.now(),f,rms});if(fr.length>200)fr.shift()}
+ if(screen!=2||done)return;
+ if(f){voiced++;quiet=0}else quiet++;
+ if(!gotSR){[...$('phrase').children].slice(0,voiced/4|0).forEach(s=>s.className='on');if(voiced>=24&&quiet>=18)pass()}}
+// Đặc trưng giọng: cao độ + hình dạng phổ
+function features(b){const sr=ac.sampleRate;let best=0,lag=0;
+ for(let l=sr/400|0;l<=sr/70;l+=2){let s=0,p=0,q=0;for(let i=0;i<1024;i+=2){const x=b[i],y=b[i+l]||0;s+=x*y;p+=x*x;q+=y*y}
+  const c=s/Math.sqrt(p*q||1);if(c>best+.02){best=c;lag=l}}
+ if(best<.6)return null;
+ const d=new Float32Array(1024);an.getFloatFrequencyData(d);
+ const mel=h=>2595*Math.log10(1+h/700),a=mel(80),z=mel(5000),e=Array(20).fill(0),n=Array(20).fill(0);
+ d.forEach((v,i)=>{const k=Math.floor((mel(i*sr/2048)-a)/(z-a)*20);if(k>=0&&k<20){e[k]+=Math.max(v,-100);n[k]++}});
+ return{p:Math.log2(sr/lag),c:Array.from({length:12},(_,k)=>e.reduce((s,v,i)=>s+v/(n[i]||1)*Math.cos(Math.PI*(k+1)*(i+.5)/20),0)/20)}}
+const avg=l=>l.reduce((a,b)=>a+b,0)/l.length;
+const mean=l=>({p:avg(l.map(x=>x.p)),c:l[0].c.map((_,k)=>avg(l.map(x=>x.c[k])))});
+const vector=l=>l.length<8?null:mean(l.map(x=>x.f));
+const dist=(a,b)=>Math.hypot(...a.c.map((v,k)=>v-b.c[k]))+Math.abs(a.p-b.p)*8;
+function isMe(){if(!me?.only)return true;const v=vector(fr.filter(x=>Date.now()-x.t<4000));return!!v&&dist(v,me.v)<=me.thr}
+function enroll(){const l=vecs.filter(Boolean);
+ if(l.length<3){$('vmsg').textContent='Chưa lưu được giọng mới. Hãy cho phép micro và luyện lại.';return}
+ const v=mean(l),step=Math.ceil(env.length/60);
+ me={v,thr:Math.max(avg(l.map(x=>dist(x,v)))*1.8,5),env:env.filter((_,i)=>i%step==0),only:true};save();remember()}
+function remember(){const w=me?.env||[],m=Math.max(...w,.01);
+ $('mem').replaceChildren(...w.map(v=>{const i=document.createElement('i');i.style.height=4+v/m*44+'px';return i}));
+ $('vmsg').textContent=me?'Đã nhớ giọng của bạn. Đây là dạng sóng lúc luyện:':'Chưa lưu giọng nào.';
+ $('only').checked=!!me?.only;$('only').disabled=!me}
+function setOnly(v){me.only=v;save();v&&$('sw').checked?micOn():micOff()}
+function forget(){me=null;save();micOff();remember()}
+// Tự xin quyền micro khi mở trang
+remember();
+if(me){$('sw').checked=true;go(3);if(me.only)micOn();listen()}
+else micOn().then(()=>{if(screen!=2)micOff()});
+</script></body></html>
