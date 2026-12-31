@@ -914,7 +914,7 @@ function AuthAlert({ tone, text }: { tone: 'error' | 'success'; text: string }) 
   return (
     <p
       role={tone === 'error' ? 'alert' : 'status'}
-      className={`text-xs font-bold px-3.5 py-2.5 rounded-2xl border text-center ${
+      className={`text-xs font-bold px-3.5 py-2.5 rounded-2xl border text-center leading-relaxed break-words [overflow-wrap:anywhere] overflow-hidden max-w-full ${
         tone === 'error'
           ? 'text-red-300 bg-red-500/15 border-red-500/40'
           : 'text-amber-300 bg-amber-500/15 border-amber-500/40'

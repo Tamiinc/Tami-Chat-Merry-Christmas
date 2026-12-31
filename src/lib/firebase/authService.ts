@@ -25,7 +25,6 @@ import {
   query,
   where,
   limit,
-  deleteField,
   serverTimestamp,
 } from 'firebase/firestore';
 import { auth, db, OperationType, handleFirestoreError } from './config';
@@ -44,76 +43,6 @@ import type {
 
 const USERS_COLLECTION = 'users';
 const PUBLIC_PROFILES_COLLECTION = 'public_profiles';
-
-const ALLOWED_USER_DOC_KEYS = new Set([
-  'uid',
-  'name',
-  'displayName',
-  'username',
-  'email',
-  'bio',
-  'location',
-  'hometown',
-  'birthday',
-  'work',
-  'education',
-  'musicStatus',
-  'profilePrivacy',
-  'roleLabel',
-  'accountKind',
-  'category',
-  'website',
-  'publicContact',
-  'links',
-  'pinnedPostId',
-  'featuredJournalId',
-  'featuredEventId',
-  'featuredLink',
-  'importantNotice',
-  'businessAdmins',
-  'businessAdminUids',
-  'avatarUrl',
-  'coverUrl',
-  'customBackgroundUrl',
-  'avatarStoragePath',
-  'coverStoragePath',
-  'customBackgroundStoragePath',
-  'joinedAt',
-  'postsCount',
-  'followersCount',
-  'followingCount',
-  'showLastSeen',
-  'presencePrivacy',
-  'phone',
-  'showPhoneTo',
-  'allowEmailSearch',
-  'protectProfileMedia',
-  'searchName',
-  'searchUsername',
-  'verificationStatus',
-  'verificationType',
-  'verifiedAtMs',
-  'businessLegalName',
-  'verificationTokenJti',
-  'verificationRequestId',
-  'publicKeyJwk',
-  'account_id',
-  'account_status',
-  'deactivated_at',
-  'deletion_requested_at',
-  'deletion_scheduled_at',
-  'deletion_scheduled_atMs',
-  'deletion_completed_at',
-  'recovery_deadline',
-  'recovery_deadlineMs',
-  'email_verified',
-  'sessionRevokedAtMs',
-  'verifiedAuthTimes',
-  'updated_at',
-  'updatedAtMs',
-  'createdAt',
-  'updatedAt',
-]);
 
 export function sanitizeProfileHttpUrl(raw?: string | null): string | undefined {
   if (typeof raw !== 'string') return undefined;
@@ -547,7 +476,43 @@ export async function syncPublicProfileDoc(profile: UserProfile): Promise<void> 
  */
 export function getAuthErrorMessage(code: string, language: LanguageCode = 'vi'): string {
   const isVi = language === 'vi';
-  switch (code) {
+  const raw = String(code || '').trim();
+  const lower = raw.toLowerCase();
+
+  if (
+    lower.includes('permission-denied') ||
+    lower.includes('permission_denied') ||
+    lower.includes('missing or insufficient permissions')
+  ) {
+    return isVi
+      ? 'Chưa có đủ quyền truy cập dữ liệu tài khoản (Firestore). Vui lòng thử lại hoặc kiểm tra Firestore Rules.'
+      : 'Insufficient Firestore permissions to access your account profile. Please try again or check Firestore Rules.';
+  }
+
+  if (raw.startsWith('{') && raw.includes('"error"')) {
+    try {
+      const parsed = JSON.parse(raw);
+      const inner = String(parsed?.error || '').trim();
+      if (inner) {
+        const innerLower = inner.toLowerCase();
+        if (
+          innerLower.includes('permission') ||
+          innerLower.includes('insufficient')
+        ) {
+          return isVi
+            ? 'Chưa có đủ quyền truy cập dữ liệu tài khoản (Firestore). Vui lòng thử lại hoặc kiểm tra Firestore Rules.'
+            : 'Insufficient Firestore permissions to access your account profile. Please try again or check Firestore Rules.';
+        }
+        return isVi
+          ? `Không thể hoàn tất đăng nhập (${inner.slice(0, 120)}). Vui lòng thử lại.`
+          : `Could not complete sign-in (${inner.slice(0, 120)}). Please try again.`;
+      }
+    } catch {
+      // Fall through to generic handling
+    }
+  }
+
+  switch (raw) {
     case 'auth/invalid-email':
       return isVi ? 'Địa chỉ email không đúng định dạng.' : 'Invalid email address.';
     case 'auth/user-disabled':
@@ -587,10 +552,16 @@ export function getAuthErrorMessage(code: string, language: LanguageCode = 'vi')
       return isVi
         ? 'Tên miền chưa được thêm vào Authorized Domains trong Firebase Console.'
         : 'This domain is not in the Authorized Domains list in Firebase Console.';
-    default:
+    default: {
+      const safeLabel = raw.length > 100 ? `${raw.slice(0, 100)}…` : raw;
       return isVi
-        ? `Đã xảy ra lỗi xác thực (${code}). Vui lòng thử lại.`
-        : `Authentication error (${code}). Please try again.`;
+        ? safeLabel
+          ? `Đã xảy ra lỗi xác thực (${safeLabel}). Vui lòng thử lại.`
+          : 'Đã xảy ra lỗi xác thực. Vui lòng thử lại.'
+        : safeLabel
+          ? `Authentication error (${safeLabel}). Please try again.`
+          : 'Authentication error. Please try again.';
+    }
   }
 }
 
@@ -1344,21 +1315,28 @@ async function performUpsertUserProfile(
         patchPayload.presencePrivacy = updatedProfile.presencePrivacy;
       }
 
-      for (const existingKey of Object.keys(data)) {
-        if (!ALLOWED_USER_DOC_KEYS.has(existingKey)) {
-          patchPayload[existingKey] = deleteField();
-        }
-      }
-
+      // Never blindly delete unknown/server-managed fields (e.g. `aiPlan*`) during login,
+      // because Firestore rules strictly forbid clients from modifying protected server keys.
       if (Object.keys(patchPayload).length > 0) {
         patchPayload.updatedAt = serverTimestamp();
         try {
           await updateDoc(docRef, patchPayload);
         } catch (err: any) {
-          if (err?.code === 'permission-denied' && 'protectProfileMedia' in patchPayload) {
-            const { protectProfileMedia: _omit, ...fallbackPatch } = patchPayload;
-            if (Object.keys(fallbackPatch).length > 1) {
-              await updateDoc(docRef, fallbackPatch);
+          if (err?.code === 'permission-denied') {
+            const strippedPatch = stripLegacyDisallowedProfileKeys(patchPayload);
+            try {
+              if (Object.keys(strippedPatch).length > 1) {
+                await updateDoc(docRef, strippedPatch);
+              }
+            } catch (retryErr: any) {
+              if (retryErr?.code === 'permission-denied') {
+                console.warn(
+                  '[Firestore Profile Backfill Warning]: Bỏ qua cập nhật metadata khi đăng nhập do thiếu quyền ghi.',
+                  retryErr
+                );
+              } else {
+                throw retryErr;
+              }
             }
           } else {
             throw err;
@@ -1369,8 +1347,7 @@ async function performUpsertUserProfile(
       try {
         await syncPublicProfileDoc(updatedProfile);
       } catch (syncErr: any) {
-        console.error('[Firestore Public Profile Sync Error]:', syncErr);
-        handleFirestoreError(syncErr, OperationType.WRITE, `${PUBLIC_PROFILES_COLLECTION}/${user.uid}`);
+        console.warn('[Firestore Public Profile Sync Warning]:', syncErr);
       }
       return updatedProfile;
     } else {
@@ -1425,8 +1402,37 @@ async function performUpsertUserProfile(
         await setDoc(docRef, initialDocPayload);
       } catch (err: any) {
         if (err?.code === 'permission-denied') {
-          const { protectProfileMedia: _omit, ...fallbackDoc } = initialDocPayload;
-          await setDoc(docRef, fallbackDoc);
+          const strippedDoc = stripLegacyDisallowedProfileKeys(initialDocPayload);
+          try {
+            await setDoc(docRef, strippedDoc);
+          } catch (retryErr: any) {
+            if (retryErr?.code === 'permission-denied') {
+              const minimalCoreDoc: Record<string, any> = {
+                uid: user.uid,
+                name: newProfile.name,
+                displayName: newProfile.name,
+                username: newProfile.username,
+                email: newProfile.email,
+                bio: newProfile.bio,
+                location: newProfile.location,
+                roleLabel: 'Thành viên',
+                avatarUrl: newProfile.avatarUrl || null,
+                coverUrl: newProfile.coverUrl || null,
+                joinedAt: newProfile.joinedAt,
+                postsCount: 0,
+                followersCount: 0,
+                followingCount: 0,
+                showLastSeen: Boolean(newProfile.showLastSeen),
+                searchName: normalizeSearchText(newProfile.name),
+                searchUsername: newProfile.username,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+              };
+              await setDoc(docRef, minimalCoreDoc);
+            } else {
+              throw retryErr;
+            }
+          }
         } else {
           throw err;
         }
@@ -1435,8 +1441,7 @@ async function performUpsertUserProfile(
       try {
         await syncPublicProfileDoc(newProfile);
       } catch (syncErr: any) {
-        console.error('[Firestore Public Profile Sync Error]:', syncErr);
-        handleFirestoreError(syncErr, OperationType.WRITE, `${PUBLIC_PROFILES_COLLECTION}/${user.uid}`);
+        console.warn('[Firestore Public Profile Sync Warning]:', syncErr);
       }
       return newProfile;
     }
@@ -1532,11 +1537,6 @@ export async function updateUserProfile(uid: string, patch: MutableProfilePatch)
     const cleanPatch: Record<string, any> = {
       updatedAt: serverTimestamp(),
     };
-    for (const existingKey of Object.keys(existingData)) {
-      if (!ALLOWED_USER_DOC_KEYS.has(existingKey)) {
-        cleanPatch[existingKey] = deleteField();
-      }
-    }
     if (patch.name !== undefined) {
       cleanPatch.name = clampName(patch.name);
       cleanPatch.displayName = cleanPatch.name;

@@ -1072,20 +1072,23 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           } catch (err: any) {
             if (!mounted || seq !== authSyncSeq) return;
             const rawMsg = String(err?.message || err?.code || 'Lỗi tải hồ sơ tài khoản.');
+            const lowerRaw = rawMsg.toLowerCase();
             console.error('[Firebase Auth state sync error]:', err);
             const isPerm =
               err?.code === 'permission-denied' ||
-              rawMsg.includes('PERMISSION_DENIED') ||
-              rawMsg.includes('permission-denied') ||
-              rawMsg.includes('Missing or insufficient permissions');
+              lowerRaw.includes('permission_denied') ||
+              lowerRaw.includes('permission-denied') ||
+              lowerRaw.includes('missing or insufficient permissions');
             setIsAuthenticated(false);
             isAuthenticatedRef.current = false;
             setCurrentUser(defaultProfile);
             setIsAuthLoading(false);
             pushToast(
               isPerm
-                ? 'Không thể tải hồ sơ do thiếu quyền truy cập Firestore (Missing or insufficient permissions).'
-                : `Không thể khởi tạo phiên tài khoản: ${rawMsg}`,
+                ? 'Không thể tải hồ sơ do thiếu quyền truy cập Firestore. Vui lòng thử lại hoặc kiểm tra Firestore Rules.'
+                : rawMsg.trim().startsWith('{')
+                  ? 'Không thể khởi tạo phiên tài khoản. Vui lòng thử lại.'
+                  : `Không thể khởi tạo phiên tài khoản: ${rawMsg.slice(0, 140)}`,
               'error'
             );
           }
