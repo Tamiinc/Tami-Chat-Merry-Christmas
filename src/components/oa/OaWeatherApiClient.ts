@@ -6,6 +6,7 @@ import type {
   OaSchedule,
   OaSystemSettings,
   OaTemplate,
+  OaUserLocation,
   OaUserNotificationConsent,
   OaWeatherBootstrap,
 } from '@/lib/shared/oaWeatherTypes';
@@ -51,7 +52,7 @@ export const oaWeatherApi = {
       oaId ? { oaId } : undefined
     ),
 
-  saveOa: (payload: Partial<OaAccount> & { name: string }) =>
+  saveOa: (payload: Partial<OaAccount> & { name: string; clearAvatar?: boolean }) =>
     requestOaWeather<{ ok: true; oa: OaAccount }>('oa_save', 'POST', payload),
 
   deleteOa: (id: string) => requestOaWeather<{ ok: true }>('oa_delete', 'POST', { id }),
@@ -113,6 +114,19 @@ export const oaWeatherApi = {
 
   saveMyConsent: (payload: Partial<OaUserNotificationConsent>) =>
     requestOaWeather<{ ok: true; consent: OaUserNotificationConsent }>('my_consent_save', 'POST', payload),
+
+  saveMyLocation: (payload: {
+    latitude: number;
+    longitude: number;
+    locationName?: string;
+    source?: 'gps' | 'manual';
+  }) =>
+    requestOaWeather<{
+      ok: true;
+      location: OaUserLocation;
+      consent: OaUserNotificationConsent;
+      message: string;
+    }>('my_location_save', 'POST', payload),
 
   trackEvent: async (payload: {
     oaId: string;

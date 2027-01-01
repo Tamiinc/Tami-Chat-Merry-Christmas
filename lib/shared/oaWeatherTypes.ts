@@ -203,10 +203,20 @@ export interface OaSystemSettings {
   updatedAtMs: number;
 }
 
+export interface OaUserLocation {
+  latitude: number;
+  longitude: number;
+  locationName: string;
+  region?: string;
+  source: 'gps' | 'manual';
+  updatedAtMs: number;
+}
+
 export interface OaUserNotificationConsent {
   enabled: boolean;
   categories: Record<OaApiCategory, boolean>;
   mutedOaIds: string[];
+  location?: OaUserLocation;
   updatedAtMs: number;
 }
 
@@ -247,6 +257,7 @@ export interface OaWeatherBootstrap {
   settings: OaSystemSettings;
   auditLogs: OaAuditLog[];
   eligibleRecipientCount: number;
+  locatedRecipientCount: number;
   userConsent: OaUserNotificationConsent;
   storageMode: 'firestore' | 'local_preview';
   cronConfigured: boolean;
@@ -340,6 +351,38 @@ export function sanitizeAccentColor(raw?: string): string {
   if (/^#[0-9a-f]{6}$/i.test(value)) return value;
   return '#2563EB';
 }
+
+export function sanitizeOaAvatarUrl(raw?: string): string | null {
+  const value = String(raw || '').trim();
+  if (!value) return null;
+  if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(value)) {
+    // Cap base64 image data URLs (~450KB chars) to keep Firestore documents fast and safe
+    if (value.length > 450_000) return null;
+    return value;
+  }
+  return sanitizeOaActionUrl('url', value);
+}
+
+export const VIETNAM_WEATHER_REGIONS: Array<{ name: string; latitude: number; longitude: number }> = [
+  { name: 'TP. Hồ Chí Minh', latitude: 10.8231, longitude: 106.6297 },
+  { name: 'Hà Nội', latitude: 21.0285, longitude: 105.8542 },
+  { name: 'Đà Nẵng', latitude: 16.0544, longitude: 108.2022 },
+  { name: 'Cần Thơ', latitude: 10.0452, longitude: 105.7469 },
+  { name: 'Hải Phòng', latitude: 20.8449, longitude: 106.6881 },
+  { name: 'Huế', latitude: 16.4637, longitude: 107.5909 },
+  { name: 'Nha Trang', latitude: 12.2388, longitude: 109.1967 },
+  { name: 'Đà Lạt', latitude: 11.9404, longitude: 108.4583 },
+  { name: 'Vũng Tàu', latitude: 10.346, longitude: 107.0843 },
+  { name: 'Buôn Ma Thuột', latitude: 12.6667, longitude: 108.05 },
+  { name: 'Vinh', latitude: 18.6796, longitude: 105.6813 },
+  { name: 'Quy Nhơn', latitude: 13.783, longitude: 109.2197 },
+  { name: 'Phan Thiết', latitude: 10.9289, longitude: 108.1021 },
+  { name: 'Hạ Long', latitude: 20.9599, longitude: 107.0425 },
+  { name: 'Biên Hòa', latitude: 10.946, longitude: 106.823 },
+  { name: 'Thủ Dầu Một', latitude: 10.9805, longitude: 106.6519 },
+  { name: 'Long Xuyên', latitude: 10.3864, longitude: 105.4352 },
+  { name: 'Cà Mau', latitude: 9.1768, longitude: 105.1524 },
+];
 
 export function extractJsonPathValue(input: unknown, pathExpr?: string): string {
   if (!pathExpr || !pathExpr.trim()) return '';

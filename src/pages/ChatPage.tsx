@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { ImageStagingModal, StagingImageItem } from '@/src/components/chat/ImageStagingModal';
 import { OaRichMessageCard } from '@/src/components/chat/OaRichMessageCard';
+import { OaWeatherLocationBar } from '@/src/components/oa/OaWeatherLocationBar';
 import { processImageByQuality } from '@/src/lib/media/imageQualityProcessor';
 import { ImageUploadQuality } from '@/src/types/tami';
 import {
@@ -3702,6 +3703,19 @@ export function ChatPage() {
                       Tin nhắn tự xóa đang bật ({formatDisappearingTimerLabel(activeConversation.disappearingSeconds)}) · Nhấn để đổi
                     </span>
                   </button>
+                )}
+
+              {/* OA Weather Location Bar (lets users share exact GPS/region for personalized forecasts) */}
+              {!isActiveBlocked &&
+                (activeConversation.id.startsWith('oa_tami_weather') ||
+                  (activeConversation.isOfficialAccount && activeConversation.oaCategory === 'weather')) && (
+                  <div className="shrink-0 relative z-10">
+                    <OaWeatherLocationBar
+                      compact
+                      variant="chat"
+                      onNotify={(msg, type) => pushToast(msg, type)}
+                    />
+                  </div>
                 )}
 
               {/* Pinned Messages Banner */}

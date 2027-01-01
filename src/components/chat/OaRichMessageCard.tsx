@@ -39,6 +39,7 @@ export function OaRichMessageCard({
   onNavigateInternal,
 }: OaRichMessageCardProps) {
   const [coverFailed, setCoverFailed] = useState(false);
+  const [avatarFailed, setAvatarFailed] = useState(false);
   const trackedOpenRef = useRef(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const accent = sanitizeAccentColor(card.accentColor);
@@ -47,6 +48,10 @@ export function OaRichMessageCard({
   useEffect(() => {
     setCoverFailed(false);
   }, [card.coverUrl]);
+
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [card.oaAvatarUrl]);
 
   useEffect(() => {
     if (preview || trackedOpenRef.current || !rootRef.current) return;
@@ -144,8 +149,24 @@ export function OaRichMessageCard({
 
       {/* Card Body */}
       <div className="p-4 space-y-3 min-w-0">
-        {/* OA Header Metadata (unboxed text) */}
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-neutral-500 dark:text-neutral-400">
+        {/* OA Header Metadata */}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-neutral-500 dark:text-neutral-400">
+          {card.oaAvatarUrl && !avatarFailed ? (
+            <img
+              src={card.oaAvatarUrl}
+              alt={card.oaName}
+              referrerPolicy="no-referrer"
+              onError={() => setAvatarFailed(true)}
+              className="w-6 h-6 rounded-full object-cover border border-neutral-200 dark:border-neutral-700 shrink-0"
+            />
+          ) : (
+            <span
+              className="w-6 h-6 rounded-full inline-flex items-center justify-center text-white shrink-0"
+              style={{ backgroundColor: accent }}
+            >
+              <CategoryIcon className="w-3.5 h-3.5" />
+            </span>
+          )}
           <span className="font-semibold text-neutral-700 dark:text-neutral-200 break-words">
             {card.oaName}
           </span>

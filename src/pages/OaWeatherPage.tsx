@@ -21,6 +21,9 @@ import {
   FlaskConical,
   Search,
   ShieldCheck,
+  Upload,
+  X,
+  CloudSun,
 } from 'lucide-react';
 import {
   OA_WEATHER_DEFAULT_TIMEZONE,
@@ -47,6 +50,7 @@ import { oaWeatherApi } from '@/src/components/oa/OaWeatherApiClient';
 import { OaRichMessageCard } from '@/src/components/chat/OaRichMessageCard';
 import { OaWeatherAnalyticsChart } from '@/src/components/oa/OaWeatherAnalyticsChart';
 import { OaWeatherConfirmDialog } from '@/src/components/oa/OaWeatherConfirmDialog';
+import { OaWeatherLocationBar } from '@/src/components/oa/OaWeatherLocationBar';
 import { useAppState } from '@/src/context/AppStateContext';
 
 type OaSectionId =
@@ -190,6 +194,7 @@ export function OaWeatherPage() {
   const [oaCategory, setOaCategory] = useState<OaApiCategory>('weather');
   const [oaAccent, setOaAccent] = useState('#2563EB');
   const [oaAvatarUrl, setOaAvatarUrl] = useState('');
+  const [oaClearAvatar, setOaClearAvatar] = useState(false);
   const [oaCoverUrl, setOaCoverUrl] = useState('');
   const [oaOwnerEmail, setOaOwnerEmail] = useState('');
   const [oaStatus, setOaStatus] = useState<'active' | 'paused'>('active');
@@ -450,6 +455,51 @@ export function OaWeatherPage() {
     }
   };
 
+  const handleAvatarFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!/^image\/(png|jpeg|jpg|webp|gif)$/i.test(file.type)) {
+      pushToast('Chỉ hỗ trợ ảnh PNG, JPG, WEBP hoặc GIF.', 'error');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxSize = 256;
+        const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+        const width = Math.max(1, Math.round(img.width * scale));
+        const height = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          pushToast('Không thể xử lý ảnh đại diện.', 'error');
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        const dataUrl = canvas.toDataURL('image/webp', 0.86);
+        const finalUrl =
+          dataUrl.startsWith('data:image/webp') && dataUrl.length < 400_000
+            ? dataUrl
+            : canvas.toDataURL('image/jpeg', 0.84);
+        if (finalUrl.length > 420_000) {
+          pushToast('Ảnh quá lớn sau khi nén. Vui lòng chọn ảnh nhỏ hơn.', 'error');
+          return;
+        }
+        setOaAvatarUrl(finalUrl);
+        setOaClearAvatar(false);
+        pushToast('Đã chọn ảnh đại diện mới. Nhấn "Lưu thay đổi" để cập nhật.', 'info');
+      };
+      img.onerror = () => pushToast('Không thể đọc tệp ảnh.', 'error');
+      img.src = String(reader.result || '');
+    };
+    reader.onerror = () => pushToast('Không thể đọc tệp ảnh.', 'error');
+    reader.readAsDataURL(file);
+  };
+
   const handleSaveOa = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -460,7 +510,8 @@ export function OaWeatherPage() {
         description: oaDesc.trim(),
         category: oaCategory,
         accentColor: oaAccent,
-        avatarUrl: oaAvatarUrl.trim() || undefined,
+        avatarUrl: oaClearAvatar ? undefined : oaAvatarUrl.trim() || undefined,
+        clearAvatar: oaClearAvatar,
         coverUrl: oaCoverUrl.trim() || undefined,
         ownerEmail: data?.isSystemAdmin && oaOwnerEmail.trim() ? oaOwnerEmail.trim() : undefined,
         status: oaStatus,
@@ -469,7 +520,9 @@ export function OaWeatherPage() {
       setOaName('');
       setOaDesc('');
       setOaOwnerEmail('');
-      pushToast('Đã lưu tài khoản OA.', 'success');
+      setOaAvatarUrl('');
+      setOaClearAvatar(false);
+      pushToast('Đã lưu tài khoản OA và ảnh đại diện.', 'success');
       await loadBootstrap(selectedOaId);
     } catch (err: any) {
       pushToast(err?.message || 'Không thể lưu tài khoản OA.', 'error');
@@ -679,7 +732,10 @@ export function OaWeatherPage() {
                   { label: 'Tổng thông báo đã gửi', value: data.stats.totalSent },
                   { label: 'Gửi thành công', value: data.stats.totalSuccess },
                   { label: 'Lượt mở thẻ', value: `${data.stats.totalOpens} (${data.stats.openRate}%)` },
-                  { label: 'Người nhận đủ điều kiện', value: data.eligibleRecipientCount },
+                  {
+                    label: 'Người nhận / Đã có vị trí',
+                    value: `${data.eligibleRecipientCount} / ${data.locatedRecipientCount ?? 0}`,
+                  },
                 ].map((kpi) => (
                   <div
                     key={kpi.label}
@@ -789,23 +845,48 @@ export function OaWeatherPage() {
               <div className="space-y-4 min-w-0">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-base font-semibold">Danh sách kết nối API ({data.apis.length})</h2>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingApiId(null);
-                      setApiName('Open-Meteo Thời tiết');
-                      setApiCategory('weather');
-                      setApiEndpoint(
-                        'https://api.open-meteo.com/v1/forecast?latitude=10.8231&longitude=106.6297&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&daily=precipitation_probability_max,temperature_2m_max,temperature_2m_min&timezone=Asia%2FHo_Chi_Minh&forecast_days=1'
-                      );
-                      setApiMethod('GET');
-                      setApiKeyInput('');
-                    }}
-                    className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
-                  >
-                    Dùng mẫu Open-Meteo
-                  </button>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingApiId(null);
+                        setApiName('Open-Meteo Thời tiết (Miễn phí)');
+                        setApiCategory('weather');
+                        setApiEndpoint(
+                          'https://api.open-meteo.com/v1/forecast?latitude=10.8231&longitude=106.6297&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&daily=precipitation_probability_max,temperature_2m_max,temperature_2m_min&timezone=Asia%2FHo_Chi_Minh&forecast_days=1'
+                        );
+                        setApiMethod('GET');
+                        setApiKeyPlacement('query');
+                        setApiKeyParamName('apikey');
+                        setApiKeyInput('');
+                      }}
+                      className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                    >
+                      Mẫu Open-Meteo (miễn phí)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingApiId(null);
+                        setApiName('Open-Meteo Thời tiết (Có API Key)');
+                        setApiCategory('weather');
+                        setApiEndpoint(
+                          'https://customer-api.open-meteo.com/v1/forecast?latitude=10.8231&longitude=106.6297&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&daily=precipitation_probability_max,temperature_2m_max,temperature_2m_min&timezone=Asia%2FHo_Chi_Minh&forecast_days=1'
+                        );
+                        setApiMethod('GET');
+                        setApiKeyPlacement('query');
+                        setApiKeyParamName('apikey');
+                        setApiKeyInput('');
+                      }}
+                      className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                    >
+                      Mẫu Open-Meteo (API Key)
+                    </button>
+                  </div>
                 </div>
+                <p className="text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed">
+                  Khi gửi bản tin thời tiết, máy chủ sẽ tự động thay tọa độ <span className="font-mono">latitude</span> / <span className="font-mono">longitude</span> theo vị trí từng người dùng lưu trong cơ sở dữ liệu (gom nhóm theo vùng để gọi Open-Meteo nhanh và chính xác).
+                </p>
 
                 {data.apis.length === 0 ? (
                   <p className="text-sm text-neutral-500 dark:text-neutral-400 p-6 border border-dashed border-neutral-300 dark:border-neutral-800 rounded-xl text-center">
@@ -1446,13 +1527,30 @@ export function OaWeatherPage() {
                 <h2 className="text-base font-semibold">Danh sách tài khoản OA ({data.oaAccounts.length})</h2>
                 {data.oaAccounts.map((oa) => (
                   <div key={oa.id} className="p-4 rounded-xl border border-neutral-200 dark:border-neutral-800 space-y-2.5 min-w-0">
-                    <div className="flex items-start justify-between gap-2 min-w-0">
-                      <div className="min-w-0">
-                        <h3 className="text-sm font-semibold break-words">{oa.name}</h3>
-                        <p className="text-xs text-neutral-500 dark:text-neutral-400 break-words">
-                          {CATEGORY_LABELS[oa.category]} · {oa.status === 'active' ? 'Đang hoạt động' : 'Tạm dừng'}
-                          {oa.ownerEmail ? ` · ${oa.ownerEmail}` : ''}
-                        </p>
+                    <div className="flex items-start justify-between gap-3 min-w-0">
+                      <div className="flex items-center gap-3 min-w-0">
+                        {oa.avatarUrl ? (
+                          <img
+                            src={oa.avatarUrl}
+                            alt={oa.name}
+                            referrerPolicy="no-referrer"
+                            className="w-11 h-11 rounded-full object-cover border border-neutral-200 dark:border-neutral-700 shrink-0"
+                          />
+                        ) : (
+                          <span
+                            className="w-11 h-11 rounded-full inline-flex items-center justify-center text-white shrink-0"
+                            style={{ backgroundColor: oa.accentColor || '#2563EB' }}
+                          >
+                            <CloudSun className="w-5 h-5" />
+                          </span>
+                        )}
+                        <div className="min-w-0">
+                          <h3 className="text-sm font-semibold break-words">{oa.name}</h3>
+                          <p className="text-xs text-neutral-500 dark:text-neutral-400 break-words">
+                            {CATEGORY_LABELS[oa.category]} · {oa.status === 'active' ? 'Đang hoạt động' : 'Tạm dừng'}
+                            {oa.ownerEmail ? ` · ${oa.ownerEmail}` : ''}
+                          </p>
+                        </div>
                       </div>
                     </div>
                     {oa.description && (
@@ -1481,13 +1579,14 @@ export function OaWeatherPage() {
                           setOaCategory(oa.category);
                           setOaAccent(oa.accentColor);
                           setOaAvatarUrl(oa.avatarUrl || '');
+                          setOaClearAvatar(false);
                           setOaCoverUrl(oa.coverUrl || '');
                           setOaOwnerEmail(oa.ownerEmail || '');
                           setOaStatus(oa.status);
                         }}
                         className={BTN_SECONDARY}
                       >
-                        Sửa
+                        Sửa / Đổi ảnh đại diện
                       </button>
                       {data.isSystemAdmin && oa.id !== 'tami_weather_official' && (
                         <button
@@ -1542,14 +1641,69 @@ export function OaWeatherPage() {
                     </select>
                   </div>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-medium text-neutral-600 dark:text-neutral-400">Ảnh đại diện (URL)</label>
-                    <input value={oaAvatarUrl} onChange={(e) => setOaAvatarUrl(e.target.value)} placeholder="https://..." className={INPUT_CLS} />
+                <div className="space-y-3 p-3.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50/70 dark:bg-neutral-900/50">
+                  <label className="text-xs font-medium text-neutral-600 dark:text-neutral-400 block">
+                    Ảnh đại diện / Logo tài khoản OA
+                  </label>
+                  <div className="flex flex-wrap items-center gap-3">
+                    {oaAvatarUrl && !oaClearAvatar ? (
+                      <img
+                        src={oaAvatarUrl}
+                        alt={oaName || 'Avatar OA'}
+                        referrerPolicy="no-referrer"
+                        className="w-14 h-14 rounded-full object-cover border border-neutral-300 dark:border-neutral-700 shrink-0"
+                      />
+                    ) : (
+                      <span
+                        className="w-14 h-14 rounded-full inline-flex items-center justify-center text-white shrink-0"
+                        style={{ backgroundColor: oaAccent || '#2563EB' }}
+                      >
+                        <CloudSun className="w-6 h-6" />
+                      </span>
+                    )}
+                    <div className="flex flex-wrap gap-2">
+                      <label className={`${BTN_SECONDARY} cursor-pointer`}>
+                        <Upload className="w-4 h-4" />
+                        <span>Tải ảnh từ máy</span>
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/gif"
+                          className="hidden"
+                          onChange={handleAvatarFileChange}
+                        />
+                      </label>
+                      {(oaAvatarUrl && !oaClearAvatar) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOaAvatarUrl('');
+                            setOaClearAvatar(true);
+                          }}
+                          className={BTN_SECONDARY}
+                        >
+                          <X className="w-4 h-4" />
+                          <span>Xóa ảnh</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-medium text-neutral-600 dark:text-neutral-400">Màu nhấn</label>
-                    <input value={oaAccent} onChange={(e) => setOaAccent(e.target.value)} className={`${INPUT_CLS} font-mono`} />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-medium text-neutral-600 dark:text-neutral-400">Hoặc dán link ảnh (HTTPS)</label>
+                      <input
+                        value={oaAvatarUrl.startsWith('data:') ? '' : oaAvatarUrl}
+                        onChange={(e) => {
+                          setOaAvatarUrl(e.target.value);
+                          setOaClearAvatar(false);
+                        }}
+                        placeholder={oaAvatarUrl.startsWith('data:') ? 'Đang dùng ảnh tải từ máy' : 'https://...'}
+                        className={INPUT_CLS}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-medium text-neutral-600 dark:text-neutral-400">Màu nhấn</label>
+                      <input value={oaAccent} onChange={(e) => setOaAccent(e.target.value)} className={`${INPUT_CLS} font-mono`} />
+                    </div>
                   </div>
                 </div>
                 {data.isSystemAdmin && (
@@ -1563,7 +1717,17 @@ export function OaWeatherPage() {
                     {editingOaId ? 'Lưu thay đổi' : 'Tạo tài khoản OA'}
                   </button>
                   {editingOaId && (
-                    <button type="button" onClick={() => { setEditingOaId(null); setOaName(''); setOaDesc(''); }} className={BTN_SECONDARY}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingOaId(null);
+                        setOaName('');
+                        setOaDesc('');
+                        setOaAvatarUrl('');
+                        setOaClearAvatar(false);
+                      }}
+                      className={BTN_SECONDARY}
+                    >
                       Hủy
                     </button>
                   )}
@@ -1692,6 +1856,17 @@ export function OaWeatherPage() {
                         />
                       </label>
                     ))}
+                  </div>
+                  <div className="pt-3 border-t border-neutral-200 dark:border-neutral-800 space-y-2">
+                    <p className="text-xs font-medium text-neutral-600 dark:text-neutral-400">
+                      Vị trí nhận dự báo thời tiết chính xác của bạn
+                    </p>
+                    <OaWeatherLocationBar
+                      variant="panel"
+                      initialLocation={userConsent.location}
+                      onUpdated={(loc) => setUserConsent({ ...userConsent, location: loc })}
+                      onNotify={(msg, type) => pushToast(msg, type)}
+                    />
                   </div>
                 </div>
               )}

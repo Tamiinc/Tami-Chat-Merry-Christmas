@@ -12,6 +12,7 @@ import {
   renderTemplateString,
   sanitizeAccentColor,
   sanitizeOaActionUrl,
+  sanitizeOaAvatarUrl,
   wmoWeatherCodeToVietnamese,
   type OaAccount,
   type OaAnalyticsSeriesPoint,
@@ -31,6 +32,7 @@ import {
   type OaStatsSummary,
   type OaSystemSettings,
   type OaTemplate,
+  type OaUserLocation,
   type OaUserNotificationConsent,
 } from '../shared/oaWeatherTypes.js';
 import {
@@ -527,9 +529,113 @@ function extractNormalizedVariables(
   return vars;
 }
 
+function sanitizeUserLocationInput(raw: any): OaUserLocation | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const lat = Number(raw.latitude);
+  const lon = Number(raw.longitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return undefined;
+  if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return undefined;
+  const locationName = String(raw.locationName || '').trim().slice(0, 120);
+  const region = raw.region ? String(raw.region).trim().slice(0, 80) : undefined;
+  const source: 'gps' | 'manual' = raw.source === 'gps' ? 'gps' : 'manual';
+  return {
+    latitude: Number(lat.toFixed(5)),
+    longitude: Number(lon.toFixed(5)),
+    locationName: locationName || `${lat.toFixed(2)}, ${lon.toFixed(2)}`,
+    region,
+    source,
+    updatedAtMs: Number(raw.updatedAtMs) || Date.now(),
+  };
+}
+
+async function reverseGeocodeLocationName(lat: number, lon: number): Promise<string> {
+  const fallback = `${lat.toFixed(2)}, ${lon.toFixed(2)}`;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 4_500);
+  try {
+    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(
+      String(lat)
+    )}&lon=${encodeURIComponent(String(lon))}&accept-language=vi&zoom=12`;
+    const res = await fetch(url, {
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': 'TamiChat-OA-Weather/1.0',
+      },
+      signal: controller.signal,
+    });
+    if (!res.ok) return fallback;
+    const data: any = await res.json();
+    const addr = data?.address || {};
+    const primary =
+      addr.city_district ||
+      addr.district ||
+      addr.suburb ||
+      addr.town ||
+      addr.city ||
+      addr.county ||
+      addr.state;
+    const secondary = addr.city || addr.state || addr.province;
+    if (primary && secondary && primary !== secondary) {
+      return `${primary}, ${secondary}`.slice(0, 100);
+    }
+    if (primary) return String(primary).slice(0, 100);
+    if (data?.name) return String(data.name).slice(0, 100);
+    return fallback;
+  } catch {
+    return fallback;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+async function loadConsentFromFirestoreOptional(
+  uid: string,
+  token: string | null
+): Promise<OaUserNotificationConsent | null> {
+  if (!token || !uid) return null;
+  const snap = await firestoreGetDoc(
+    `users/${encodeURIComponent(uid)}/private_settings/oa_notifications`,
+    token
+  ).catch(() => null);
+  if (!snap?.exists || !snap.data) return null;
+  const location = sanitizeUserLocationInput(snap.data.location);
+  return {
+    enabled: snap.data.enabled !== false,
+    categories: {
+      ...DEFAULT_OA_USER_CONSENT.categories,
+      ...(snap.data.categories || {}),
+    },
+    mutedOaIds: Array.isArray(snap.data.mutedOaIds) ? snap.data.mutedOaIds : [],
+    ...(location ? { location } : {}),
+    updatedAtMs: Number(snap.data.updatedAtMs || 0),
+  };
+}
+
+async function saveConsentToFirestoreOptional(
+  uid: string,
+  consent: OaUserNotificationConsent,
+  token: string | null
+): Promise<void> {
+  if (!token || !uid) return;
+  await firestoreSetDoc(
+    `users/${encodeURIComponent(uid)}/private_settings/oa_notifications`,
+    {
+      enabled: consent.enabled,
+      categories: consent.categories,
+      mutedOaIds: consent.mutedOaIds,
+      ...(consent.location ? { location: consent.location } : {}),
+      updatedAtMs: consent.updatedAtMs,
+    },
+    token
+  ).catch((err) => {
+    console.warn('[OA Weather] Failed to save user OA consent/location:', (err as Error)?.message);
+  });
+}
+
 async function fetchExternalApiData(
   state: OaStoreState,
-  apiId: string
+  apiId: string,
+  locationOverride?: OaUserLocation
 ): Promise<{
   ok: boolean;
   variables: Record<string, string>;
@@ -548,9 +654,16 @@ async function fetchExternalApiData(
     };
   }
 
+  let effectiveEndpoint = api.endpoint;
+  if (locationOverride && api.category === 'weather') {
+    effectiveEndpoint = effectiveEndpoint
+      .replace(/\{\{\s*latitude\s*\}\}/gi, encodeURIComponent(String(locationOverride.latitude)))
+      .replace(/\{\{\s*longitude\s*\}\}/gi, encodeURIComponent(String(locationOverride.longitude)));
+  }
+
   let parsedUrl: URL;
   try {
-    parsedUrl = validateExternalEndpointUrl(api.endpoint);
+    parsedUrl = validateExternalEndpointUrl(effectiveEndpoint);
   } catch (err: any) {
     return {
       ok: false,
@@ -559,6 +672,29 @@ async function fetchExternalApiData(
       sourceName: api.name,
       error: `URL API không hợp lệ hoặc bị chặn bảo mật (${err?.message || 'INVALID_URL'}).`,
     };
+  }
+
+  const isOpenMeteo = parsedUrl.hostname.toLowerCase().endsWith('open-meteo.com');
+  if (locationOverride && api.category === 'weather') {
+    if (isOpenMeteo || parsedUrl.searchParams.has('latitude') || parsedUrl.searchParams.has('longitude')) {
+      parsedUrl.searchParams.set('latitude', String(locationOverride.latitude));
+      parsedUrl.searchParams.set('longitude', String(locationOverride.longitude));
+    }
+    if (isOpenMeteo && !parsedUrl.searchParams.has('current')) {
+      parsedUrl.searchParams.set(
+        'current',
+        'temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m'
+      );
+    }
+    if (isOpenMeteo && !parsedUrl.searchParams.has('daily')) {
+      parsedUrl.searchParams.set(
+        'daily',
+        'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max'
+      );
+    }
+    if (isOpenMeteo && !parsedUrl.searchParams.has('timezone')) {
+      parsedUrl.searchParams.set('timezone', state.settings.timezone || OA_WEATHER_DEFAULT_TIMEZONE);
+    }
   }
 
   const secret = state.secrets[api.id];
@@ -580,7 +716,13 @@ async function fetchExternalApiData(
   };
 
   if (plainApiKey) {
-    if (api.apiKeyPlacement === 'query') {
+    // Open-Meteo commercial API expects ?apikey=... query parameter
+    if (isOpenMeteo && (api.apiKeyPlacement === 'query' || api.apiKeyParamName === 'x-api-key')) {
+      parsedUrl.searchParams.set(
+        api.apiKeyParamName && api.apiKeyParamName !== 'x-api-key' ? api.apiKeyParamName : 'apikey',
+        plainApiKey
+      );
+    } else if (api.apiKeyPlacement === 'query') {
       parsedUrl.searchParams.set(api.apiKeyParamName || 'apikey', plainApiKey);
     } else if (api.apiKeyPlacement === 'bearer') {
       headers.Authorization = `Bearer ${plainApiKey}`;
@@ -624,6 +766,9 @@ async function fetchExternalApiData(
       };
     }
     const variables = extractNormalizedVariables(json, api.category, api.jsonMap || {}, state.settings);
+    if (locationOverride?.locationName) {
+      variables.location = locationOverride.locationName;
+    }
     return {
       ok: true,
       variables,
@@ -722,10 +867,15 @@ function getScheduleNextLabel(schedule: OaSchedule): string {
   return `${schedule.timeOfDay} · Chạy một lần`;
 }
 
+interface ResolvedOaRecipient {
+  uid: string;
+  location?: OaUserLocation;
+}
+
 async function resolveEligibleRecipients(
   state: OaStoreState,
   oa: OaAccount
-): Promise<string[]> {
+): Promise<ResolvedOaRecipient[]> {
   const serviceToken = await getOptionalServiceAccountToken().catch(() => null);
   const candidates = new Set<string>();
 
@@ -751,31 +901,24 @@ async function resolveEligibleRecipients(
     if (uid && uid !== 'system') candidates.add(uid);
   }
 
-  const eligible: string[] = [];
+  const eligible: ResolvedOaRecipient[] = [];
   for (const uid of candidates) {
     let consent = state.userConsents[uid];
-    if (!consent && serviceToken) {
-      const snap = await firestoreGetDoc(
-        `users/${encodeURIComponent(uid)}/private_settings/oa_notifications`,
-        serviceToken
-      ).catch(() => null);
-      if (snap?.exists && snap.data) {
-        consent = {
-          enabled: snap.data.enabled !== false,
-          categories: {
-            ...DEFAULT_OA_USER_CONSENT.categories,
-            ...(snap.data.categories || {}),
-          },
-          mutedOaIds: Array.isArray(snap.data.mutedOaIds) ? snap.data.mutedOaIds : [],
-          updatedAtMs: Number(snap.data.updatedAtMs || 0),
-        };
+    if (serviceToken) {
+      const remote = await loadConsentFromFirestoreOptional(uid, serviceToken);
+      if (remote && (!consent || remote.updatedAtMs >= consent.updatedAtMs)) {
+        consent = remote;
+        state.userConsents[uid] = remote;
       }
     }
     const effective = consent || DEFAULT_OA_USER_CONSENT;
     if (state.settings.requireUserConsent && !effective.enabled) continue;
     if (effective.categories && effective.categories[oa.category] === false) continue;
     if (Array.isArray(effective.mutedOaIds) && effective.mutedOaIds.includes(oa.id)) continue;
-    eligible.push(uid);
+    eligible.push({
+      uid,
+      location: effective.location,
+    });
   }
 
   return eligible;
@@ -1001,6 +1144,7 @@ async function enqueueDispatch(params: {
   error?: string;
   queuedCount: number;
   skippedDuplicateCount: number;
+  regionCount?: number;
 }> {
   const { state, oa, apiId, templateId, windowKey, campaignId, scheduleId, recipientOverrideUid, isTest, callerToken } = params;
   const template = state.templates.find((t) => t.id === templateId && t.oaId === oa.id);
@@ -1008,30 +1152,105 @@ async function enqueueDispatch(params: {
     return { ok: false, error: 'Không tìm thấy mẫu Rich Message.', queuedCount: 0, skippedDuplicateCount: 0 };
   }
 
-  const fetched = await fetchExternalApiData(state, apiId);
-  const variables: Record<string, string> = fetched.ok
-    ? fetched.variables
-    : {
-        location: state.settings.defaultLocationName || 'TP. Hồ Chí Minh',
-        temperature: 'Chưa có dữ liệu',
-        condition: 'Tạm mất kết nối API',
-        rainChance: '—',
-        humidity: '—',
-        windSpeed: '—',
-        forecast: fetched.error || 'Đang thử lại',
-        updatedAt: formatVietnamDateTime(Date.now(), state.settings.timezone).label,
-      };
+  const api = state.apis.find((a) => a.id === apiId);
+  const serviceToken = await getOptionalServiceAccountToken().catch(() => null);
 
-  const card = buildRichCardFromTemplate({
+  let recipients: ResolvedOaRecipient[];
+  if (recipientOverrideUid) {
+    let loc = state.userConsents[recipientOverrideUid]?.location;
+    if (!loc && (serviceToken || callerToken)) {
+      const remote = await loadConsentFromFirestoreOptional(recipientOverrideUid, serviceToken || callerToken || null);
+      if (remote?.location) {
+        loc = remote.location;
+        state.userConsents[recipientOverrideUid] = remote;
+      }
+    }
+    recipients = [{ uid: recipientOverrideUid, location: loc }];
+  } else {
+    recipients = await resolveEligibleRecipients(state, oa);
+  }
+
+  const buildFallbackVariables = (errMsg?: string, locName?: string): Record<string, string> => ({
+    location: locName || state.settings.defaultLocationName || 'TP. Hồ Chí Minh',
+    temperature: 'Chưa có dữ liệu',
+    condition: 'Tạm mất kết nối API',
+    rainChance: '—',
+    humidity: '—',
+    windSpeed: '—',
+    forecast: errMsg || 'Đang thử lại',
+    updatedAt: formatVietnamDateTime(Date.now(), state.settings.timezone).label,
+  });
+
+  // Group recipients by rounded coordinate (~1km grid) when calling weather APIs
+  const useRegionalWeather = Boolean(api && api.category === 'weather');
+  const coordGroups = new Map<string, { sampleLocation?: OaUserLocation; recipients: ResolvedOaRecipient[] }>();
+
+  for (const r of recipients) {
+    const key =
+      useRegionalWeather && r.location
+        ? `${r.location.latitude.toFixed(2)},${r.location.longitude.toFixed(2)}`
+        : 'default';
+    const existing = coordGroups.get(key);
+    if (existing) {
+      existing.recipients.push(r);
+    } else {
+      coordGroups.set(key, {
+        sampleLocation: useRegionalWeather ? r.location : undefined,
+        recipients: [r],
+      });
+    }
+  }
+
+  if (coordGroups.size === 0) {
+    coordGroups.set('default', { recipients: [] });
+  }
+
+  // Fetch default forecast once as baseline / fallback
+  const defaultFetched = await fetchExternalApiData(state, apiId);
+  const groupVariables = new Map<string, { ok: boolean; variables: Record<string, string>; error?: string }>();
+  groupVariables.set('default', {
+    ok: defaultFetched.ok,
+    variables: defaultFetched.ok
+      ? defaultFetched.variables
+      : buildFallbackVariables(defaultFetched.error),
+    error: defaultFetched.error,
+  });
+
+  // Fetch Open-Meteo per unique user region (bounded concurrency of 5)
+  const regionEntries = Array.from(coordGroups.entries()).filter(([k, g]) => k !== 'default' && g.sampleLocation);
+  for (let i = 0; i < regionEntries.length; i += 5) {
+    const chunk = regionEntries.slice(i, i + 5);
+    await Promise.all(
+      chunk.map(async ([key, grp]) => {
+        const fetched = await fetchExternalApiData(state, apiId, grp.sampleLocation);
+        if (fetched.ok) {
+          groupVariables.set(key, { ok: true, variables: fetched.variables });
+        } else {
+          // Graceful fallback to default weather with the user's location name preserved
+          groupVariables.set(key, {
+            ok: defaultFetched.ok,
+            variables: defaultFetched.ok
+              ? { ...defaultFetched.variables, location: grp.sampleLocation?.locationName || defaultFetched.variables.location }
+              : buildFallbackVariables(fetched.error, grp.sampleLocation?.locationName),
+            error: fetched.error,
+          });
+        }
+      })
+    );
+  }
+
+  const anyRegionOk = Array.from(groupVariables.values()).some((v) => v.ok);
+  const primaryVariables = groupVariables.get(regionEntries[0]?.[0] || 'default')?.variables || buildFallbackVariables(defaultFetched.error);
+  const previewCard = buildRichCardFromTemplate({
     oa,
     template,
-    variables,
+    variables: primaryVariables,
     timezone: state.settings.timezone || OA_WEATHER_DEFAULT_TIMEZONE,
     campaignId,
     scheduleId,
   });
 
-  if (!fetched.ok && !isTest) {
+  if (!anyRegionOk && !isTest) {
     const failedLog: OaDeliveryLog = {
       id: `log_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
       oaId: oa.id,
@@ -1039,7 +1258,7 @@ async function enqueueDispatch(params: {
       campaignId,
       scheduleId,
       templateId,
-      title: card.title,
+      title: previewCard.title,
       status: 'failed',
       totalRecipients: 0,
       successCount: 0,
@@ -1048,31 +1267,49 @@ async function enqueueDispatch(params: {
       openCount: 0,
       clickCount: 0,
       retries: 0,
-      errorMessage: fetched.error || 'Lỗi lấy dữ liệu API',
-      sourceLabel: card.sourceLabel,
+      errorMessage: defaultFetched.error || 'Lỗi lấy dữ liệu API',
+      sourceLabel: previewCard.sourceLabel,
       sentAtMs: Date.now(),
-      sentAtLabel: card.sentAtLabel,
+      sentAtLabel: previewCard.sentAtLabel,
     };
     state.logs.unshift(failedLog);
     persistStore(state);
-    return { ok: false, log: failedLog, error: fetched.error, queuedCount: 0, skippedDuplicateCount: 0 };
+    return { ok: false, log: failedLog, error: defaultFetched.error, queuedCount: 0, skippedDuplicateCount: 0, regionCount: 0 };
   }
-
-  const recipients = recipientOverrideUid
-    ? [recipientOverrideUid]
-    : await resolveEligibleRecipients(state, oa);
 
   let queuedCount = 0;
   let skippedDuplicateCount = 0;
   const now = Date.now();
+  const timezone = state.settings.timezone || OA_WEATHER_DEFAULT_TIMEZONE;
+  let firstCard: OaRichCard = previewCard;
 
-  for (const uid of recipients) {
-    const dedupId = `${scheduleId || campaignId || 'manual'}:${windowKey}:${uid}`;
+  for (const r of recipients) {
+    const dedupId = `${scheduleId || campaignId || 'manual'}:${windowKey}:${r.uid}`;
     const exists = state.queue.some((j) => j.id === dedupId);
     if (exists && !isTest) {
       skippedDuplicateCount++;
       continue;
     }
+
+    const groupKey =
+      useRegionalWeather && r.location
+        ? `${r.location.latitude.toFixed(2)},${r.location.longitude.toFixed(2)}`
+        : 'default';
+    const grp = groupVariables.get(groupKey) || groupVariables.get('default')!;
+    const userVariables = r.location?.locationName
+      ? { ...grp.variables, location: r.location.locationName }
+      : grp.variables;
+
+    const userCard = buildRichCardFromTemplate({
+      oa,
+      template,
+      variables: userVariables,
+      timezone,
+      campaignId,
+      scheduleId,
+    });
+    if (queuedCount === 0) firstCard = userCard;
+
     const job: OaQueueJob = {
       id: isTest ? `${dedupId}:${now}` : dedupId,
       oaId: oa.id,
@@ -1082,8 +1319,8 @@ async function enqueueDispatch(params: {
       templateId,
       apiId,
       windowKey,
-      recipientUid: uid,
-      card,
+      recipientUid: r.uid,
+      card: userCard,
       status: 'pending',
       attempts: 0,
       maxRetries: Math.max(1, Math.min(5, state.settings.maxRetries || 3)),
@@ -1096,6 +1333,8 @@ async function enqueueDispatch(params: {
     queuedCount++;
   }
 
+  const regionCount = coordGroups.size;
+  const sourceSuffix = useRegionalWeather && regionEntries.length > 0 ? ` · ${regionCount} vùng vị trí` : '';
   const log: OaDeliveryLog = {
     id: `log_${now}_${crypto.randomBytes(3).toString('hex')}`,
     oaId: oa.id,
@@ -1103,7 +1342,7 @@ async function enqueueDispatch(params: {
     campaignId,
     scheduleId,
     templateId,
-    title: card.title,
+    title: firstCard.title,
     status: queuedCount > 0 ? 'pending' : 'skipped',
     totalRecipients: queuedCount,
     successCount: 0,
@@ -1113,10 +1352,10 @@ async function enqueueDispatch(params: {
     clickCount: 0,
     retries: 0,
     isTest: Boolean(isTest),
-    errorMessage: fetched.ok ? undefined : `API fallback: ${fetched.error}`,
-    sourceLabel: card.sourceLabel,
+    errorMessage: anyRegionOk ? undefined : `API fallback: ${defaultFetched.error}`,
+    sourceLabel: `${firstCard.sourceLabel || 'Open-Meteo'}${sourceSuffix}`,
     sentAtMs: now,
-    sentAtLabel: card.sentAtLabel,
+    sentAtLabel: firstCard.sentAtLabel,
   };
   state.logs.unshift(log);
   if (state.logs.length > 300) state.logs = state.logs.slice(0, 300);
@@ -1133,7 +1372,7 @@ async function enqueueDispatch(params: {
 
   persistStore(state);
   await processQueueJobs(state, callerToken);
-  return { ok: true, log, card, queuedCount, skippedDuplicateCount };
+  return { ok: true, log, card: firstCard, queuedCount, skippedDuplicateCount, regionCount };
 }
 
 export async function runOaWeatherSchedulerTick(
@@ -1357,13 +1596,20 @@ export async function handleOaWeatherRequest(params: {
   const serviceToken = await getOptionalServiceAccountToken().catch(() => null);
   const storageMode = serviceToken ? 'firestore' : 'local_preview';
 
-  // Public-to-authenticated user consent endpoints
+  // Public-to-authenticated user consent & exact location endpoints
   if (action === 'my_consent') {
-    const consent = state.userConsents[user.uid] || DEFAULT_OA_USER_CONSENT;
-    return createJsonResponse(200, { ok: true, consent });
+    let consent = state.userConsents[user.uid];
+    const remote = await loadConsentFromFirestoreOptional(user.uid, serviceToken || idToken);
+    if (remote && (!consent || remote.updatedAtMs >= consent.updatedAtMs)) {
+      consent = remote;
+      state.userConsents[user.uid] = remote;
+    }
+    return createJsonResponse(200, { ok: true, consent: consent || DEFAULT_OA_USER_CONSENT });
   }
 
   if (action === 'my_consent_save') {
+    const existing = state.userConsents[user.uid] || (await loadConsentFromFirestoreOptional(user.uid, serviceToken || idToken)) || DEFAULT_OA_USER_CONSENT;
+    const incomingLocation = payload.location !== undefined ? sanitizeUserLocationInput(payload.location) : existing.location;
     const nextConsent: OaUserNotificationConsent = {
       enabled: payload.enabled !== false,
       categories: {
@@ -1376,11 +1622,54 @@ export async function handleOaWeatherRequest(params: {
       mutedOaIds: Array.isArray(payload.mutedOaIds)
         ? payload.mutedOaIds.map((v: unknown) => String(v || '').slice(0, 80)).filter(Boolean)
         : [],
+      ...(incomingLocation ? { location: incomingLocation } : {}),
       updatedAtMs: Date.now(),
     };
     state.userConsents[user.uid] = nextConsent;
     persistStore(state);
+    await saveConsentToFirestoreOptional(user.uid, nextConsent, serviceToken || idToken);
     return createJsonResponse(200, { ok: true, consent: nextConsent });
+  }
+
+  if (action === 'my_location_save') {
+    const lat = Number(payload.latitude);
+    const lon = Number(payload.longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+      return createJsonResponse(400, {
+        ok: false,
+        error: 'INVALID_COORDINATES',
+        message: 'Tọa độ vị trí không hợp lệ.',
+      });
+    }
+    let locationName = String(payload.locationName || '').trim().slice(0, 120);
+    if (!locationName) {
+      locationName = await reverseGeocodeLocationName(lat, lon);
+    }
+    const existing =
+      state.userConsents[user.uid] ||
+      (await loadConsentFromFirestoreOptional(user.uid, serviceToken || idToken)) ||
+      DEFAULT_OA_USER_CONSENT;
+    const nextLocation: OaUserLocation = {
+      latitude: Number(lat.toFixed(5)),
+      longitude: Number(lon.toFixed(5)),
+      locationName,
+      source: payload.source === 'gps' ? 'gps' : 'manual',
+      updatedAtMs: Date.now(),
+    };
+    const nextConsent: OaUserNotificationConsent = {
+      ...existing,
+      location: nextLocation,
+      updatedAtMs: Date.now(),
+    };
+    state.userConsents[user.uid] = nextConsent;
+    persistStore(state);
+    await saveConsentToFirestoreOptional(user.uid, nextConsent, serviceToken || idToken);
+    return createJsonResponse(200, {
+      ok: true,
+      location: nextLocation,
+      consent: nextConsent,
+      message: `Đã lưu vị trí thời tiết: ${nextLocation.locationName}`,
+    });
   }
 
   // Tracking open/click events on OA Rich Messages
@@ -1464,9 +1753,15 @@ export async function handleOaWeatherRequest(params: {
     const scopedLogs = state.logs.filter((l) =>
       selectedOa ? l.oaId === selectedOa.id : visibleOaIds.has(l.oaId)
     );
+    const eligibleRecipients = selectedOa
+      ? await resolveEligibleRecipients(state, selectedOa)
+      : [];
     const eligibleCount = selectedOa
-      ? (await resolveEligibleRecipients(state, selectedOa)).length
+      ? eligibleRecipients.length
       : Object.values(state.userConsents).filter((c) => c.enabled).length;
+    const locatedCount = selectedOa
+      ? eligibleRecipients.filter((r) => Boolean(r.location)).length
+      : Object.values(state.userConsents).filter((c) => c.enabled && Boolean(c.location)).length;
 
     return createJsonResponse(200, {
       ok: true,
@@ -1495,6 +1790,7 @@ export async function handleOaWeatherRequest(params: {
         ? state.auditLogs.slice(0, 100)
         : state.auditLogs.filter((a) => a.oaId && visibleOaIds.has(a.oaId)).slice(0, 40),
       eligibleRecipientCount: eligibleCount,
+      locatedRecipientCount: locatedCount,
       userConsent: state.userConsents[user.uid] || DEFAULT_OA_USER_CONSENT,
       storageMode,
       cronConfigured: Boolean((process.env.CRON_SECRET || process.env.CLEANUP_CRON_SECRET || '').trim()),
@@ -1526,6 +1822,20 @@ export async function handleOaWeatherRequest(params: {
         .replace(/^-+|-+$/g, '')
         .slice(0, 48) || id;
 
+    const nextAvatar =
+      payload.clearAvatar === true
+        ? undefined
+        : payload.avatarUrl !== undefined
+          ? sanitizeOaAvatarUrl(payload.avatarUrl) || undefined
+          : existing?.avatarUrl;
+    if (payload.avatarUrl && !payload.clearAvatar && !nextAvatar) {
+      return createJsonResponse(400, {
+        ok: false,
+        error: 'INVALID_AVATAR',
+        message: 'Ảnh đại diện phải là link HTTPS hợp lệ hoặc ảnh PNG/JPG/WEBP nhỏ hơn 350KB.',
+      });
+    }
+
     const oaRecord: OaAccount = existing
       ? {
           ...existing,
@@ -1533,7 +1843,7 @@ export async function handleOaWeatherRequest(params: {
           slug,
           description: String(payload.description ?? existing.description).slice(0, 300),
           category,
-          avatarUrl: sanitizeOaActionUrl('url', payload.avatarUrl || '') || existing.avatarUrl,
+          avatarUrl: nextAvatar,
           coverUrl: sanitizeOaActionUrl('url', payload.coverUrl || '') || existing.coverUrl,
           accentColor: sanitizeAccentColor(payload.accentColor || existing.accentColor),
           ownerUid: isSysAdmin && payload.ownerUid ? String(payload.ownerUid).trim() : existing.ownerUid,
@@ -1547,7 +1857,7 @@ export async function handleOaWeatherRequest(params: {
           slug,
           description: String(payload.description || '').slice(0, 300),
           category,
-          avatarUrl: sanitizeOaActionUrl('url', payload.avatarUrl || '') || undefined,
+          avatarUrl: nextAvatar,
           coverUrl: sanitizeOaActionUrl('url', payload.coverUrl || '') || undefined,
           accentColor: sanitizeAccentColor(payload.accentColor),
           ownerUid: isSysAdmin && payload.ownerUid ? String(payload.ownerUid).trim() : user.uid,
