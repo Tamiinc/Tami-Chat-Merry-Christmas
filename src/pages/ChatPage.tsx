@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { ImageStagingModal, StagingImageItem } from '@/src/components/chat/ImageStagingModal';
+import { OaRichMessageCard } from '@/src/components/chat/OaRichMessageCard';
 import { processImageByQuality } from '@/src/lib/media/imageQualityProcessor';
 import { ImageUploadQuality } from '@/src/types/tami';
 import {
@@ -3884,6 +3885,30 @@ export function ChatPage() {
                             <span className="text-[12px] text-[#8E96A8] text-center leading-snug">
                               {`${recallActorName} đã thu hồi tin nhắn`}
                             </span>
+                          </div>
+                        </React.Fragment>
+                      );
+                    }
+
+                    if (msg.richCard && !msg.isDeleted) {
+                      return (
+                        <React.Fragment key={msg.id}>
+                          {dateDividerNode}
+                          <div
+                            id={`msg-${msg.id}`}
+                            data-oa-rich-card="true"
+                            className="flex justify-start py-2 px-1 sm:px-2 w-full"
+                          >
+                            <OaRichMessageCard
+                              card={msg.richCard}
+                              messageId={msg.id}
+                              onNavigateInternal={(hashRoute) => {
+                                const cleaned = hashRoute.replace(/^#\/?/, '').split('?')[0];
+                                if (cleaned) {
+                                  window.location.hash = `#/${cleaned}`;
+                                }
+                              }}
+                            />
                           </div>
                         </React.Fragment>
                       );

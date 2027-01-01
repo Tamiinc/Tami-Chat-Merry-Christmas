@@ -1,10 +1,13 @@
 import { TAMI_CLOUD_LOGO_DATA_URI } from '@/src/lib/cloud/tamiCloudLogoBase64';
 
+import type { OaRichCard, OaApiCategory } from '@/lib/shared/oaWeatherTypes';
+
 export type RouteId =
   | 'chat'
   | 'ai'
   | 'calls'
   | 'settings'
+  | 'oa-weather'
   | 'login'
   | 'register'
   | 'feed'
@@ -731,6 +734,7 @@ export interface ChatMessage {
     status: string;
     durationSeconds?: number;
   };
+  richCard?: OaRichCard;
 }
 
 export interface ParticipantSummary {
@@ -800,6 +804,9 @@ export interface ChatConversation {
   clearedAtMs?: number;
   isDeletedForMe?: boolean;
   bubbleStyle?: 'gradient' | 'emerald' | 'indigo' | 'amber' | 'glass';
+  isOfficialAccount?: boolean;
+  oaId?: string;
+  oaCategory?: OaApiCategory;
   messages: ChatMessage[];
 }
 

@@ -258,6 +258,18 @@
       "destination": "/api/account?action=qr_status"
     },
     {
+      "source": "/api/cron/oa-weather",
+      "destination": "/api/oa-weather?action=cron"
+    },
+    {
+      "source": "/api/oa-weather/:action",
+      "destination": "/api/oa-weather?action=:action"
+    },
+    {
+      "source": "/api/oa-weather",
+      "destination": "/api/oa-weather"
+    },
+    {
       "source": "/((?!api/|.*\\..*).*)",
       "destination": "/index.html"
     }

@@ -24,6 +24,15 @@ service cloud.firestore {
         && request.auth.token.email_verified == true;
     }
 
+    function isOaWeatherAdmin() {
+      return (
+        isAuthenticated()
+        && ('email' in request.auth.token)
+        && request.auth.token.email == 'tamiweather.by.tamiinc@gmail.com'
+        && request.auth.token.email_verified == true
+      ) || isAdmin();
+    }
+
     function isValidId(id) {
       return id is string && id.size() > 0 && id.size() <= 128;
     }
@@ -1979,6 +1988,65 @@ service cloud.firestore {
     // Tami AI Subscription QR Activation Codes — strictly backend service-account only
     match /ai_plan_codes/{codeId} {
       allow read, write: if false;
+    }
+
+    // Tami OA Weather collections (strictly isolated per OA owner/admin or verified System Admin)
+    match /oa_weather_accounts/{oaId} {
+      allow read: if isOaWeatherAdmin()
+                  || (isAuthenticated() && (
+                    resource.data.ownerUid == request.auth.uid
+                    || (resource.data.adminUids is list && request.auth.uid in resource.data.adminUids)
+                  ));
+      allow write: if false;
+    }
+
+    match /oa_weather_apis/{apiId} {
+      allow read: if isOaWeatherAdmin();
+      allow write: if false;
+    }
+
+    // Encrypted external API keys & headers — strictly backend-only
+    match /oa_weather_secrets/{secretId} {
+      allow read, write: if false;
+    }
+
+    match /oa_weather_templates/{templateId} {
+      allow read: if isOaWeatherAdmin();
+      allow write: if false;
+    }
+
+    match /oa_weather_schedules/{scheduleId} {
+      allow read: if isOaWeatherAdmin();
+      allow write: if false;
+    }
+
+    match /oa_weather_campaigns/{campaignId} {
+      allow read: if isOaWeatherAdmin();
+      allow write: if false;
+    }
+
+    match /oa_weather_queue/{jobId} {
+      allow read, write: if false;
+    }
+
+    match /oa_weather_logs/{logId} {
+      allow read: if isOaWeatherAdmin();
+      allow write: if false;
+    }
+
+    match /oa_weather_events/{eventId} {
+      allow read: if isOaWeatherAdmin();
+      allow write: if false;
+    }
+
+    match /oa_weather_audit/{auditId} {
+      allow read: if isOaWeatherAdmin();
+      allow write: if false;
+    }
+
+    match /oa_weather_system/{docId} {
+      allow read: if isOaWeatherAdmin();
+      allow write: if false;
     }
 
     // Default deny for all other collections

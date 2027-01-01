@@ -35,6 +35,8 @@ const loadProfilePage = () =>
   import('@/src/pages/ProfilePage').then((m) => ({ default: m.ProfilePage }));
 const loadNotificationsPage = () =>
   import('@/src/pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage }));
+const loadOaWeatherPage = () =>
+  import('@/src/pages/OaWeatherPage').then((m) => ({ default: m.OaWeatherPage }));
 const loadLoginPage = () => import('@/src/pages/AuthPages').then((m) => ({ default: m.LoginPage }));
 const loadRegisterPage = () =>
   import('@/src/pages/AuthPages').then((m) => ({ default: m.RegisterPage }));
@@ -44,6 +46,7 @@ const CallsPage = lazy(loadCallsPage);
 const SettingsPage = lazy(loadSettingsPage);
 const ProfilePage = lazy(loadProfilePage);
 const NotificationsPage = lazy(loadNotificationsPage);
+const OaWeatherPage = lazy(loadOaWeatherPage);
 const LoginPage = lazy(loadLoginPage);
 const RegisterPage = lazy(loadRegisterPage);
 
@@ -90,6 +93,7 @@ function TamiRouter() {
       ai: 'Tami AI · Tami PC',
       calls: 'Cuộc gọi · Tami PC',
       settings: 'Cài đặt · Tami PC',
+      'oa-weather': 'Tami OA Weather · Tami PC',
       profile: 'Hồ sơ · Tami PC',
       notifications: 'Thông báo · Tami PC',
       login: 'Đăng nhập · Tami PC',
@@ -123,6 +127,9 @@ function TamiRouter() {
         break;
       case 'settings':
         page = <SettingsPage />;
+        break;
+      case 'oa-weather':
+        page = <OaWeatherPage />;
         break;
       case 'login':
       case 'register':

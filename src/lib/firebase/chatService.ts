@@ -126,6 +126,9 @@ export function subscribeUserConversations(
             disappearingUpdatedBy: data.disappearingUpdatedBy || undefined,
             lockedByUsers: data.lockedByUsers || undefined,
             isSecret: Boolean(data.isSecret || d.id.startsWith('sec_')),
+            isOfficialAccount: Boolean(data.isOfficialAccount || d.id.startsWith('oa_')),
+            oaId: data.oaId || undefined,
+            oaCategory: data.oaCategory || undefined,
             messages: (data.messages || []).map((m: any, idx: number) => ({
               id: m.id || `msg-${idx}`,
               senderId: m.senderId,
@@ -183,6 +186,7 @@ export function subscribeUserConversations(
               mentionsEveryone: Boolean(m.mentionsEveryone),
               callEvent: m.callEvent || undefined,
               location: m.location || undefined,
+              richCard: m.richCard || undefined,
             })),
           };
         })
@@ -286,6 +290,7 @@ export function subscribeConversationMessages(
           mentionsEveryone: Boolean(m.mentionsEveryone),
           callEvent: m.callEvent || undefined,
           location: m.location || undefined,
+          richCard: m.richCard || undefined,
         };
       });
       onMessages(msgs);

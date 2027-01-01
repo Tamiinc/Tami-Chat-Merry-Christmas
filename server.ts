@@ -41,6 +41,10 @@ import {
   handleRealtimeSessionRequest,
   initOpenRouterRealtimeProxy,
 } from './lib/server/ai/openRouterRealtimeProxy.js';
+import {
+  handleOaWeatherRequest,
+  runOaWeatherSchedulerTick,
+} from './lib/server/oaWeatherHandler.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -527,6 +531,54 @@ async function startServer() {
     }
     return res.status(result.statusCode).send(result.body);
   });
+
+  // Tami OA Weather multi-OA API, Rich Message, Scheduling & Cron endpoints
+  app.all(['/api/oa-weather', '/api/oa-weather/:action'], async (req, res) => {
+    const paramAction = req.params?.action;
+    const rawQueryAction = Array.isArray(req.query?.action) ? req.query?.action[0] : req.query?.action;
+    const actionHint = typeof paramAction === 'string' && paramAction
+      ? paramAction
+      : typeof rawQueryAction === 'string'
+        ? rawQueryAction
+        : undefined;
+    const result = await handleOaWeatherRequest({
+      httpMethod: req.method.toUpperCase(),
+      headers: req.headers as Record<string, string | string[] | undefined>,
+      body: req.method === 'GET' ? null : req.body,
+      query: req.query as Record<string, string | string[] | undefined>,
+      actionHint,
+    });
+    if (result.headers) {
+      for (const [k, v] of Object.entries(result.headers)) {
+        res.setHeader(k, v);
+      }
+    }
+    return res.status(result.statusCode).send(result.body);
+  });
+
+  app.all('/api/cron/oa-weather', async (req, res) => {
+    const result = await handleOaWeatherRequest({
+      httpMethod: req.method.toUpperCase(),
+      headers: req.headers as Record<string, string | string[] | undefined>,
+      body: req.method === 'GET' ? null : req.body,
+      query: req.query as Record<string, string | string[] | undefined>,
+      actionHint: 'cron',
+    });
+    if (result.headers) {
+      for (const [k, v] of Object.entries(result.headers)) {
+        res.setHeader(k, v);
+      }
+    }
+    return res.status(result.statusCode).send(result.body);
+  });
+
+  const OA_WEATHER_INTERVAL_MS = 60 * 1000;
+  const oaWeatherTimer = setInterval(() => {
+    void runOaWeatherSchedulerTick('server_interval').catch((err) => {
+      console.warn('[Tami OA Weather Worker] Scheduled tick warning:', err?.message || err);
+    });
+  }, OA_WEATHER_INTERVAL_MS);
+  oaWeatherTimer.unref?.();
 
   if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim()) {
     const DELETION_INTERVAL_MS = 15 * 60 * 1000;

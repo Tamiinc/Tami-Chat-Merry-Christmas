@@ -199,6 +199,7 @@ const VALID_ROUTES: RouteId[] = [
   'notifications',
   'profile',
   'settings',
+  'oa-weather',
   'login',
   'register',
 ];
