@@ -21,7 +21,7 @@ export { FRIENDLY_AI_BUSY_MESSAGE, sanitizeUserFacingAiError };
 import type { AiAttachmentItem } from '@/src/lib/ai/aiClient';
 
 export const TITANIUM_ADMIN_ONLY_MESSAGE =
-  'Tami AI Titanium chỉ dành cho quản trị viên hoặc gói Tami Business.';
+  'Chế độ Radon 8.0 (Bảo mật) chỉ dành cho quản trị viên hoặc gói Tami Business.';
 
 export type TamiAiPaidPlanId = Exclude<TamiAiPlanId, 'free'>;
 

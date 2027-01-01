@@ -1723,7 +1723,7 @@ export function SettingsPage() {
                     Chọn mô hình AI
                   </h2>
                   <p className="text-xs text-[var(--tami-text-muted)] mt-0.5">
-                    Mặc định là Tự động. Bạn có thể chọn trực tiếp Flash, Pro hoặc Ultra.
+                    Mặc định là Tự động. Bạn có thể chọn trực tiếp Oxygen 6.1, Iron 6.5, Silver 6.7 hoặc Radon 8.0.
                   </p>
                 </div>
 
@@ -1751,9 +1751,6 @@ export function SettingsPage() {
                             </span>
                           )}
                         </div>
-                        <p className="text-[11px] font-semibold text-[var(--tami-accent-text)] mt-0.5">
-                          {tier.subtitle}
-                        </p>
                         <p className="text-[11.5px] text-[var(--tami-text-muted)] mt-1 leading-relaxed">
                           {tier.description}
                         </p>

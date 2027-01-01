@@ -10,6 +10,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   Circle,
   Clock,
   Cloud,
@@ -51,9 +52,12 @@ import {
   formatCountdownHhMmSs,
   resolvePlanEntitlements,
   TAMI_AI_AUTO_MODE,
+  TAMI_AI_DEFAULT_REASONING_LEVEL,
   TAMI_AI_MODE_MAP,
   TAMI_AI_MODES,
   TAMI_AI_REASONING_LEVELS,
+  TAMI_AI_REASONING_MAP,
+  TAMI_LLM_MODEL_MAP,
   type TamiAiEntitlements,
   type TamiAiModeId,
   type TamiAiQuotaSnapshot,
@@ -106,7 +110,13 @@ import { Avatar } from '@/src/components/ui/Avatar';
 import { TamiAiMarkdown } from '@/src/components/ai/TamiAiMarkdown';
 import { TamiCloudWorkspace } from '@/src/components/cloud/TamiCloudWorkspace';
 import type { HeliumServerTask } from '@/src/components/ai/HeliumTasksView';
-import { InlineTaskBubble } from '@/src/components/ai/InlineTaskBubble';
+import { TamiAiBottomTabBar, type TamiAiTabId } from '@/src/components/ai/TamiAiBottomTabBar';
+import { TamiCodeWorkspace } from '@/src/components/ai/TamiCodeWorkspace';
+import { TamiProjectsTabView, type TamiAiProject } from '@/src/components/ai/TamiProjectsTabView';
+import {
+  TamiArtifactsTabView,
+  type ArtifactCategoryFilter,
+} from '@/src/components/ai/TamiArtifactsTabView';
 import { TamiLiveOverlay } from '@/src/components/ai/TamiLiveOverlay';
 import {
   TamiAmbientGlow,
@@ -752,22 +762,36 @@ export function TamiAiPage() {
   const [entitlements, setEntitlements] = useState<TamiAiEntitlements>(() =>
     resolvePlanEntitlements('free', false)
   );
-  const [reasoningLevel, setReasoningLevel] = useState<TamiAiReasoningLevel>('medium');
+  const [aiPrefs, setAiPrefs] = useState<TamiAiPreferences>(() => loadAiPreferences());
+  const [reasoningLevel, setReasoningLevel] = useState<TamiAiReasoningLevel>(() =>
+    clampReasoningLevel(loadAiPreferences().reasoningLevel, false)
+  );
   const [quota, setQuota] = useState<TamiAiQuotaSnapshot | null>(null);
   const [serverClockOffsetMs, setServerClockOffsetMs] = useState(0);
   const [nowTickMs, setNowTickMs] = useState(() => Date.now());
   const [isAdmin, setIsAdmin] = useState(false);
-  const [aiPrefs, setAiPrefs] = useState<TamiAiPreferences>(() => loadAiPreferences());
 
   useEffect(() => {
-    const syncPrefs = () => setAiPrefs(loadAiPreferences());
+    const syncPrefs = () => {
+      const latest = loadAiPreferences();
+      setAiPrefs(latest);
+      setReasoningLevel(latest.reasoningLevel || TAMI_AI_DEFAULT_REASONING_LEVEL);
+    };
     window.addEventListener(AI_PREFS_EVENT, syncPrefs);
     return () => window.removeEventListener(AI_PREFS_EVENT, syncPrefs);
   }, []);
 
   // Navigation & overlays
   const [activeView, setActiveView] = useState<'chat' | 'history'>('chat');
+  const [activeTab, setActiveTab] = useState<TamiAiTabId>('chat');
   const [aiSection, setAiSection] = useState<'chat' | 'tasks'>('chat');
+  const [codeChatMode, setCodeChatMode] = useState(false);
+  const [projectCreateSignal, setProjectCreateSignal] = useState(0);
+  const [artifactFilterSignal, setArtifactFilterSignal] = useState<{
+    category: ArtifactCategoryFilter;
+    seq: number;
+  } | null>(null);
+  const [activeProjectContext, setActiveProjectContext] = useState<TamiAiProject | null>(null);
   const [liveOpen, setLiveOpen] = useState(false);
   const [tasks, setTasks] = useState<HeliumServerTask[]>([]);
   const [taskSubmitting, setTaskSubmitting] = useState(false);
@@ -776,6 +800,7 @@ export function TamiAiPage() {
   const [sidebarOpenMobile, setSidebarOpenMobile] = useState(false);
   const [sidebarCollapsedDesktop, setSidebarCollapsedDesktop] = useState(false);
   const [modeDropdownOpen, setModeDropdownOpen] = useState(false);
+  const [reasoningSubmenuOpen, setReasoningSubmenuOpen] = useState(false);
   const [quotaModalOpen, setQuotaModalOpen] = useState(false);
   const [planModalOpen, setPlanModalOpen] = useState(false);
   const [lockedPromptMode, setLockedPromptMode] = useState<TamiAiModeId | null>(null);
@@ -1077,6 +1102,8 @@ export function TamiAiPage() {
         setIsStreaming(bgTask.status === 'streaming');
         setStreamingStatusLabel(bgTask.streamingStatusLabel);
         setActiveView('chat');
+        setActiveTab('chat');
+        setAiSection('chat');
         setSidebarOpenMobile(false);
         return;
       }
@@ -1088,6 +1115,8 @@ export function TamiAiPage() {
         setIsStreaming(false);
         setStreamingStatusLabel(null);
         setActiveView('chat');
+        setActiveTab('chat');
+        setAiSection('chat');
         setSidebarOpenMobile(false);
       } else {
         void fetchAiConversations().then((list) => {
@@ -1101,6 +1130,8 @@ export function TamiAiPage() {
             setIsStreaming(false);
             setStreamingStatusLabel(null);
             setActiveView('chat');
+            setActiveTab('chat');
+            setAiSection('chat');
             setSidebarOpenMobile(false);
           }
         });
@@ -1150,24 +1181,45 @@ export function TamiAiPage() {
   }, [quota?.locked, quota?.unlockAtMs, serverClockOffsetMs, refreshStatus]);
 
   useEffect(() => {
-    if (!modeDropdownOpen) return;
+    if (!modeDropdownOpen) {
+      setReasoningSubmenuOpen(false);
+      return;
+    }
     const handleOutside = (e: MouseEvent) => {
       if (modeDropdownRef.current && !modeDropdownRef.current.contains(e.target as Node)) {
         setModeDropdownOpen(false);
+        setReasoningSubmenuOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (reasoningSubmenuOpen) {
+          setReasoningSubmenuOpen(false);
+        } else {
+          setModeDropdownOpen(false);
+        }
       }
     };
     document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
-  }, [modeDropdownOpen]);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [modeDropdownOpen, reasoningSubmenuOpen]);
 
   useEffect(() => {
-    if (activeView === 'chat' && messages.length > 0) {
+    if (
+      activeView === 'chat' &&
+      ((activeTab === 'chat' && messages.length > 0) ||
+        (activeTab === 'code' && codeChatMode && tasks.length > 0))
+    ) {
       scrollEndRef.current?.scrollIntoView({
         behavior: isStreaming ? 'auto' : 'smooth',
         block: 'end',
       });
     }
-  }, [messages, isStreaming, activeView]);
+  }, [messages, isStreaming, activeView, activeTab, codeChatMode, tasks.length]);
 
   useEffect(() => {
     const el = textareaRef.current;
@@ -1296,7 +1348,10 @@ export function TamiAiPage() {
     setMessages([]);
     setAttachments([]);
     setImageGenMode(false);
+    setActiveProjectContext(null);
     setActiveView('chat');
+    setActiveTab('chat');
+    setAiSection('chat');
     setSidebarOpenMobile(false);
   }, [stopTts]);
 
@@ -1312,9 +1367,99 @@ export function TamiAiPage() {
       setActiveMode(nextMode);
       setMessages((conv.messages || []).map((m) => ({ ...m, status: 'done' })));
       setActiveView('chat');
+      setActiveTab('chat');
+      setAiSection('chat');
       setSidebarOpenMobile(false);
     },
     [isModeUnlocked, stopTts]
+  );
+
+  const handleSelectBottomTab = useCallback((tab: TamiAiTabId) => {
+    setActiveView('chat');
+    setActiveTab(tab);
+    setAiSection(tab === 'code' ? 'tasks' : 'chat');
+  }, []);
+
+  const handleTabMenuAction = useCallback(
+    (tab: TamiAiTabId, actionText: string) => {
+      if (tab === 'chat') {
+        if (actionText === 'Chat mới') {
+          handleNewChat();
+        } else {
+          setActiveView('history');
+          setHistoryInnerTab('conversations');
+          void refreshConversations();
+        }
+        return;
+      }
+      if (tab === 'projects') {
+        setActiveView('chat');
+        setActiveTab('projects');
+        setAiSection('chat');
+        setProjectCreateSignal((n) => n + 1);
+        return;
+      }
+      if (tab === 'code') {
+        setActiveView('chat');
+        setActiveTab('code');
+        setAiSection('tasks');
+        setSelectedTaskId(null);
+        setCodeChatMode(true);
+        window.requestAnimationFrame(() => textareaRef.current?.focus());
+        return;
+      }
+      if (tab === 'artifacts') {
+        setActiveView('chat');
+        setActiveTab('artifacts');
+        setAiSection('chat');
+        const category: ArtifactCategoryFilter =
+          actionText === 'Logo'
+            ? 'logo'
+            : actionText === 'Trang giới thiệu'
+              ? 'landing'
+              : 'home';
+        setArtifactFilterSignal((prev) => ({
+          category,
+          seq: (prev?.seq || 0) + 1,
+        }));
+      }
+    },
+    [handleNewChat, refreshConversations]
+  );
+
+  const handleStartProjectChat = useCallback(
+    (project: TamiAiProject) => {
+      handleNewChat();
+      setActiveProjectContext(project);
+      window.requestAnimationFrame(() => textareaRef.current?.focus());
+    },
+    [handleNewChat]
+  );
+
+  const handleCreateArtifactPrompt = useCallback(
+    (kind: 'home' | 'logo' | 'landing') => {
+      if (kind === 'logo') {
+        setActiveView('chat');
+        setActiveTab('chat');
+        setAiSection('chat');
+        setImageGenMode(true);
+        setInputText('Thiết kế logo tối giản, hiện đại và sắc nét cho thương hiệu ');
+        window.requestAnimationFrame(() => textareaRef.current?.focus());
+        return;
+      }
+      setActiveView('chat');
+      setActiveTab('code');
+      setAiSection('tasks');
+      setSelectedTaskId(null);
+      setCodeChatMode(true);
+      setInputText(
+        kind === 'home'
+          ? 'Hãy tạo mã HTML/CSS hoàn chỉnh cho một màn hình chính (Dashboard/Home UI) hiện đại, bố cục rõ ràng và responsive.'
+          : 'Hãy tạo mã HTML/CSS hoàn chỉnh cho một trang giới thiệu sản phẩm (Landing Page) ấn tượng, chuyên nghiệp.'
+      );
+      window.requestAnimationFrame(() => textareaRef.current?.focus());
+    },
+    []
   );
 
   const openRenameDialog = useCallback((conv: TamiAiConversation, e: React.MouseEvent) => {
@@ -1616,7 +1761,7 @@ export function TamiAiPage() {
         }
       }
 
-      // Route prompt according to Auto / Flash / Pro / Ultra tier + Beta fast mode + Memory context
+      // Route prompt according to unified Tami LLM model + reasoning level + memory context
       const tierSpec = resolveEffectiveModelTier(
         aiPrefs.selectedTier,
         effectivePrompt,
@@ -1628,14 +1773,14 @@ export function TamiAiPage() {
           : tierSpec.backendMode === 'auto' || isModeUnlocked(tierSpec.backendMode)
             ? tierSpec.backendMode
             : 'auto';
-      const apiReasoningToSend: TamiAiReasoningLevel =
-        aiPrefs.selectedTier === 'auto'
-          ? effectiveReasoning
-          : isAdmin
-            ? effectiveReasoning
-            : tierSpec.reasoningLevel;
+      const apiReasoningToSend: TamiAiReasoningLevel = effectiveReasoning;
+      const projectPrefix = activeProjectContext
+        ? `[Bối cảnh Dự án: ${activeProjectContext.name}${
+            activeProjectContext.description ? ` — ${activeProjectContext.description}` : ''
+          }]\n\n`
+        : '';
       const promptForApi = buildAiPromptWithContext({
-        rawPrompt: effectivePrompt,
+        rawPrompt: `${projectPrefix}${effectivePrompt}`,
         tierSpec,
         fastBeta: aiPrefs.fastBeta,
         memoryEnabled: aiPrefs.memoryEnabled,
@@ -1931,6 +2076,7 @@ export function TamiAiPage() {
       aiPrefs.memoryEnabled,
       aiPrefs.selectedTier,
       aiPrefs.fastBeta,
+      activeProjectContext,
     ]
   );
 
@@ -2172,7 +2318,9 @@ export function TamiAiPage() {
       setInputText('');
       setTaskSubmitting(true);
       setActiveView('chat');
+      setActiveTab('code');
       setAiSection('tasks');
+      setCodeChatMode(true);
       if (aiPrefs.memoryEnabled && promptToSend) {
         const savedMems = extractAndSaveMemoriesFromPrompt(promptToSend);
         if (savedMems.length > 0) {
@@ -2343,29 +2491,7 @@ export function TamiAiPage() {
           </button>
         </div>
         <div className="space-y-1">
-          <button
-            type="button"
-            onClick={() => {
-              if (selectModeSafe('auto')) {
-                setSidebarOpenMobile(false);
-              }
-            }}
-            className={`w-full px-2.5 py-2 rounded-2xl flex items-center justify-between gap-2 text-left transition-colors ${
-              activeMode === 'auto'
-                ? 'bg-gradient-to-r from-red-500/22 via-orange-500/20 to-amber-400/15 border border-orange-400/35 text-white'
-                : 'text-orange-100/75 hover:bg-white/[0.05] border border-transparent'
-            }`}
-          >
-            <span className="flex items-center gap-2 min-w-0">
-              <span className="w-6 h-6 rounded-xl bg-gradient-to-br from-red-500/25 via-orange-500/25 to-amber-400/20 flex items-center justify-center shrink-0">
-                <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-              </span>
-              <span className="text-xs font-semibold truncate">Tự động</span>
-            </span>
-            {activeMode === 'auto' && <Check className="w-3.5 h-3.5 text-amber-300 shrink-0" />}
-          </button>
-
-          {TAMI_MODEL_TIERS.filter((t) => t.id !== 'auto').map((tier) => {
+          {TAMI_MODEL_TIERS.map((tier) => {
             const active = aiPrefs.selectedTier === tier.id;
             return (
               <button
@@ -2374,20 +2500,25 @@ export function TamiAiPage() {
                 onClick={() => {
                   const next = saveAiPreferences({ selectedTier: tier.id });
                   setAiPrefs(next);
+                  setActiveMode(tier.id === 'auto' ? 'auto' : tier.backendMode);
                   setSidebarOpenMobile(false);
-                  pushToast(`Đã chọn mô hình: ${tier.name}`, 'info');
+                  pushToast(`Đã chọn mô hình: Tami ${tier.shortName}`, 'info');
                 }}
                 className={`w-full px-2.5 py-2 rounded-2xl flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
                   active
-                    ? 'bg-gradient-to-r from-red-500/20 via-orange-500/20 to-amber-400/15 border border-orange-400/35 text-white'
+                    ? 'bg-gradient-to-r from-red-500/22 via-orange-500/20 to-amber-400/15 border border-orange-400/35 text-white'
                     : 'text-orange-100/75 hover:bg-white/[0.05] border border-transparent'
                 }`}
               >
                 <span className="flex items-center gap-2 min-w-0">
                   <span className="w-6 h-6 rounded-xl bg-white/[0.06] text-amber-300 flex items-center justify-center shrink-0">
-                    {tier.id === 'flash' ? (
+                    {tier.id === 'auto' ? (
+                      <Sparkles className="w-3.5 h-3.5" />
+                    ) : tier.id === 'oxygen_6_1' ? (
                       <Zap className="w-3.5 h-3.5" />
-                    ) : tier.id === 'pro' ? (
+                    ) : tier.id === 'iron_6_5' ? (
+                      <Flame className="w-3.5 h-3.5" />
+                    ) : tier.id === 'silver_6_7' ? (
                       <Atom className="w-3.5 h-3.5" />
                     ) : (
                       <Layers className="w-3.5 h-3.5" />
@@ -2414,7 +2545,9 @@ export function TamiAiPage() {
               onClick={() => {
                 setSelectedTaskId(null);
                 setActiveView('chat');
+                setActiveTab('code');
                 setAiSection('tasks');
+                setCodeChatMode(true);
                 setSidebarOpenMobile(false);
               }}
               className="text-[10.5px] font-medium text-amber-300/90 hover:text-amber-200"
@@ -2433,7 +2566,9 @@ export function TamiAiPage() {
                   onClick={() => {
                     setSelectedTaskId(task.id);
                     setActiveView('chat');
+                    setActiveTab('code');
                     setAiSection('tasks');
+                    setCodeChatMode(true);
                     setSidebarOpenMobile(false);
                   }}
                   className={`w-full px-2.5 py-2 rounded-xl flex items-center justify-between gap-2 text-left transition-colors ${
@@ -2578,20 +2713,31 @@ export function TamiAiPage() {
     );
   }
 
+  const isCodeTabActive = activeView === 'chat' && activeTab === 'code';
+  const isCodeHeroView = isCodeTabActive && !codeChatMode;
+  const showComposerFooter =
+    activeView === 'chat' && (activeTab === 'chat' || (activeTab === 'code' && codeChatMode));
+
   return (
-    <div className="relative h-[100dvh] w-full flex overflow-hidden bg-[#0c0705] text-orange-50 isolate">
+    <div
+      className={`relative h-[100dvh] w-full flex overflow-hidden text-orange-50 isolate transition-colors duration-300 ${
+        isCodeTabActive ? 'bg-[#14102b]' : 'bg-[#0c0705]'
+      }`}
+    >
       {/* Dynamic Red-Orange-Yellow Gradient Ambient Aura matching Video */}
-      <TamiAmbientGlow
-        mode={
-          isGloballyLocked
-            ? 'locked'
-            : isAnyTaskRunning || isStreaming
-              ? 'thinking'
-              : isListening
-                ? 'listening'
-                : 'idle'
-        }
-      />
+      {!isCodeHeroView && (
+        <TamiAmbientGlow
+          mode={
+            isGloballyLocked
+              ? 'locked'
+              : isAnyTaskRunning || isStreaming
+                ? 'thinking'
+                : isListening
+                  ? 'listening'
+                  : 'idle'
+          }
+        />
+      )}
 
       {/* Desktop Sidebar */}
       <aside
@@ -2629,7 +2775,13 @@ export function TamiAiPage() {
       {/* Main Column — Strictly Sequential Flex Layout (Zero Layer Collisions) */}
       <div className="relative z-10 flex-1 min-w-0 flex flex-col h-full overflow-hidden">
         {/* Top Header — Explicit z-40 so Mode Dropdown ALWAYS paints above <main> */}
-        <header className="relative z-40 shrink-0 h-14 px-2.5 sm:px-5 flex items-center justify-between gap-2 bg-[#120b08] border-b border-orange-200/10">
+        <header
+          className={`relative z-40 shrink-0 h-14 px-2.5 sm:px-5 flex items-center justify-between gap-2 border-b transition-colors duration-300 ${
+            isCodeTabActive
+              ? 'bg-[#14102b]/95 border-[#2c2558]/80'
+              : 'bg-[#120b08] border-orange-200/10'
+          }`}
+        >
           <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
             <button
               type="button"
@@ -2646,265 +2798,251 @@ export function TamiAiPage() {
               <Menu className="w-[17px] h-[17px]" />
             </button>
 
-            {/* Mode Selector Dropdown — Extra Rounded Corners + Soft Rounded Locks */}
+            {/* Mode Selector Dropdown — Exact 5 Models + Reasoning Submenu */}
             <div ref={modeDropdownRef} className="relative min-w-0">
-              <button
-                type="button"
-                onClick={() => setModeDropdownOpen((v) => !v)}
-                className="h-9 pl-2.5 pr-3 rounded-full bg-white/[0.07] hover:bg-white/[0.12] border border-orange-300/22 flex items-center gap-1.5 max-w-[180px] sm:max-w-none transition-colors"
-              >
-                <TamiAiCircularLogo size={18} />
-                <span className="text-[12.5px] sm:text-[13px] font-semibold text-white truncate">
-                  {aiPrefs.selectedTier !== 'auto'
-                    ? `Tami ${TAMI_MODEL_TIERS.find((t) => t.id === aiPrefs.selectedTier)?.shortName || 'AI'}`
-                    : currentModeDef.shortName}
-                </span>
-                <ChevronDown
-                  className={`w-3.5 h-3.5 text-orange-200/70 shrink-0 transition-transform ${
-                    modeDropdownOpen ? 'rotate-180' : ''
-                  }`}
-                />
-              </button>
+              {(() => {
+                const activeModel =
+                  TAMI_LLM_MODEL_MAP[aiPrefs.selectedTier] || TAMI_LLM_MODEL_MAP.auto;
+                const activeReasoning =
+                  TAMI_AI_REASONING_MAP[reasoningLevel] || TAMI_AI_REASONING_LEVELS[1];
 
-              <AnimatePresence>
-                {modeDropdownOpen && (
+                return (
                   <>
-                    <motion.div
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      exit={{ opacity: 0 }}
-                      onClick={() => setModeDropdownOpen(false)}
-                      className="fixed inset-0 bg-black/45 backdrop-blur-[2px] z-[60] sm:hidden"
-                    />
-                    <motion.div
-                      initial={{ opacity: 0, y: -6, scale: 0.97 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: -4, scale: 0.97 }}
-                      transition={{ duration: 0.14 }}
-                      className="fixed left-3 right-3 top-[60px] max-h-[82vh] overflow-y-auto sm:absolute sm:left-0 sm:right-auto sm:top-11 sm:w-[368px] rounded-[28px] bg-[#160e0a] border border-orange-300/25 shadow-2xl shadow-black/95 p-3 z-[70] space-y-2.5"
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setModeDropdownOpen((v) => {
+                          if (v) setReasoningSubmenuOpen(false);
+                          return !v;
+                        });
+                      }}
+                      className="h-9 pl-2.5 pr-3 rounded-full bg-white/[0.07] hover:bg-white/[0.12] border border-orange-300/22 flex items-center gap-1.5 max-w-[210px] sm:max-w-none transition-colors cursor-pointer"
                     >
-                      <div className="px-2 pt-0.5 flex items-center justify-between gap-2">
-                        <p className="text-[11px] font-semibold uppercase tracking-wider text-orange-200/60">
-                          Chọn mô hình &amp; Suy luận
-                        </p>
-                        {!isAdmin && entitlements.planId !== 'business' && (
-                          <button
-                            type="button"
+                      <TamiAiCircularLogo size={18} />
+                      <span className="text-[12.5px] sm:text-[13px] font-semibold truncate">
+                        <span className="text-white">Tami </span>
+                        <span className="text-orange-400">{activeModel.shortName}</span>
+                      </span>
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 text-orange-200/70 shrink-0 transition-transform ${
+                          modeDropdownOpen ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+
+                    <AnimatePresence>
+                      {modeDropdownOpen && (
+                        <>
+                          <motion.div
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            exit={{ opacity: 0 }}
                             onClick={() => {
                               setModeDropdownOpen(false);
-                              setPlanModalOpen(true);
+                              setReasoningSubmenuOpen(false);
                             }}
-                            className="text-[11px] font-semibold text-orange-400 hover:text-amber-300 transition-colors"
+                            className="fixed inset-0 bg-black/45 backdrop-blur-[2px] z-[60] sm:hidden"
+                          />
+                          <motion.div
+                            initial={{ opacity: 0, y: -6, scale: 0.97 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            exit={{ opacity: 0, y: -4, scale: 0.97 }}
+                            transition={{ duration: 0.14 }}
+                            className="fixed left-3 right-3 top-[60px] max-h-[82vh] overflow-y-auto sm:absolute sm:left-0 sm:right-auto sm:top-11 sm:w-[356px] rounded-[28px] bg-[#160e0a] border border-orange-300/25 shadow-2xl shadow-black/95 p-3 z-[70]"
                           >
-                            Gói &amp; QR mở khóa
-                          </button>
-                        )}
-                      </div>
+                            <AnimatePresence mode="wait" initial={false}>
+                              {!reasoningSubmenuOpen ? (
+                                <motion.div
+                                  key="models-menu"
+                                  initial={{ opacity: 0, x: -10 }}
+                                  animate={{ opacity: 1, x: 0 }}
+                                  exit={{ opacity: 0, x: -10 }}
+                                  transition={{ duration: 0.14 }}
+                                  className="space-y-1.5"
+                                >
+                                  <div className="px-2 pb-1 flex items-center justify-between gap-2">
+                                    <p className="text-[11px] font-semibold uppercase tracking-wider text-orange-200/60">
+                                      Chọn mô hình
+                                    </p>
+                                    {!isAdmin && entitlements.planId !== 'business' && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setModeDropdownOpen(false);
+                                          setReasoningSubmenuOpen(false);
+                                          setPlanModalOpen(true);
+                                        }}
+                                        className="text-[11px] font-semibold text-orange-400 hover:text-amber-300 transition-colors cursor-pointer"
+                                      >
+                                        Gói &amp; QR mở khóa
+                                      </button>
+                                    )}
+                                  </div>
 
-                      {/* Quick Tami Model Tier Selector (Tự động / Flash / Pro / Ultra) */}
-                      <div className="rounded-[18px] bg-white/[0.04] border border-orange-300/15 p-1.5 grid grid-cols-4 gap-1">
-                        {TAMI_MODEL_TIERS.map((tier) => {
-                          const active = aiPrefs.selectedTier === tier.id;
-                          return (
-                            <button
-                              key={tier.id}
-                              type="button"
-                              onClick={() => {
-                                const next = saveAiPreferences({ selectedTier: tier.id });
-                                setAiPrefs(next);
-                                if (tier.id === 'auto') {
-                                  setActiveMode('auto');
-                                }
-                                setModeDropdownOpen(false);
-                                pushToast(`Đã chọn mô hình: ${tier.name}`, 'info');
-                              }}
-                              className={`min-h-[32px] px-1 rounded-xl text-[11px] font-bold truncate transition-all cursor-pointer ${
-                                active
-                                  ? 'bg-gradient-to-r from-red-500 via-orange-500 to-amber-500 text-white shadow-sm'
-                                  : 'text-orange-100/70 hover:bg-white/[0.08]'
-                              }`}
-                            >
-                              {tier.shortName}
-                            </button>
-                          );
-                        })}
-                      </div>
+                                  {TAMI_MODEL_TIERS.map((tier) => {
+                                    const selected = aiPrefs.selectedTier === tier.id;
+                                    return (
+                                      <button
+                                        key={tier.id}
+                                        type="button"
+                                        onClick={() => {
+                                          const next = saveAiPreferences({ selectedTier: tier.id });
+                                          setAiPrefs(next);
+                                          setActiveMode(
+                                            tier.id === 'auto' ? 'auto' : tier.backendMode
+                                          );
+                                          setModeDropdownOpen(false);
+                                          setReasoningSubmenuOpen(false);
+                                          pushToast(`Đã chọn Tami ${tier.shortName}`, 'info');
+                                        }}
+                                        className={`w-full px-3 py-2.5 rounded-[20px] text-left flex items-center gap-3 transition-colors cursor-pointer ${
+                                          selected
+                                            ? 'bg-gradient-to-r from-red-500/22 via-orange-500/20 to-amber-400/15 border border-orange-400/40'
+                                            : 'hover:bg-white/[0.05] border border-transparent'
+                                        }`}
+                                      >
+                                        <div
+                                          className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                                            selected
+                                              ? 'bg-gradient-to-br from-red-500/35 via-orange-500/35 to-amber-400/30 text-amber-200'
+                                              : 'bg-gradient-to-br from-red-600/22 via-orange-500/20 to-amber-400/18 text-amber-300'
+                                          }`}
+                                        >
+                                          {tier.id === 'auto' ? (
+                                            <Sparkles className="w-4 h-4" />
+                                          ) : tier.id === 'oxygen_6_1' ? (
+                                            <Zap className="w-4 h-4" />
+                                          ) : tier.id === 'iron_6_5' ? (
+                                            <Flame className="w-4 h-4" />
+                                          ) : tier.id === 'silver_6_7' ? (
+                                            <Atom className="w-4 h-4" />
+                                          ) : (
+                                            <Layers className="w-4 h-4" />
+                                          )}
+                                        </div>
+                                        <div className="min-w-0 flex-1">
+                                          <div className="flex items-center justify-between gap-2">
+                                            <span className="text-[13px] font-semibold text-white truncate">
+                                              {tier.name}
+                                            </span>
+                                            {selected && (
+                                              <Check className="w-4 h-4 text-orange-400 shrink-0" />
+                                            )}
+                                          </div>
+                                          <p className="text-[11px] text-orange-200/62 leading-snug mt-0.5">
+                                            {tier.description}
+                                          </p>
+                                        </div>
+                                      </button>
+                                    );
+                                  })}
 
-                      {/* Reasoning Slider Inside Model Selector Dropdown (Orange-Red Gradient) */}
-                      {(() => {
-                        const visibleLevels = isAdmin
-                          ? TAMI_AI_REASONING_LEVELS
-                          : TAMI_AI_REASONING_LEVELS.filter(
-                              (opt) => opt.id === 'low' || opt.id === 'medium' || opt.id === 'high'
-                            );
-                        const activeIdx = Math.max(
-                          0,
-                          visibleLevels.findIndex((l) => l.id === reasoningLevel)
-                        );
-                        const pct =
-                          visibleLevels.length > 1
-                            ? (activeIdx / (visibleLevels.length - 1)) * 100
-                            : 50;
-                        const activeOpt = visibleLevels[activeIdx] || visibleLevels[0];
+                                  <div className="h-px bg-orange-200/10 mx-2 my-1.5" />
 
-                        return (
-                          <div className="rounded-[20px] bg-gradient-to-br from-red-950/50 via-orange-950/35 to-[#1b0e09] border border-orange-500/30 p-3 space-y-2.5">
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-1.5 min-w-0">
-                                <Flame className="w-4 h-4 text-orange-400 shrink-0" />
-                                <span className="text-xs font-bold bg-gradient-to-r from-red-400 via-orange-400 to-amber-300 bg-clip-text text-transparent">
-                                  Suy luận
-                                </span>
-                                <span className="text-[11px] text-orange-100/80 truncate">
-                                  · {activeOpt?.label}
-                                  {reasoningLevel === 'ultra' ? ' · Hết công suất' : ''}
-                                </span>
-                              </div>
-                              {isAdmin && (
-                                <span className="text-[10px] font-semibold text-amber-300/90 shrink-0">
-                                  Không giới hạn
-                                </span>
-                              )}
-                            </div>
-
-                            <div className="relative h-5 flex items-center">
-                              <div className="w-full h-2.5 rounded-full bg-white/[0.08] overflow-hidden border border-orange-400/20">
-                                <div
-                                  className="h-full rounded-full bg-gradient-to-r from-red-600 via-orange-500 to-amber-400 transition-all duration-200"
-                                  style={{ width: `${Math.max(10, pct)}%` }}
-                                />
-                              </div>
-                              <input
-                                type="range"
-                                aria-label="Mức suy luận Tami AI"
-                                min={0}
-                                max={visibleLevels.length - 1}
-                                step={1}
-                                value={activeIdx}
-                                onChange={(e) => {
-                                  const next = visibleLevels[Number(e.target.value)];
-                                  if (next) setReasoningLevel(next.id);
-                                }}
-                                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                              />
-                              <div
-                                aria-hidden="true"
-                                className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-4 h-4 rounded-full bg-gradient-to-br from-red-500 via-orange-400 to-amber-300 border-2 border-[#160e0a] shadow-[0_0_12px_rgba(249,115,22,0.85)] transition-all duration-150"
-                                style={{ left: `${Math.min(97, Math.max(3, pct))}%` }}
-                              />
-                            </div>
-
-                            <div
-                              className={`grid gap-1 ${
-                                isAdmin ? 'grid-cols-7' : 'grid-cols-3'
-                              }`}
-                            >
-                              {visibleLevels.map((opt) => {
-                                const selected = reasoningLevel === opt.id;
-                                return (
+                                  {/* Clickable Row Opening Reasoning Submenu */}
                                   <button
-                                    key={opt.id}
                                     type="button"
-                                    onClick={() => setReasoningLevel(opt.id)}
-                                    className={`min-h-[28px] px-1.5 rounded-xl text-[10.5px] font-semibold truncate transition-all ${
-                                      selected
-                                        ? 'bg-gradient-to-r from-red-600 via-orange-500 to-amber-500 text-white shadow-[0_0_12px_rgba(249,115,22,0.45)]'
-                                        : 'bg-white/[0.05] hover:bg-white/[0.1] text-orange-100/70'
-                                    }`}
+                                    onClick={() => setReasoningSubmenuOpen(true)}
+                                    className="w-full px-3 py-2.5 rounded-[20px] text-left flex items-center gap-3 hover:bg-white/[0.06] border border-orange-300/15 bg-white/[0.025] transition-colors cursor-pointer"
                                   >
-                                    {opt.shortLabel}
+                                    <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-red-600/28 via-orange-500/25 to-amber-400/20 text-orange-300 flex items-center justify-center shrink-0">
+                                      <Flame className="w-4 h-4" />
+                                    </div>
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex items-center justify-between gap-2">
+                                        <span className="text-[13px] font-semibold text-white">
+                                          Mức suy luận
+                                        </span>
+                                        <span className="flex items-center gap-1 text-[11.5px] font-semibold text-orange-400 shrink-0">
+                                          <span>{activeReasoning.label}</span>
+                                          <ChevronRight className="w-3.5 h-3.5 text-orange-200/70" />
+                                        </span>
+                                      </div>
+                                      <p className="text-[11px] text-orange-200/60 leading-snug mt-0.5 truncate">
+                                        {activeReasoning.description}
+                                      </p>
+                                    </div>
                                   </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        );
-                      })()}
+                                </motion.div>
+                              ) : (
+                                <motion.div
+                                  key="reasoning-submenu"
+                                  initial={{ opacity: 0, x: 10 }}
+                                  animate={{ opacity: 1, x: 0 }}
+                                  exit={{ opacity: 0, x: 10 }}
+                                  transition={{ duration: 0.14 }}
+                                  className="space-y-1.5"
+                                >
+                                  <div className="px-1 pb-1.5 flex items-center gap-2 border-b border-orange-200/10 mb-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => setReasoningSubmenuOpen(false)}
+                                      aria-label="Quay lại danh sách mô hình"
+                                      className="h-8 px-2.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-orange-100 text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                                    >
+                                      <ArrowLeft className="w-3.5 h-3.5" />
+                                      <span>Quay lại</span>
+                                    </button>
+                                    <p className="text-[12px] font-bold text-white truncate">
+                                      Mức suy luận
+                                    </p>
+                                  </div>
 
-                      <div className="space-y-1.5">
-                        {/* Tự động (Auto Orchestration — Unlocked for Everyone) */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (selectModeSafe('auto')) {
-                              setModeDropdownOpen(false);
-                            }
-                          }}
-                          className={`w-full px-3 py-2.5 rounded-[20px] text-left flex items-center gap-3 transition-colors ${
-                            activeMode === 'auto'
-                              ? 'bg-gradient-to-r from-red-500/22 via-orange-500/20 to-amber-400/15 border border-orange-400/40'
-                              : 'hover:bg-white/[0.05] border border-transparent'
-                          }`}
-                        >
-                          <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-red-500/30 via-orange-500/30 to-amber-400/25 text-amber-300 flex items-center justify-center shrink-0">
-                            <Sparkles className="w-4 h-4" />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-[13px] font-semibold text-white">
-                                Tự động
-                              </span>
-                              {activeMode === 'auto' && (
-                                <Check className="w-4 h-4 text-amber-400 shrink-0" />
+                                  {TAMI_AI_REASONING_LEVELS.map((opt) => {
+                                    const selected = reasoningLevel === opt.id;
+                                    return (
+                                      <button
+                                        key={opt.id}
+                                        type="button"
+                                        onClick={() => {
+                                          setReasoningLevel(opt.id);
+                                          const next = saveAiPreferences({
+                                            reasoningLevel: opt.id,
+                                          });
+                                          setAiPrefs(next);
+                                          setReasoningSubmenuOpen(false);
+                                          setModeDropdownOpen(false);
+                                          pushToast(`Mức suy luận: ${opt.label}`, 'info');
+                                        }}
+                                        className={`w-full px-3 py-2.5 rounded-[20px] text-left flex items-center gap-3 transition-colors cursor-pointer ${
+                                          selected
+                                            ? 'bg-gradient-to-r from-red-500/22 via-orange-500/20 to-amber-400/15 border border-orange-400/40'
+                                            : 'hover:bg-white/[0.05] border border-transparent'
+                                        }`}
+                                      >
+                                        <div
+                                          className={`w-2.5 h-2.5 rounded-full shrink-0 ml-1 ${
+                                            selected
+                                              ? 'bg-gradient-to-br from-red-500 via-orange-400 to-amber-300 shadow-[0_0_10px_rgba(249,115,22,0.8)]'
+                                              : 'bg-orange-200/25'
+                                          }`}
+                                        />
+                                        <div className="min-w-0 flex-1">
+                                          <div className="flex items-center justify-between gap-2">
+                                            <span className="text-[13px] font-semibold text-white truncate">
+                                              {opt.label}
+                                            </span>
+                                            {selected && (
+                                              <Check className="w-4 h-4 text-orange-400 shrink-0" />
+                                            )}
+                                          </div>
+                                          <p className="text-[11px] text-orange-200/62 leading-snug mt-0.5">
+                                            {opt.description}
+                                          </p>
+                                        </div>
+                                      </button>
+                                    );
+                                  })}
+                                </motion.div>
                               )}
-                            </div>
-                            <p className="text-[11px] text-orange-200/65 leading-snug mt-0.5">
-                              {TAMI_AI_AUTO_MODE.subtitle}
-                            </p>
-                          </div>
-                        </button>
-
-                        <div className="h-px bg-orange-200/10 mx-2 my-1" />
-
-                        {/* Chỉ hiển thị 3 mô hình: Tami Flash, Tami Pro, Tami Ultra */}
-                        {TAMI_MODEL_TIERS.filter((t) => t.id !== 'auto').map((tier) => {
-                          const selected = aiPrefs.selectedTier === tier.id;
-                          return (
-                            <button
-                              key={tier.id}
-                              type="button"
-                              onClick={() => {
-                                const next = saveAiPreferences({ selectedTier: tier.id });
-                                setAiPrefs(next);
-                                setModeDropdownOpen(false);
-                                pushToast(`Đã chọn mô hình: ${tier.name}`, 'info');
-                              }}
-                              className={`w-full px-3 py-2.5 rounded-[20px] text-left flex items-center gap-3 transition-colors cursor-pointer ${
-                                selected
-                                  ? 'bg-gradient-to-r from-red-500/22 via-orange-500/20 to-amber-400/15 border border-orange-400/35'
-                                  : 'hover:bg-white/[0.05] border border-transparent'
-                              }`}
-                            >
-                              <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-red-600/30 via-orange-500/30 to-amber-400/25 text-amber-300 flex items-center justify-center shrink-0">
-                                {tier.id === 'flash' ? (
-                                  <Zap className="w-4 h-4" />
-                                ) : tier.id === 'pro' ? (
-                                  <Atom className="w-4 h-4" />
-                                ) : (
-                                  <Layers className="w-4 h-4" />
-                                )}
-                              </div>
-                              <div className="min-w-0 flex-1">
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="text-[12.5px] font-semibold text-white truncate">
-                                    {tier.name}
-                                  </span>
-                                  {selected && (
-                                    <Check className="w-4 h-4 text-amber-400 shrink-0" />
-                                  )}
-                                </div>
-                                <p className="text-[10.5px] text-orange-200/58 leading-snug mt-0.5">
-                                  {tier.subtitle}
-                                </p>
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </motion.div>
+                            </AnimatePresence>
+                          </motion.div>
+                        </>
+                      )}
+                    </AnimatePresence>
                   </>
-                )}
-              </AnimatePresence>
+                );
+              })()}
             </div>
           </div>
 
@@ -3143,48 +3281,48 @@ export function TamiAiPage() {
                 </div>
               )}
             </div>
-          ) : aiSection === 'tasks' ? (
-            /* Nhiệm vụ rendered inside the exact same chat window (Video 00:30 - 01:12) */
-            displayedTasks.length === 0 ? (
-              <div className="min-h-full max-w-xl mx-auto flex flex-col items-center justify-center text-center py-6 gap-4">
-                <TamiAiCircularLogo size={64} />
-                <div className="space-y-1.5">
-                  <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-                    {firstName} ơi, tôi có thể giúp gì?
-                  </h1>
-                  <p className="text-[13.5px] text-orange-100/60 max-w-md mx-auto leading-relaxed">
-                    Giao việc để máy chủ xử lý tự động và hiển thị từng bước lập luận dọc.
-                  </p>
-                </div>
-              </div>
-            ) : (
-              <div className="max-w-3xl mx-auto py-4 space-y-6">
-                {selectedTaskId && (
-                  <div className="flex justify-start">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedTaskId(null)}
-                      className="text-xs font-medium text-amber-300/90 hover:text-amber-200 inline-flex items-center gap-1"
-                    >
-                      <ArrowLeft className="w-3.5 h-3.5" />
-                      <span>Tất cả nhiệm vụ</span>
-                    </button>
-                  </div>
-                )}
-                {displayedTasks.map((task) => (
-                  <InlineTaskBubble
-                    key={task.id}
-                    task={task}
-                    onCopy={handleCopyMessage}
-                    copiedId={copiedMsgId}
-                    onSpeak={(id, text) => void handleToggleSpeak(id, text)}
-                    ttsActiveId={ttsActiveId}
-                    ttsStatus={ttsStatus}
-                  />
-                ))}
-                <div ref={scrollEndRef} />
-              </div>
-            )
+          ) : activeTab === 'projects' ? (
+            <TamiProjectsTabView
+              uid={currentUser?.id || 'guest'}
+              conversations={conversations}
+              schedules={schedules}
+              createSignal={projectCreateSignal}
+              onOpenConversation={handleOpenConversation}
+              onStartProjectChat={handleStartProjectChat}
+            />
+          ) : activeTab === 'artifacts' ? (
+            <TamiArtifactsTabView
+              messages={messages}
+              conversations={conversations}
+              tasks={tasks}
+              filterSignal={artifactFilterSignal}
+              onCreateArtifactPrompt={handleCreateArtifactPrompt}
+            />
+          ) : activeTab === 'code' ? (
+            <TamiCodeWorkspace
+              codeChatMode={codeChatMode}
+              onEnterCodeChat={() => {
+                setCodeChatMode(true);
+                window.requestAnimationFrame(() => textareaRef.current?.focus());
+              }}
+              onExitCodeChat={() => setCodeChatMode(false)}
+              onNewCodeSession={() => {
+                setSelectedTaskId(null);
+                setCodeChatMode(true);
+                window.requestAnimationFrame(() => textareaRef.current?.focus());
+              }}
+              tasks={tasks}
+              displayedTasks={displayedTasks}
+              selectedTaskId={selectedTaskId}
+              onClearSelectedTask={() => setSelectedTaskId(null)}
+              onQuickPrompt={(prompt) => void handleSendTask(prompt)}
+              onCopy={handleCopyMessage}
+              copiedId={copiedMsgId}
+              onSpeak={(id, text) => void handleToggleSpeak(id, text)}
+              ttsActiveId={ttsActiveId}
+              ttsStatus={ttsStatus}
+              scrollEndRef={scrollEndRef}
+            />
           ) : messages.length === 0 ? (
             /* Clean Video-Matched Empty State */
             <div className="min-h-full max-w-xl mx-auto flex flex-col items-center justify-center text-center py-6 gap-5">
@@ -3687,47 +3825,26 @@ export function TamiAiPage() {
           )}
         </main>
 
-        {/* Bottom Composer — Clean bar with NO tall dimming overlay; switcher only shown on empty state */}
-        <footer className="relative z-20 shrink-0 px-3 sm:px-6 pt-1.5 pb-[calc(env(safe-area-inset-bottom,0px)+12px)] space-y-2">
-          {activeView === 'chat' &&
-            (aiSection === 'chat'
-              ? messages.length === 0
-              : !selectedTaskId && !taskSubmitting && displayedTasks.length === 0) && (
-              <div className="max-w-3xl mx-auto flex items-center justify-center">
-                <div className="inline-flex items-center gap-1 p-1 rounded-full bg-white/[0.06] border border-orange-300/18">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveView('chat');
-                      setAiSection('chat');
-                    }}
-                    className={`h-8 px-4 rounded-full text-[13px] font-semibold whitespace-nowrap transition-all ${
-                      aiSection === 'chat'
-                        ? 'bg-gradient-to-r from-red-500 via-orange-500 to-amber-400 text-[#1a0905] shadow-[0_0_16px_rgba(249,115,22,0.38)]'
-                        : 'text-orange-100/75 hover:text-white'
-                    }`}
-                  >
-                    Chat
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveView('chat');
-                      setAiSection('tasks');
-                    }}
-                    className={`h-8 px-4 rounded-full text-[13px] font-semibold whitespace-nowrap transition-all ${
-                      aiSection === 'tasks'
-                        ? 'bg-gradient-to-r from-red-500 via-orange-500 to-amber-400 text-[#1a0905] shadow-[0_0_16px_rgba(249,115,22,0.38)]'
-                        : 'text-orange-100/75 hover:text-white'
-                    }`}
-                  >
-                    Nhiệm vụ
-                  </button>
-                </div>
+        {/* Bottom Composer — Shown in Chat & Code Chat Window */}
+        {showComposerFooter && (
+          <footer className="relative z-20 shrink-0 px-3 sm:px-6 pt-1.5 pb-1.5 space-y-2">
+            {activeProjectContext && activeTab === 'chat' && (
+              <div className="max-w-3xl mx-auto flex items-center justify-between gap-2 px-3 py-1.5 rounded-2xl bg-orange-500/12 border border-orange-400/25 text-xs text-amber-200">
+                <span className="truncate font-medium">
+                  Dự án: <strong className="text-white">{activeProjectContext.name}</strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setActiveProjectContext(null)}
+                  aria-label="Bỏ liên kết dự án"
+                  className="w-5 h-5 rounded-full hover:bg-white/10 flex items-center justify-center shrink-0 cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
               </div>
             )}
 
-          <div className="max-w-3xl mx-auto space-y-2">
+            <div className="max-w-3xl mx-auto space-y-2">
             {(attachments.length > 0 || imageGenMode) && (
               <div className="flex flex-wrap items-center gap-2">
                 {imageGenMode && (
@@ -3850,7 +3967,7 @@ export function TamiAiPage() {
                   aiSection === 'tasks'
                     ? displayedTasks.length > 0
                       ? 'Tiếp theo ...'
-                      : 'Mô tả nhiệm vụ'
+                      : 'Bạn cần mình lập trình gì nào?'
                     : isGloballyLocked
                       ? `Tạm khóa (${formatCountdownHhMmSs(effectiveRemainingLockMs)})`
                       : imageGenMode
@@ -3915,7 +4032,16 @@ export function TamiAiPage() {
               Tami AI có thể mắc sai sót. Hãy kiểm tra lại thông tin quan trọng.
             </p>
           </div>
-        </footer>
+          </footer>
+        )}
+
+        {/* New Spring Bottom Tab Bar */}
+        <TamiAiBottomTabBar
+          activeTab={activeTab}
+          onSelectTab={handleSelectBottomTab}
+          onMenuAction={handleTabMenuAction}
+          isCodeHero={isCodeTabActive}
+        />
       </div>
 
       {/* Hidden File Inputs */}
@@ -4350,8 +4476,8 @@ export function TamiAiPage() {
                       <div className="h-2.5 w-full rounded-full bg-gradient-to-r from-red-500 via-orange-400 to-amber-300" />
                       <p className="text-xs text-amber-100 font-medium">
                         {isAdmin
-                          ? 'Tài khoản quản trị viên có quyền truy cập toàn bộ mô hình Tami Flash, Pro và Ultra không giới hạn.'
-                          : 'Gói Tami AI Ultra mở khóa toàn bộ mô hình và lượt trả lời không giới hạn.'}
+                          ? 'Tài khoản quản trị viên có quyền truy cập toàn bộ mô hình Tự động, Oxygen 6.1, Iron 6.5, Silver 6.7 và Radon 8.0 không giới hạn.'
+                          : 'Gói hiện tại mở khóa toàn bộ mô hình và lượt trả lời không giới hạn.'}
                       </p>
                     </div>
                   ) : (

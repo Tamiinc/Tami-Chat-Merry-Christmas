@@ -1,9 +1,10 @@
 import { GoogleGenAI } from '@google/genai';
-import type {
-  TamiAiDifficulty,
-  TamiAiModeId,
-  TamiAiReasoningLevel,
-  TamiAiTaskCategory,
+import {
+  getReasoningApiParams,
+  type TamiAiDifficulty,
+  type TamiAiModeId,
+  type TamiAiReasoningLevel,
+  type TamiAiTaskCategory,
 } from '../../../shared/tamiAiConfig.js';
 import {
   AiProviderError,
@@ -82,36 +83,21 @@ export function resetGeminiCooldownsForTesting(): void {
 export function resolveGeminiThinkingLevel(
   model: GeminiModelId,
   reasoningLevel: TamiAiReasoningLevel = 'medium',
-  mode: TamiAiModeId = 'helium',
-  difficulty: TamiAiDifficulty = 'standard'
+  _mode: TamiAiModeId = 'helium',
+  _difficulty: TamiAiDifficulty = 'standard'
 ): GeminiThinkingLevel {
+  const apiParams = getReasoningApiParams(reasoningLevel);
+
   if (model === 'gemini-4-hydrogen') {
-    if (reasoningLevel === 'none' || reasoningLevel === 'low') return 'low';
-    if (reasoningLevel === 'medium') {
-      return mode === 'carbon' || mode === 'titanium' || difficulty === 'extreme'
-        ? 'high'
-        : 'medium';
-    }
-    if (reasoningLevel === 'high') return 'high';
-    return 'xhigh'; // very_high | max | ultra
+    return apiParams.gemini4Hydrogen;
   }
 
   if (model === 'gemini-3.5-flash-lite') {
-    if (reasoningLevel === 'none' || reasoningLevel === 'low') return 'minimal';
-    if (reasoningLevel === 'medium') return 'low';
-    return 'high'; // cap at high (xhigh is unsupported)
+    return apiParams.gemini35FlashLite;
   }
 
   // gemini-helium
-  if (reasoningLevel === 'none') return 'minimal';
-  if (reasoningLevel === 'low') {
-    return mode === 'hydrogen' || difficulty === 'light' ? 'minimal' : 'low';
-  }
-  if (reasoningLevel === 'medium') {
-    return mode === 'hydrogen' && difficulty === 'light' ? 'minimal' : 'low';
-  }
-  if (reasoningLevel === 'high') return 'high';
-  return 'xhigh'; // very_high | max | ultra
+  return apiParams.geminiHelium;
 }
 
 export function resolveGeminiExecutionPlan(params: {

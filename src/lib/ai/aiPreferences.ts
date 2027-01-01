@@ -1,6 +1,15 @@
-import type { TamiAiReasoningLevel, TamiAiSelectableModeId } from '@/lib/shared/tamiAiConfig';
+import {
+  normalizeTamiLlmModelId,
+  normalizeTamiReasoningLevel,
+  TAMI_AI_DEFAULT_REASONING_LEVEL,
+  TAMI_LLM_MODEL_MAP,
+  TAMI_LLM_MODELS,
+  type TamiAiReasoningLevel,
+  type TamiLlmModelConfig,
+  type TamiLlmModelId,
+} from '@/lib/shared/tamiAiConfig';
 
-export type TamiModelTierId = 'auto' | 'flash' | 'pro' | 'ultra';
+export type TamiModelTierId = TamiLlmModelId;
 export type TamiSubPlanId = 'free' | 'plus' | 'pro' | 'ultra';
 
 export interface TamiAiMemoryItem {
@@ -15,81 +24,19 @@ export interface TamiAiPreferences {
   memoryEnabled: boolean;
   fastBeta: boolean;
   selectedTier: TamiModelTierId;
+  reasoningLevel: TamiAiReasoningLevel;
   selectedPlan: TamiSubPlanId;
 }
 
-export interface TamiModelTierSpec {
-  id: TamiModelTierId;
-  name: string;
-  shortName: string;
-  subtitle: string;
-  description: string;
-  backendMode: TamiAiSelectableModeId;
-  reasoningLevel: TamiAiReasoningLevel;
-  systemHint: string;
-}
+export type TamiModelTierSpec = TamiLlmModelConfig;
 
 export const TAMI_AI_LOGO_URL =
   'https://i.ibb.co/Kjq5TcJG/file-00000000730c81faad11af42bd438366.png';
 export const TAMI_AI_LOGO_FALLBACK =
   '/assets/aistudio/49c0bafb-69f9-4862-834e-dd856b2b79fa_632c9e01.png';
 
-export const TAMI_MODEL_TIERS: readonly TamiModelTierSpec[] = [
-  {
-    id: 'auto',
-    name: 'Tự động',
-    shortName: 'Tự động',
-    subtitle: 'Mặc định · Điều hướng thông minh',
-    description:
-      'Tự động chọn Tami Flash, Pro hoặc Ultra tùy theo độ phức tạp của từng câu hỏi.',
-    backendMode: 'auto',
-    reasoningLevel: 'medium',
-    systemHint: '',
-  },
-  {
-    id: 'flash',
-    name: 'Tami Flash',
-    shortName: 'Flash',
-    subtitle: 'Suy nghĩ đơn giản, nhanh gọn',
-    description:
-      'Phù hợp hỏi đáp nhanh, tóm tắt ngắn, dịch câu và trò chuyện hằng ngày.',
-    backendMode: 'hydrogen',
-    reasoningLevel: 'low',
-    systemHint:
-      'Chế độ Tami Flash: Trả lời ngắn gọn, súc tích, suy nghĩ đơn giản vừa đủ và đi thẳng vào trọng tâm.',
-  },
-  {
-    id: 'pro',
-    name: 'Tami Pro',
-    shortName: 'Pro',
-    subtitle: 'Suy nghĩ phức tạp & phân tích sâu',
-    description:
-      'Phù hợp lập kế hoạch, suy luận đa bước, viết chuyên sâu và phân tích vấn đề khó.',
-    backendMode: 'neon',
-    reasoningLevel: 'high',
-    systemHint:
-      'Chế độ Tami Pro: Suy luận kỹ lưỡng, phân tích đa chiều các yếu tố và trình bày giải pháp mạch lạc, chặt chẽ.',
-  },
-  {
-    id: 'ultra',
-    name: 'Tami Ultra',
-    shortName: 'Ultra',
-    subtitle: 'Lập trình & nghiên cứu chuyên sâu',
-    description:
-      'Tối ưu cho viết/sửa mã nguồn, thiết kế kiến trúc hệ thống và nghiên cứu chuyên môn.',
-    backendMode: 'carbon',
-    reasoningLevel: 'high',
-    systemHint:
-      'Chế độ Tami Ultra: Ưu tiên tư duy kỹ thuật, kiểm tra lỗi biên, độ chính xác học thuật, mã nguồn hoàn chỉnh sẵn sàng chạy và phân tích nghiên cứu sâu.',
-  },
-] as const;
-
-export const TAMI_MODEL_TIER_MAP: Record<TamiModelTierId, TamiModelTierSpec> = {
-  auto: TAMI_MODEL_TIERS[0],
-  flash: TAMI_MODEL_TIERS[1],
-  pro: TAMI_MODEL_TIERS[2],
-  ultra: TAMI_MODEL_TIERS[3],
-};
+export const TAMI_MODEL_TIERS: readonly TamiModelTierSpec[] = TAMI_LLM_MODELS;
+export const TAMI_MODEL_TIER_MAP: Record<TamiModelTierId, TamiModelTierSpec> = TAMI_LLM_MODEL_MAP;
 
 const PREFS_KEY = 'tami_ai_preferences_v2';
 const MEMORIES_KEY = 'tami_ai_memories_v2';
@@ -103,11 +50,18 @@ export const DEFAULT_AI_PREFERENCES: TamiAiPreferences = {
   memoryEnabled: true,
   fastBeta: false,
   selectedTier: 'auto',
+  reasoningLevel: TAMI_AI_DEFAULT_REASONING_LEVEL,
   selectedPlan: 'free',
 };
 
 export function isValidModelTier(val: unknown): val is TamiModelTierId {
-  return val === 'auto' || val === 'flash' || val === 'pro' || val === 'ultra';
+  return (
+    val === 'auto' ||
+    val === 'oxygen_6_1' ||
+    val === 'iron_6_5' ||
+    val === 'silver_6_7' ||
+    val === 'radon_8_0'
+  );
 }
 
 export function loadAiPreferences(): TamiAiPreferences {
@@ -120,7 +74,10 @@ export function loadAiPreferences(): TamiAiPreferences {
       aiEnabled: typeof parsed.aiEnabled === 'boolean' ? parsed.aiEnabled : true,
       memoryEnabled: typeof parsed.memoryEnabled === 'boolean' ? parsed.memoryEnabled : true,
       fastBeta: typeof parsed.fastBeta === 'boolean' ? parsed.fastBeta : false,
-      selectedTier: isValidModelTier(parsed.selectedTier) ? parsed.selectedTier : 'auto',
+      // Mọi lựa chọn cũ đã lưu mà không còn tồn tại sẽ chuyển về "Tự động"
+      selectedTier: normalizeTamiLlmModelId(parsed.selectedTier),
+      // Mặc định "Trung bình"
+      reasoningLevel: normalizeTamiReasoningLevel(parsed.reasoningLevel),
       selectedPlan:
         parsed.selectedPlan === 'plus' ||
         parsed.selectedPlan === 'pro' ||
@@ -211,6 +168,15 @@ export function extractAndSaveMemoriesFromPrompt(prompt: string): TamiAiMemoryIt
   if (!prefs.memoryEnabled) return [];
   const text = (prompt || '').trim();
   if (!text) return [];
+
+  // Never store passwords, card numbers, OTPs, private keys, or ID numbers
+  if (
+    /(?:mật\s*khẩu|password|pass\s*code|pin\s*code|mã\s*pin|otp|cvv|cvc|số\s*thẻ|cccd|cmnd|hộ\s*chiếu|passport|private\s*key|secret\s*key|api\s*key|tài\s*khoản\s*ngân\s*hàng)/i.test(
+      text
+    )
+  ) {
+    return [];
+  }
 
   const lower = text.toLowerCase();
   const saved: TamiAiMemoryItem[] = [];
@@ -379,34 +345,40 @@ export function extractAndSaveMemoriesFromPrompt(prompt: string): TamiAiMemoryIt
 }
 
 /**
- * Route an Auto prompt smartly to Flash (simple), Pro (complex), or Ultra (coding/research).
+ * Route an Auto prompt smartly across Oxygen 6.1, Iron 6.5, Silver 6.7, or Radon 8.0.
  */
 export function resolveEffectiveModelTier(
   selectedTier: TamiModelTierId,
   prompt: string,
   attachmentCount = 0
 ): TamiModelTierSpec {
-  if (selectedTier !== 'auto') {
-    return TAMI_MODEL_TIER_MAP[selectedTier];
+  const safeTier = normalizeTamiLlmModelId(selectedTier);
+  if (safeTier !== 'auto') {
+    return TAMI_MODEL_TIER_MAP[safeTier];
   }
   const lower = (prompt || '').toLowerCase();
   if (
-    /\b(code|lập trình|typescript|javascript|python|java|sql|react|html|css|api|debug|sửa lỗi|bug|thuật toán|algorithm|kiến trúc|nghiên cứu|research|benchmark|paper|tối ưu hệ thống)\b/i.test(
+    /\b(code|lập trình|typescript|javascript|python|java|sql|react|html|css|api|debug|sửa lỗi|bug|thuật toán|algorithm|kiến trúc|tối ưu hệ thống)\b/i.test(
       lower
     )
   ) {
-    return TAMI_MODEL_TIER_MAP.ultra;
+    return TAMI_MODEL_TIER_MAP.radon_8_0;
+  }
+  if (
+    /\b(phân tích|so sánh|chiến lược|chứng minh|giải thích sâu|lập luận|suy luận|đánh giá|nghiên cứu|research|paper|báo cáo)\b/i.test(
+      lower
+    )
+  ) {
+    return TAMI_MODEL_TIER_MAP.silver_6_7;
   }
   if (
     attachmentCount > 0 ||
-    prompt.length > 140 ||
-    /\b(phân tích|so sánh|chiến lược|kế hoạch|chứng minh|giải thích sâu|lập luận|suy luận|đánh giá|tài liệu|báo cáo|essay|viết bài dài)\b/i.test(
-      lower
-    )
+    prompt.length > 100 ||
+    /\b(kế hoạch|tài liệu|tóm tắt|dịch|viết bài|email|essay)\b/i.test(lower)
   ) {
-    return TAMI_MODEL_TIER_MAP.pro;
+    return TAMI_MODEL_TIER_MAP.iron_6_5;
   }
-  return TAMI_MODEL_TIER_MAP.flash;
+  return TAMI_MODEL_TIER_MAP.oxygen_6_1;
 }
 
 /**

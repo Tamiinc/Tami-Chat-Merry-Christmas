@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import { GoogleGenAI } from '@google/genai';
+import { buildTamiBestFriendPersonaPrompt } from '../../shared/tamiPersona.js';
 import { createJsonResponse } from '../firebaseServer.js';
 import { executeSmartAiRoute } from './smartRouter.js';
 
@@ -116,7 +117,8 @@ export async function handleTamiLiveRequest(req: Request, res: Response): Promis
   const hadImage = Boolean(ephemeralData);
 
   const systemInstruction = [
-    'Bạn là Tami AI trong chế độ trò chuyện Live giọng nói trực tiếp. Trả lời bằng tiếng Việt tự nhiên, thân thiện, ngắn gọn (1 đến 3 câu súc tích), đi thẳng vào trọng tâm để đọc thành tiếng ngay lập tức. Không dùng ký tự markdown rườm rà (như **, ###, backtick hay bảng). Nếu có ảnh chụp tạm thời từ màn hình hoặc camera, hãy quan sát kỹ và trả lời chính xác nội dung trên đó.',
+    buildTamiBestFriendPersonaPrompt({ voiceMode: true, includeExamples: false }),
+    'Nếu có ảnh chụp tạm thời từ màn hình hoặc camera, hãy quan sát kỹ và trả lời chính xác nội dung trên đó.',
     rawMemoryContext ? `Ký ức đã lưu về người dùng (dùng chính xác khi được hỏi hoặc phù hợp):\n${rawMemoryContext}` : '',
   ]
     .filter(Boolean)

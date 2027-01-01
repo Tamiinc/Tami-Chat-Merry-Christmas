@@ -2754,4 +2754,240 @@ svg {
     box-shadow 0.4s ease !important;
 }
 
+/* =========================================================
+   Tami AI Spring Bottom Tab Bar (Ported from Thanh tab.html)
+   ========================================================= */
+.tami-ai-tab-dim {
+  position: fixed;
+  inset: 0;
+  background: linear-gradient(transparent 20%, rgba(24, 24, 24, 0.9) 85%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+  z-index: 25;
+}
+
+.tami-ai-tab-root.is-code-active .tami-ai-tab-dim {
+  background: linear-gradient(transparent 20%, rgba(20, 16, 43, 0.9) 85%);
+}
+
+.tami-ai-tab-root.is-scrubbing .tami-ai-tab-dim {
+  opacity: 1;
+}
+
+.tami-ai-tab-bar {
+  position: relative;
+  width: 100%;
+  max-width: 390px;
+  margin-inline: auto;
+  height: 56px;
+  padding: 0 24px;
+  display: flex;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  z-index: 30;
+}
+
+.tami-ai-tab-btn {
+  flex: 1;
+  position: relative;
+  z-index: 2;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: #808080;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  outline: none;
+  transition: color 0.25s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tami-ai-tab-btn svg .c1,
+.tami-ai-tab-btn svg .c2 {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+
+.tami-ai-tab-btn svg {
+  grid-area: 1 / 1;
+  width: 27px;
+  height: 27px;
+  transition: opacity 0.25s ease, transform 0.25s cubic-bezier(0.3, 1.8, 0.5, 1);
+}
+
+.tami-ai-tab-btn .on {
+  opacity: 0;
+  stroke: url(#tamiTabFire);
+}
+
+.tami-ai-tab-btn .on [fill="currentColor"] {
+  fill: url(#tamiTabFire);
+}
+
+.tami-ai-tab-btn.lit {
+  color: #f1f1f1;
+}
+
+.tami-ai-tab-btn.lit .on {
+  opacity: 1;
+}
+
+.tami-ai-tab-btn.lit .off {
+  opacity: 0;
+}
+
+.tami-ai-tab-btn.lit svg {
+  transform: scale(1.08);
+}
+
+.tami-ai-tab-btn:focus-visible {
+  outline: 2px solid #888888;
+  outline-offset: -8px;
+  border-radius: 30px;
+}
+
+.tami-ai-tab-pill,
+.tami-ai-tab-ghost {
+  position: absolute;
+  top: 28px;
+  left: 0;
+  border-radius: 99px;
+  pointer-events: none;
+}
+
+.tami-ai-tab-pill {
+  background: #2c2c2c;
+  transition: background 0.2s ease;
+}
+
+.tami-ai-tab-root.is-pressing .tami-ai-tab-pill {
+  background: #343434;
+}
+
+.tami-ai-tab-ghost {
+  width: 60px;
+  height: 42px;
+  background: #222222;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.tami-ai-tab-root.is-scrubbing .tami-ai-tab-ghost {
+  opacity: 1;
+}
+
+.tami-ai-tab-tip {
+  position: absolute;
+  bottom: 62px;
+  left: 0;
+  height: 32px;
+  padding: 0 15px;
+  border-radius: 16px;
+  background: #ececec;
+  color: #111111;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 32px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  scale: 0.8;
+  transition: opacity 0.15s ease, scale 0.2s ease;
+  z-index: 35;
+}
+
+.tami-ai-tab-root.is-scrubbing .tami-ai-tab-tip {
+  opacity: 1;
+  scale: 1;
+}
+
+.tami-ai-tab-menu {
+  position: absolute;
+  bottom: 66px;
+  width: min(296px, calc(100% - 16px));
+  padding: 8px 18px;
+  border-radius: 32px;
+  background: #2e2e2e;
+  border: 1px solid #3d3d3d;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+  opacity: 0;
+  scale: 0.6;
+  translate: 0 20px;
+  visibility: hidden;
+  z-index: 40;
+  transition:
+    opacity 0.16s ease,
+    scale 0.32s cubic-bezier(0.25, 1.35, 0.5, 1),
+    translate 0.32s cubic-bezier(0.25, 1.35, 0.5, 1),
+    visibility 0s 0.2s;
+}
+
+.tami-ai-tab-menu.open {
+  opacity: 1;
+  scale: 1;
+  translate: 0 0;
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+.tami-ai-tab-menu h3 {
+  font-size: 13px;
+  font-weight: 400;
+  color: #999999;
+  padding: 10px 0 4px;
+}
+
+.tami-ai-tab-menu button {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  height: 54px;
+  border: 0;
+  background: none;
+  color: #eeeeee;
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tami-ai-tab-menu button:active {
+  opacity: 0.5;
+}
+
+.tami-ai-tab-menu button svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.tami-ai-tab-menu span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tami-ai-tab-menu hr {
+  border: 0;
+  border-top: 1px solid #4a4a4a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tami-ai-tab-btn,
+  .tami-ai-tab-btn svg,
+  .tami-ai-tab-pill,
+  .tami-ai-tab-ghost,
+  .tami-ai-tab-tip,
+  .tami-ai-tab-menu,
+  .tami-ai-tab-dim {
+    transition-duration: 0s !important;
+  }
+}
+
+
 

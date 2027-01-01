@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@500;700&display=swap" rel="stylesheet">
+<title>Thanh tab</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;background:#0c0c0c;font:17px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+  body{display:flex;justify-content:center}
+  .phone{position:relative;width:100%;max-width:390px;height:100%;background:#181818;overflow:hidden;color:#eee;
+    user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:background .25s}
+  .phone.code-active{background:#14102b}
+  .screen{position:absolute;inset:0 0 100px;display:grid;place-items:center;color:#777;text-align:center;padding:24px}
+  .screen[hidden],.code-screen[hidden]{display:none}
+
+  /* Màn hình tab Code (từ tami_code_6.html) */
+  .code-screen{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    background:#14102b;padding:0 8px calc(100px + env(safe-area-inset-bottom))}
+  .code-screen canvas{width:120px;height:120px;image-rendering:pixelated;filter:none;display:block}
+  .hang{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;
+    width:100%;max-width:360px;font:14px/1.6 monospace;color:#8d84b8}
+  .hang b{color:#ffc229}
+  .hang-icons{position:relative;width:100%;display:flex;justify-content:center}
+  .hang-icon{position:absolute;font-size:16px;display:flex}
+  .code-copy{font-family:Quicksand,sans-serif;text-align:center;padding:0 12px}
+  .code-copy b{font-size:20px;color:#eee;font-weight:700}
+  .code-sub{font-size:14px;line-height:1.7;color:#999;margin-top:6px;font-weight:500}
+
+  .toast{position:absolute;top:calc(20px + env(safe-area-inset-top));left:50%;translate:-50% -12px;
+    padding:8px 16px;border-radius:99px;background:#2c2c2c;border:1px solid #3d3d3d;color:#eee;
+    font-size:13px;font-weight:500;white-space:nowrap;pointer-events:none;opacity:0;z-index:5;
+    transition:opacity .2s,translate .25s cubic-bezier(.25,1.35,.5,1)}
+  .toast.show{opacity:1;translate:-50% 0}
+
+  .dim{position:absolute;inset:0;background:linear-gradient(transparent 20%,#181818e6 85%);opacity:0;pointer-events:none;transition:opacity .2s}
+  .code-active .dim{background:linear-gradient(transparent 20%,#14102be6 85%)}
+  .scrubbing .dim{opacity:1}
+
+  .bar{position:absolute;left:0;right:0;bottom:calc(20px + env(safe-area-inset-bottom));height:60px;padding:0 39px;display:flex;touch-action:none;z-index:2}
+  .tab{flex:1;position:relative;z-index:2;border:0;background:none;color:#808080;display:grid;place-items:center;cursor:pointer;outline:none;transition:color .25s}
+  .tab svg .c1,.tab svg .c2{transform-box:fill-box;transform-origin:50% 100%}
+  .tab svg{grid-area:1/1;width:27px;height:27px;transition:opacity .25s,transform .25s cubic-bezier(.3,1.8,.5,1)}
+  .tab .on{opacity:0;stroke:url(#fire)}
+  .tab .on [fill="currentColor"]{fill:url(#fire)}
+  .tab.lit{color:#f1f1f1}
+  .tab.lit .on{opacity:1}
+  .tab.lit .off{opacity:0}
+  .tab.lit svg{transform:scale(1.08)}
+  .tab:focus-visible{outline:2px solid #888;outline-offset:-8px;border-radius:30px}
+  .pill,.ghost{position:absolute;top:30px;left:0;border-radius:99px;pointer-events:none}
+  .pill{background:#2c2c2c;transition:background .2s}
+  .pressing .pill{background:#343434}
+  .ghost{width:60px;height:42px;background:#222;opacity:0;transition:opacity .2s}
+  .scrubbing .ghost{opacity:1}
+
+  .tip{position:absolute;bottom:calc(84px + env(safe-area-inset-bottom));left:0;height:32px;padding:0 15px;border-radius:16px;background:#ececec;color:#111;
+    font-size:13px;font-weight:600;line-height:32px;white-space:nowrap;pointer-events:none;opacity:0;scale:.8;transition:opacity .15s,scale .2s;z-index:3}
+  .scrubbing .tip{opacity:1;scale:1}
+
+  .menu{position:absolute;bottom:calc(88px + env(safe-area-inset-bottom));width:min(296px,calc(100% - 16px));padding:8px 18px;border-radius:32px;
+    background:#2e2e2e;border:1px solid #3d3d3d;box-shadow:0 12px 40px #0008;opacity:0;scale:.6;translate:0 20px;visibility:hidden;z-index:4;
+    transition:opacity .16s,scale .32s cubic-bezier(.25,1.35,.5,1),translate .32s cubic-bezier(.25,1.35,.5,1),visibility 0s .2s}
+  .menu.open{opacity:1;scale:1;translate:0;visibility:visible;transition-delay:0s}
+  .menu h3{font-size:13px;font-weight:400;color:#999;padding:10px 0 4px}
+  .menu button{display:flex;align-items:center;gap:13px;width:100%;height:58px;border:0;background:none;color:#eee;font:inherit;text-align:left;cursor:pointer}
+  .menu button:active{opacity:.5}
+  .menu button svg{width:20px;height:20px;flex:none}
+  .menu span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .menu hr{border:0;border-top:1px solid #4a4a4a}
+  .home{position:absolute;bottom:8px;left:50%;translate:-50%;width:130px;height:4px;border-radius:2px;background:#7a7a7a;z-index:2}
+  @media (prefers-reduced-motion:reduce){*{transition-duration:0s!important}}
+</style>
+</head>
+<body>
+<div class="phone" id="app">
+  <!-- Màu gradient của icon đang chọn: đỏ → cam → vàng -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <linearGradient id="fire" gradientUnits="userSpaceOnUse" x1="4" y1="21" x2="20" y2="3">
+      <stop offset="0" stop-color="#ff2d2d"/><stop offset=".5" stop-color="#ff8a00"/><stop offset="1" stop-color="#ffd60a"/>
+    </linearGradient>
+  </svg>
+  <div class="screen" id="screen"></div>
+  <div class="code-screen" id="codeScreen" hidden>
+    <div class="hang">
+      <div class="hang-icons">
+        <span class="hang-icon" style="left:4%;top:28px"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 9l3 3-3 3M12 15h5"/></svg></span>
+        <span class="hang-icon" style="left:14%;top:66px"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="8" r="2.5"/><path d="M6 7.5v9M18 10.5c0 5-7 3-11 7"/></svg></span>
+        <span class="hang-icon" style="left:23%;top:22px"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg></span>
+        <span class="hang-icon" style="right:23%;top:66px"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3C4 3 7 11 3 12c4 1 1 9 5 9M16 3c4 0 1 8 5 9-4 1-1 9-5 9"/></svg></span>
+        <span class="hang-icon" style="right:14%;top:22px"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg></span>
+        <span class="hang-icon" style="right:4%;top:66px"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M6 7.5v9M18 16.5V9c0-3-2-4-6-4M14 2l-3 3 3 3"/></svg></span>
+        <canvas id="c" width="24" height="24" aria-label="Sứa pixel đang bơi"></canvas>
+      </div>
+      <div class="code-copy">
+        <b>Build with Tami Code</b>
+        <div class="code-sub">Tami helps you inside your own project<br>with new ideas, bug fixes and clear answers.</div>
+      </div>
+    </div>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <div class="dim"></div>
+  <div class="menu" id="menu" role="menu"></div>
+  <div class="tip" id="tip"></div>
+  <nav class="bar" id="bar"><div class="ghost"></div><div class="pill"></div></nav>
+  <div class="home"></div>
+</div>
+<script>
+const svg = (body, cls='') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+const F = 'fill="currentColor"';
+
+// ===== HOẠT ẢNH SỨA PIXEL (TAB CODE) =====
+const g = document.getElementById('c').getContext('2d');
+const HINH = [
+  '....xxxx....',
+  '..xxxxxxxx..',
+  '.xxxxxxxxxx.',
+  '.xxxxxxxxxx.',
+  'xxxexxxxexxx',
+  'xxxexxxxexxx',
+  'xxxxxxxxxxxx',
+  '.xxxxxxxxxx.'
+];
+const NGANG = [
+  '...xxxx...',
+  '.xxxxxxxx.',
+  'xxxxxxxxxx',
+  'xxxxxxxxxx',
+  'xxxxxxxexx',
+  'xxxxxxxexx',
+  'xxxxxxxxxx',
+  '.xxxxxxxx.'
+];
+const MAU = ['#ee2b2f','#f3422a','#fa5a24','#ff721e','#ff8a1f','#ffa022','#ffb727','#ffcc2f','#ffdc45','#ffe65c'];
+const o = (x,y,w,h,c) => { g.fillStyle = c; g.fillRect(x,y,w,h); };
+let jellyfishRaf = null;
+
+function ve(ms){
+  const chuKy = ms % 6000, ngang = chuKy > 2000;      // 2 giây nhìn thẳng, 4 giây quay ngang
+  const chop = ms % 2700 > 2550, go = Math.floor(ms/160)%2;
+  const x0 = ngang ? 3 : 6, y0 = 6;
+  g.clearRect(0,0,24,24);
+  (ngang ? NGANG : HINH).forEach((hang,j) => [...hang].forEach((k,i) => {
+    if (k === '.') return;
+    let c = MAU[j];
+    if (k === 'e') c = chop && j === 4 ? MAU[j] : '#3b1208';
+    if (k === 'p') c = '#ff6f7d';
+    if (k === 'o') c = '#a8240a';
+    if (k === 'w') c = '#ffd9b0';
+    o(x0+i, y0+j, 1, 1, c);
+  }));
+  (ngang ? [5,7,9] : [9,11,13]).forEach((x,n) => {
+    for (let k=0;k<5;k++) o(x + (k ? Math.round(Math.sin(ms/220 - k + n*2)*.8) : 0), y0+8+k, 1, 1, '#ffc229');
+  });
+  if (ngang){
+    o(14,19,6,1,'#b9b2e0');                            // đế máy tính
+    for (let k=0;k<6;k++) o(19+(k/2|0), 18-k, 1, 1, '#b9b2e0'); // màn hình nghiêng
+    const tay = 17 + go;                               // tay gõ
+    o(12,14,2,1,'#ff9f1a'); o(13,15,1,tay-15,'#ff9f1a'); o(14,tay,2,1,'#ffe65c');
+  }
+  jellyfishRaf = requestAnimationFrame(ve);
+}
+function startJellyfish(){
+  if (jellyfishRaf === null) jellyfishRaf = requestAnimationFrame(ve);
+}
+function stopJellyfish(){
+  if (jellyfishRaf !== null) { cancelAnimationFrame(jellyfishRaf); jellyfishRaf = null; }
+}
+
+// ===== SỬA NỘI DUNG Ở ĐÂY =====
+const RUNG_MS = 50;   // độ dài mỗi nhịp rung (ms): yếu quá thì tăng, gắt quá thì giảm
+const TABS = [
+  { name:'Chat',
+    off:'<path d="M14.5 7.5C13.6 5 11.5 3.5 9 3.5a6 6 0 0 0-5.2 9L3 15.5h4"/><path d="M15 9.5a5.5 5.5 0 0 1 4.8 8.200l.7 2.800H15a5.500 5.500 0 0 1 0-11z"/>',
+    on:`<path ${F} d="M9 3a6.500 6.500 0 0 1 6.200 4.600A7 7 0 0 0 8.300 16H2.500l1.200-3.500A6.500 6.500 0 0 1 9 3z"/><path ${F} stroke="#2c2c2c" stroke-width="1.8" d="M15 9a6 6 0 0 1 5.300 8.800l.8 3.200H15a6 6 0 0 1 0-12z"/>`,
+    items:[{text:'Cuộc trò chuyện gần đây'}, '-', {text:'Chat mới', plus:true}] },
+  { name:'Projects',
+    off:'<path class="bar1" d="M8.500 3.500h7"/><path class="bar2" d="M6.500 7h11"/><rect x="3.800" y="10.500" width="16.400" height="10.500" rx="4.200"/>',
+    on:`<path class="bar1" d="M8.500 3.500h7"/><path class="bar2" d="M6.500 7h11"/><rect ${F} x="3.800" y="10.500" width="16.400" height="10.500" rx="4.200"/>`,
+    title:'Projects', items:[{text:'Dự án mới', plus:true}] },
+  { name:'Code',
+    off:'<rect x="3.200" y="3.200" width="17.600" height="17.600" rx="6.200"/><path class="chL" d="M9.800 9.300 7.400 12l2.400 2.700"/><path class="chR" d="M14.200 9.300l2.400 2.700-2.400 2.700"/>',
+    on:`<rect ${F} x="3.200" y="3.200" width="17.600" height="17.600" rx="6.200"/><path class="chL" stroke="#2c2c2c" stroke-width="2" d="M9.800 9.300 7.400 12l2.400 2.700"/><path class="chR" stroke="#2c2c2c" stroke-width="2" d="M14.200 9.300l2.400 2.700-2.400 2.700"/>`,
+    title:'Code', items:[{text:'Phiên code mới', plus:true}] },
+  { name:'Artifacts',
+    off:'<g class="c1"><path d="M9.800 6.600v-.3a2.800 2.800 0 0 1 2.500-2.800l4.700-.5a3 3 0 0 1 3.300 3v7a3 3 0 0 1-2.7 3l-1.4.1"/></g><g class="c2"><rect x="3.600" y="7.400" width="11.200" height="13.600" rx="3.800" transform="rotate(-6 9.2 14.2)"/></g>',
+    on:`<g class="c1"><path ${F} d="M9.800 6.600v-.3a2.800 2.800 0 0 1 2.500-2.800l4.700-.5a3 3 0 0 1 3.300 3v7a3 3 0 0 1-2.7 3l-1.4.1"/></g><g class="c2"><rect ${F} stroke="#2c2c2c" stroke-width="1.6" x="3.600" y="7.400" width="11.200" height="13.600" rx="3.800" transform="rotate(-6 9.2 14.2)"/></g>`,
+    title:'Artifacts', items:[{text:'Màn hình chính'}, {text:'Logo'}, {text:'Trang giới thiệu'}] },
+];
+
+const $ = s => document.querySelector(s);
+const app=$('#app'), bar=$('#bar'), pill=$('.pill'), ghost=$('.ghost'), tip=$('#tip'), menu=$('#menu'), screen_=$('#screen'), codeScreen=$('#codeScreen'), toast=$('#toast');
+let toastTimer = null;
+
+function showToast(msg){
+  toast.textContent = msg;
+  toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove('show'), 2000);
+}
+
+// Được gọi khi đổi tab / chọn mục trong menu
+const onSelect = i => {
+  const isCode = TABS[i].name === 'Code';
+  app.classList.toggle('code-active', isCode);
+  codeScreen.hidden = !isCode;
+  screen_.hidden = isCode;
+  if (isCode) startJellyfish();
+  else {
+    stopJellyfish();
+    screen_.textContent = `${TABS[i].name} — chạm để chuyển, giữ để mở menu, kéo ngang để lướt`;
+  }
+};
+const onItem = (i, text) => {
+  if (TABS[i].name === 'Code') showToast(`${TABS[i].name} › ${text}`);
+  else screen_.textContent = `${TABS[i].name} › ${text}`;
+};
+// ==============================
+
+const tabs = TABS.map((t,i) => {
+  const b = document.createElement('button');
+  b.className='tab'; b.setAttribute('aria-label',t.name);
+  b.innerHTML = svg(t.off,'off') + svg(t.on,'on');
+  b.onclick = e => { if (e.detail===0) { select(i); jump(i); } };   // bàn phím
+  b.onkeydown = e => { if (e.key==='ArrowUp') { e.preventDefault(); select(i); openMenu(i); } };
+  bar.append(b); return b;
+});
+
+let current=2, hover=2, press=null, menuOpen=false;
+const center = i => tabs[i].offsetLeft + tabs[i].offsetWidth/2;
+
+// Lò xo cho viên nền: vị trí, rộng, cao
+const spring = (v,k,d) => ({v, to:v, vel:0, k, d});
+const X=spring(0,420,30), W=spring(60,380,22), H=spring(42,380,22);
+let last=performance.now();
+function frame(now){
+  let dt=Math.min((now-last)/1000,.032); last=now;
+  for (let n=0;n<4;n++) for (const s of [X,W,H]) {
+    s.vel += (s.k*(s.to-s.v) - s.d*s.vel)*dt/4; s.v += s.vel*dt/4;
+  }
+  const stretch=Math.min(Math.abs(X.vel)*.045, 30);      // kéo giãn theo vận tốc
+  const w=W.v+stretch, h=H.v-stretch*.2;
+  Object.assign(pill.style,{width:w+'px',height:h+'px',transform:`translate(${X.v-w/2}px,-50%)`});
+  const ease=1-Math.exp(-dt*18);
+  tabs.forEach((t,i) => {
+    const near = press?.scrub ? Math.max(0, 1-Math.abs(center(i)-X.v)/t.offsetWidth) : 0;
+    t.lift = (t.lift||0) + (near*near*(3-2*near) - (t.lift||0))*ease;
+    t.style.transform = `translateY(${-5*t.lift}px) scale(${1+.14*t.lift})`;
+  });
+  const half=tip.offsetWidth/2;
+  tip.style.transform=`translateX(${Math.max(8+half,Math.min(app.clientWidth-8-half,X.v))-half}px)`;
+  requestAnimationFrame(frame);
+}
+
+const light = i => tabs.forEach((t,n)=>t.classList.toggle('lit',n===i));
+// Chuyển động riêng của từng icon
+function jump(i){
+  if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  // Chỉ một phần của icon chuyển động, phần còn lại đứng yên
+  const move = (sel, frames, duration=420, delay=0) => tabs[i].querySelectorAll(sel).forEach(el => {
+    el.getAnimations().forEach(a => a.cancel());
+    el.animate(frames.map(transform => ({transform})), {duration, delay, easing:'ease-in-out'});
+  });
+  const X_ = xs => xs.map(x => `translateX(${x}px)`);
+  const Y_ = ys => ys.map(y => `translateY(${y}px)`);
+  switch (TABS[i].name) {
+    case 'Projects':                       // hai thanh trên nhún
+      move('.bar1', Y_([0,1.4,-.8,.3,0]));
+      move('.bar2', Y_([0,1.4,-.8,.3,0]), 420, 50);
+      return;
+    case 'Code':                           // hai mũi tên búng sang hai bên
+      move('.chL', X_([0,-1.5,.4,-.2,0]));
+      move('.chR', X_([0,1.5,-.4,.2,0]));
+      return;
+    case 'Artifacts':                      // hai miếng xòe ra nhẹ rồi khép lại
+      move('.c1', ['translate(0,0) rotate(0deg)','translate(1px,-.6px) rotate(5deg)','translate(0,0) rotate(0deg)'], 480);
+      move('.c2', ['translate(0,0) rotate(0deg)','translate(-1px,.4px) rotate(-5deg)','translate(0,0) rotate(0deg)'], 480);
+      return;
+  }
+  for (const el of tabs[i].children) {     // Chat: nhảy nhẹ
+    el.getAnimations().forEach(a => a.id==='jump' && a.cancel());
+    el.animate([{translate:'0 0'},{translate:'0 -4px'},{translate:'0 0'},{translate:'0 -1px'},{translate:'0 0'}],
+      {id:'jump', duration:450, easing:'ease-in-out'});
+  }
+}
+
+function shake(i){
+  navigator.vibrate?.(RUNG_MS);
+  if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  tabs[i].animate([0,-2,1.6,-1,.5,0].map(x => ({translate:x+'px 0'})), {duration:260, easing:'ease-out'});
+}
+function setHover(i){
+  if (i!==hover) shake(i);
+  hover=i; light(i); tip.textContent=TABS[i].name;
+}
+function rest(){ X.to=center(current); W.to=60; H.to=42; }
+function select(i){
+  closeMenu(); current=hover=i; light(i); rest(); onSelect(i);
+  tabs.forEach((t,n)=>t.setAttribute('aria-current',n===i?'page':'false'));
+  ghost.style.transform=`translate(${center(i)-30}px,-50%)`;
+}
+
+function openMenu(i){
+  const t=TABS[i];
+  menu.innerHTML = t.title ? `<h3>${t.title}</h3>` : '';
+  for (const it of t.items) {
+    if (it==='-') { menu.append(document.createElement('hr')); continue; }
+    const b=document.createElement('button'); b.setAttribute('role','menuitem');
+    b.innerHTML = svg(it.plus ? '<path d="M12 5v14M5 12h14"/>' : t.off) + '<span></span>';
+    b.lastChild.textContent=it.text;
+    b.onclick=()=>{ closeMenu(); onItem(i,it.text); };
+    menu.append(b);
+  }
+  const mw=menu.offsetWidth, left=Math.max(8,Math.min(app.clientWidth-mw-8, center(i)-mw/2));
+  menu.style.left=left+'px';
+  menu.style.transformOrigin=`${center(i)-left}px 100%`;
+  menu.classList.add('open'); menuOpen=true; W.to=70; H.to=48;
+}
+function closeMenu(){ menu.classList.remove('open'); menuOpen=false; }
+
+const localX = e => e.clientX - bar.getBoundingClientRect().left;
+const nearest = x => tabs.reduce((best,_,i)=> Math.abs(center(i)-x)<Math.abs(center(best)-x)?i:best, 0);
+
+bar.addEventListener('pointerdown', e => {
+  if (press || e.button) return;
+  bar.setPointerCapture(e.pointerId);
+  const i=nearest(localX(e));
+  closeMenu();
+  press={id:e.pointerId, x:e.clientX, i, scrub:false, held:false};
+  app.classList.add('pressing');
+  jump(i);
+  setHover(i); X.to=center(i); W.to=68; H.to=48;
+  press.timer=setTimeout(()=>{ press.held=true; select(i); openMenu(i); navigator.vibrate?.(RUNG_MS); }, 380);
+});
+bar.addEventListener('pointermove', e => {
+  if (!press || e.pointerId!==press.id) return;
+  if (!press.scrub && Math.abs(e.clientX-press.x)>10) {
+    press.scrub=true; clearTimeout(press.timer); closeMenu(); app.classList.add('scrubbing'); W.to=68; H.to=46;
+  }
+  if (press.scrub) {
+    const x=Math.max(center(0),Math.min(center(tabs.length-1),localX(e)));
+    X.to=x; setHover(nearest(x));
+  }
+});
+function end(e){
+  if (!press || e.pointerId!==press.id) return;
+  clearTimeout(press.timer);
+  const p=press; press=null;
+  app.classList.remove('pressing','scrubbing');
+  if (e.type==='pointercancel') { light(current); rest(); }
+  else if (p.scrub) { select(hover); jump(hover); }
+  else if (!p.held) select(hover);
+  else rest();                       // giữ xong thả tay: menu vẫn mở
+}
+bar.addEventListener('pointerup', end);
+bar.addEventListener('pointercancel', end);
+bar.addEventListener('contextmenu', e=>e.preventDefault());
+document.addEventListener('pointerdown', e => { if (menuOpen && !menu.contains(e.target) && !bar.contains(e.target)) { closeMenu(); rest(); } });
+document.addEventListener('keydown', e => { if (e.key==='Escape') { closeMenu(); rest(); } });
+addEventListener('resize', ()=>select(current));
+
+select(2); X.v=X.to; requestAnimationFrame(frame);
+</script>
+</body>
+</html>

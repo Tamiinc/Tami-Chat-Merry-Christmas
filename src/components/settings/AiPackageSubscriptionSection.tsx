@@ -317,7 +317,7 @@ export function AiPackageSubscriptionSection() {
               <span>Kích hoạt gói Tami AI bằng mã QR</span>
             </h2>
             <p className="text-xs sm:text-sm text-[var(--tami-text-secondary)] mt-0.5 leading-relaxed">
-              Quản lý quyền sử dụng Tami Flash, Pro, Ultra và kích hoạt gói Plus, Pro, Ultra bằng mã QR.
+              Quản lý quyền sử dụng Oxygen 6.1, Iron 6.5, Silver 6.7, Radon 8.0 và kích hoạt gói Plus, Pro, Ultra bằng mã QR.
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">

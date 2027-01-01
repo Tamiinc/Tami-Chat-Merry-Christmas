@@ -129,7 +129,7 @@ interface AttachmentPayload {
 }
 
 export const TITANIUM_ADMIN_ONLY_MESSAGE =
-  'Tami AI Titanium chỉ dành cho quản trị viên hoặc gói Tami Business.';
+  'Chế độ Radon 8.0 (Bảo mật) chỉ dành cho quản trị viên hoặc gói Tami Business.';
 
 export interface AttachmentExtractionReportItem {
   name: string;
@@ -1097,7 +1097,7 @@ export async function handleTamiAiRequest(
       return createJsonResponse(403, {
         ok: false,
         error: 'TITANIUM_ADMIN_ONLY',
-        message: 'Tami AI Titanium chỉ khả dụng với gói Tami Business hoặc tài khoản quản trị viên.',
+        message: 'Chế độ Radon 8.0 (Bảo mật) chỉ khả dụng với gói Tami Business hoặc tài khoản quản trị viên.',
         requestId,
       });
     }

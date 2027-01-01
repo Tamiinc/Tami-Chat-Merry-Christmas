@@ -123,7 +123,12 @@ export async function callCloudflareChat(
       };
     }
 
-    const res = await fetch(endpoint, {
+    const isGptOss = lowerModel.includes('gpt-oss');
+    if (isGptOss && params.reasoningEffort) {
+      requestBody.reasoning_effort = params.reasoningEffort;
+    }
+
+    let res = await fetch(endpoint, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${apiToken}`,
@@ -132,6 +137,23 @@ export async function callCloudflareChat(
       body: JSON.stringify(requestBody),
       signal,
     });
+
+    if (res.status === 400 && isGptOss && requestBody.reasoning_effort) {
+      const preview = await res.clone().text().catch(() => '');
+      if (/reasoning_effort|unsupported|unknown/i.test(preview)) {
+        const retryBody = { ...requestBody };
+        delete retryBody.reasoning_effort;
+        res = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${apiToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(retryBody),
+          signal,
+        });
+      }
+    }
 
     if (!res.ok) {
       const rawErr = await res.json().catch(() => null);

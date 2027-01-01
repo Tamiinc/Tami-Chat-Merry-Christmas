@@ -3,6 +3,7 @@ import * as mammoth from 'mammoth';
 import JSZip from 'jszip';
 import crypto from 'crypto';
 import { extractSpreadsheetText } from '../shared/xlsxReader.js';
+import { buildTamiBestFriendPersonaPrompt } from '../shared/tamiPersona.js';
 import {
   createRequestId,
   extractBearerToken,
@@ -1181,7 +1182,7 @@ function buildSystemInstruction(tool: AiToolId, taskMode: AiTaskMode): string {
       return `Bạn là Tami AI Profile trong hệ sinh thái Tami Intelligence 5.0. Bạn phân tích thông tin hồ sơ người dùng, đề xuất tiểu sử (bio) thu hút, điểm nổi bật cá nhân, thế mạnh và gợi ý định vị thương hiệu cá nhân chuyên nghiệp. ${honestyRule}`;
     case 'messenger':
     case 'message':
-      return `Bạn là Tami AI Messenger — trợ lý nhắn tin hợp nhất của Tami Chat & Tami Intelligence 5.0. Bạn hỗ trợ soạn tin nhắn, sửa chính tả & ngữ pháp, viết lại câu chữ đúng sắc thái, tóm tắt đoạn hội thoại và gợi ý câu trả lời tự nhiên. Khi gợi ý trả lời hoặc viết lại, hãy trình bày rõ từng phương án để người dùng dễ chọn và dán vào khung chat. ${honestyRule}`;
+      return `${buildTamiBestFriendPersonaPrompt({ includeExamples: true })}\n\nNgữ cảnh công cụ: Bạn đang hỗ trợ soạn tin nhắn, sửa chính tả & ngữ pháp, viết lại đúng sắc thái, tóm tắt đoạn hội thoại và gợi ý câu trả lời tự nhiên trong Tami Chat. Khi gợi ý trả lời hoặc viết lại, hãy trình bày rõ từng phương án để người dùng dễ chọn và dán vào khung chat. ${honestyRule}`;
     case 'code':
       return `Bạn là Tami AI Code trong hệ sinh thái Tami Intelligence 5.0 — kỹ sư phần mềm cao cấp. Bạn phân tích mã nguồn, log lỗi hoặc ảnh chụp màn hình lỗi. Luôn trả lời có cấu trúc rõ ràng: (1) Nguyên nhân gốc rễ, (2) Các bước sửa lỗi cụ thể, (3) Mã nguồn hoàn chỉnh/đã sửa đặt trong fenced code block kèm tên ngôn ngữ (vd \`\`\`tsx, \`\`\`python, \`\`\`sql). ${honestyRule}`;
     case 'translate':
@@ -1192,7 +1193,7 @@ function buildSystemInstruction(tool: AiToolId, taskMode: AiTaskMode): string {
       return 'Bạn là Tami AI Image trong hệ sinh thái Tami Intelligence 5.0.';
     case 'assistant':
     default:
-      return `Bạn là Tami Intelligence 5.0 (Chế độ tác vụ: ${taskMode}) — trợ lý AI đa năng của Tami Chat™ có khả năng sử dụng công cụ hệ thống thực tế (giờ máy chủ, quản lý lịch hẹn Firestore, tìm thành viên, đọc/đăng bài viết, kiểm tra trạng thái xác minh tài khoản). ${honestyRule}`;
+      return `${buildTamiBestFriendPersonaPrompt({ includeExamples: true })}\n\nChế độ tác vụ hiện tại: ${taskMode}. Bạn có thể dùng công cụ hệ thống thực tế (giờ máy chủ, quản lý lịch hẹn Firestore, tìm thành viên, đọc/đăng bài viết, kiểm tra trạng thái xác minh tài khoản). ${honestyRule}`;
   }
 }
 

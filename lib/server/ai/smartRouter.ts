@@ -1,11 +1,13 @@
-import type {
-  TamiAiDifficulty,
-  TamiAiModeId,
-  TamiAiProviderId,
-  TamiAiReasoningLevel,
-  TamiAiSelectableModeId,
-  TamiAiTaskCategory,
+import {
+  getReasoningApiParams,
+  type TamiAiDifficulty,
+  type TamiAiModeId,
+  type TamiAiProviderId,
+  type TamiAiReasoningLevel,
+  type TamiAiSelectableModeId,
+  type TamiAiTaskCategory,
 } from '../../shared/tamiAiConfig.js';
+import { buildTamiBestFriendPersonaPrompt } from '../../shared/tamiPersona.js';
 import {
   getProviderTrafficPenalty,
   getResolvedProviderSecrets,
@@ -307,22 +309,18 @@ export function resolveAutoOrchestratedMode(
 
 function getReasoningInstruction(reasoningLevel: TamiAiReasoningLevel): string {
   switch (reasoningLevel) {
-    case 'none':
-      return 'Tốc độ tối đa: Đi thẳng vào câu trả lời cuối cùng, ngắn gọn, chính xác, không rào đón.';
     case 'low':
-      return 'Ưu tiên tốc độ cao: Trả lời trực diện, rõ ý, loại bỏ chữ thừa.';
+      return 'Mức suy luận Thấp: Nhanh, gọn cho câu hỏi hằng ngày; trả lời trực diện, loại bỏ chữ thừa.';
     case 'medium':
-      return 'Cân bằng tốc độ và độ sâu: Rõ ràng, có cấu trúc hợp lý, ví dụ sát thực tế.';
+      return 'Mức suy luận Trung bình: Cân bằng tốc độ và độ sâu; rõ ràng, có cấu trúc hợp lý.';
     case 'high':
-      return 'Suy luận chặt chẽ: Kiểm chứng logic, edge case và tính chính xác của code/số liệu trước khi kết luận.';
+      return 'Mức suy luận Cao: Phân tích kỹ, lập trình và việc phức tạp; kiểm chứng logic và độ chính xác trước khi kết luận.';
     case 'very_high':
-      return 'Suy luận đa tầng: Tự rà soát lỗ hổng logic, trường hợp biên và nêu quyết định tối ưu nhất.';
-    case 'max':
-      return 'Suy luận Max: Đối chiếu đa chiều các đánh đổi kỹ thuật, rủi ro và đưa ra phương án chuẩn mực cao nhất.';
+      return 'Mức suy luận Cực cao: Đa tầng, kiểm chứng kỹ trường hợp biên và tự rà soát lỗ hổng logic.';
     case 'ultra':
-      return 'Chế độ Ultra: Tối đa chiều sâu kỹ thuật, độ chính xác tuyệt đối, giải pháp hoàn chỉnh sẵn sàng triển khai.';
+      return 'Mức suy luận Ultra: Tư duy tối đa cho bài toán khó; phân tích kỹ lưỡng, giải pháp hoàn chỉnh.';
     default:
-      return '';
+      return 'Mức suy luận Trung bình: Cân bằng tốc độ và độ sâu; rõ ràng, có cấu trúc hợp lý.';
   }
 }
 
@@ -333,19 +331,19 @@ function buildSystemPrompt(
   suffix?: string
 ): string {
   const baseIdentity =
-    'Bạn là Tami AI (trợ lý thông minh trong Tami Chat). Mặc định trả lời tiếng Việt tự nhiên, sắc sảo, chuẩn xác (hoặc theo ngôn ngữ người dùng). Chỉ nhận danh tính là Tami AI; không nhắc tên mô hình/API nền tảng bên ngoài, không xuất thẻ <think>. Trình bày Markdown gọn gàng (code block có tên ngôn ngữ, ý chính rõ ràng), đi thẳng vào trọng tâm không lời mở đầu sáo rỗng.';
+    `${buildTamiBestFriendPersonaPrompt({ includeExamples: true })}\n\nKhi cần trình bày nội dung kỹ thuật, tài liệu hoặc danh sách dài thì dùng Markdown gọn gàng (code block có tên ngôn ngữ, ý chính rõ ràng).`;
 
   const modeRules: Record<TamiAiModeId, string> = {
     hydrogen:
-      'Chế độ Hydrogen: Phản hồi siêu nhanh, súc tích, thực dụng và chính xác ngay từ câu đầu tiên.',
+      'Chế độ Oxygen 6.1: Phản hồi nhanh, gọn nhẹ, súc tích và chính xác ngay từ câu đầu tiên.',
     helium:
-      'Chế độ Helium: Chất lượng cao, mạch lạc, xử lý tốt viết lách, dịch thuật, học tập và tóm tắt tài liệu.',
+      'Chế độ Iron 6.5: Trợ giúp hằng ngày mạch lạc, xử lý tốt viết lách, dịch thuật, học tập và tóm tắt tài liệu.',
     neon:
-      'Chế độ Neon: Kỹ sư phần mềm & chuyên gia dữ liệu/UI-UX cấp cao. Khi viết hoặc sửa code: chẩn đoán đúng nguyên nhân gốc, viết code sạch chạy được ngay, xử lý edge case.',
+      'Chế độ Radon 8.0: Kỹ sư phần mềm & xử lý việc phức tạp. Khi viết hoặc sửa code: chẩn đoán đúng nguyên nhân gốc, viết code sạch chạy được ngay, xử lý edge case.',
     carbon:
-      'Chế độ Carbon: Kiến trúc sư hệ thống & nghiên cứu chuyên sâu. Phân tích đa góc nhìn, chỉ rõ trade-off kỹ thuật, rủi ro ẩn và lộ trình triển khai cụ thể trong một bản trả lời hoàn chỉnh.',
+      'Chế độ Silver 6.7: Phân tích sâu hơn. Đánh giá đa góc nhìn, chỉ rõ giả định, trade-off kỹ thuật và rủi ro ẩn một cách rõ ràng.',
     titanium:
-      'Chế độ Titanium (An ninh mạng): Rà soát OWASP Top 10, mã nguồn, log và hardening phòng thủ hợp pháp. Chỉ rõ mức độ rủi ro, bằng chứng/vị trí, bước khắc phục và checklist kiểm chứng. Từ chối hướng dẫn tấn công trái phép.',
+      'Chế độ Radon 8.0 (Bảo mật): Rà soát OWASP Top 10, mã nguồn, log và hardening phòng thủ hợp pháp. Chỉ rõ mức độ rủi ro, bằng chứng/vị trí, bước khắc phục và checklist kiểm chứng. Từ chối hướng dẫn tấn công trái phép.',
   };
 
   const categoryExtra =
@@ -1076,22 +1074,18 @@ export async function executeSmartAiRoute(
               ? 0.35
               : 0.6;
 
-  const baseReasoningEffort: 'low' | 'medium' | 'high' =
-    reasoningLevel === 'none' || reasoningLevel === 'low'
-      ? 'low'
-      : reasoningLevel === 'medium'
-        ? 'medium'
-        : 'high';
+  const reasoningApiParams = getReasoningApiParams(reasoningLevel);
+  const baseReasoningEffort: 'low' | 'medium' | 'high' = reasoningApiParams.groqGptOss;
 
   const attempts: SmartRouteFailureResult['attempts'] = [];
 
   params.onStatus?.(
     reasoningLevel === 'ultra'
-      ? 'Đang kích hoạt Tami AI Ultra...'
+      ? 'Đang suy luận tối đa...'
       : effectiveMode === 'titanium'
         ? 'Đang phân tích bảo mật chuyên sâu...'
         : effectiveMode === 'carbon' || reasoningLevel === 'max' || reasoningLevel === 'very_high'
-          ? 'Đang suy luận chuyên sâu...'
+          ? 'Đang phân tích sâu...'
           : 'Đang trả lời...'
   );
 

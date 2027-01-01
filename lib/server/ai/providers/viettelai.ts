@@ -199,10 +199,14 @@ export function buildViettelRequestBody(
   };
 
   if (includeReasoningParams) {
-    // Enable maximum reasoning effort for Viettel AI VAI-1.3 (Nemotron 3 Super architecture)
-    body.reasoning_effort = 'high';
+    // Respect mapped reasoning_effort (low | medium | high) from unified config
+    const effort =
+      params.reasoningEffort === 'low' || params.reasoningEffort === 'medium' || params.reasoningEffort === 'high'
+        ? params.reasoningEffort
+        : 'medium';
+    body.reasoning_effort = effort;
     body.chat_template_kwargs = {
-      enable_thinking: true,
+      enable_thinking: effort !== 'low',
       force_nonempty_content: true,
     };
   }

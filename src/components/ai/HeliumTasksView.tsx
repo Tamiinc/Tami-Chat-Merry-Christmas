@@ -246,7 +246,7 @@ export function HeliumTasksView({ currentUserId, onNavigateToChat }: HeliumTasks
             <div className="space-y-1">
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-orange-500/15 border border-orange-400/30 text-[11px] font-bold text-amber-300">
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>MÔ HÌNH HELIUM (gemini-helium) · MẶC ĐỊNH MỌI TÀI KHOẢN</span>
+                <span>MÔ HÌNH IRON 6.5 · MẶC ĐỊNH MỌI TÀI KHOẢN</span>
               </div>
               <h1 className="text-xl sm:text-2xl font-black tracking-tight text-white flex items-center gap-2">
                 <span>Nhiệm Vụ &amp; Tác Vụ Tự Động</span>
@@ -642,7 +642,7 @@ export function HeliumTasksView({ currentUserId, onNavigateToChat }: HeliumTasks
                 {/* Server Execution Metrics Footer */}
                 <div className="flex flex-wrap items-center justify-between gap-2 px-2 pt-1 text-[11px] text-orange-300/60 font-mono">
                   <span>Engine: Server-Side Worker</span>
-                  <span>Mô hình: gemini-helium</span>
+                  <span>Mô hình: Iron 6.5 (gemini-helium)</span>
                   <span>Mã phản hồi: {selectedTask.vatCode || 'VAT-200'}</span>
                   {selectedTask.durationMs && (
                     <span>Thời gian hoàn tất: {(selectedTask.durationMs / 1000).toFixed(2)}s</span>

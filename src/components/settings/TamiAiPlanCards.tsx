@@ -42,7 +42,7 @@ const TAMI_SUB_PLANS: readonly TamiPlanCardSpec[] = [
         desc: 'Tận hưởng hạn mức sử dụng gấp đôi so với bản miễn phí.',
       },
       {
-        title: 'Quyền sử dụng mô hình Tami Flash & Pro',
+        title: 'Quyền sử dụng mô hình Oxygen 6.1 & Iron 6.5',
         desc: 'Tốc độ phản hồi nhanh và xử lý mượt mà các tác vụ thường ngày.',
       },
     ],
@@ -72,7 +72,7 @@ const TAMI_SUB_PLANS: readonly TamiPlanCardSpec[] = [
         desc: 'Tận hưởng hạn mức sử dụng cao gấp 4 lần so với bản miễn phí.',
       },
       {
-        title: 'Suy luận chuyên sâu với Tami Pro',
+        title: 'Phân tích sâu với Silver 6.7 & Radon 8.0',
         desc: 'Hiệu suất đột phá cho các quy trình công việc và phân tích phức tạp.',
       },
       {
@@ -109,7 +109,7 @@ const TAMI_SUB_PLANS: readonly TamiPlanCardSpec[] = [
         desc: 'Thoải mái nghiên cứu, xử lý tài liệu lớn và hỏi đáp chuyên sâu.',
       },
       {
-        title: 'Toàn quyền mô hình Tami Ultra',
+        title: 'Toàn quyền mô hình Radon 8.0 & Silver 6.7',
         desc: 'Tối ưu vượt trội cho lập trình hệ thống, kiểm thử và nghiên cứu khoa học.',
       },
       {
