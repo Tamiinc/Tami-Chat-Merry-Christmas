@@ -25,12 +25,10 @@ service cloud.firestore {
     }
 
     function isOaWeatherAdmin() {
-      return (
-        isAuthenticated()
+      return isAuthenticated()
         && ('email' in request.auth.token)
         && request.auth.token.email == 'tamiweather.by.tamiinc@gmail.com'
-        && request.auth.token.email_verified == true
-      ) || isAdmin();
+        && request.auth.token.email_verified == true;
     }
 
     function isValidId(id) {

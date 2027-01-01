@@ -53,6 +53,7 @@ import { LanguageWheelPicker } from '@/src/components/settings/LanguageWheelPick
 import { TamiOsVersionCard } from '@/src/components/settings/TamiOsVersionCard';
 import { PolicyModal } from '@/src/components/legal/PolicyModal';
 import type { PolicyDocumentId } from '@/src/data/policies';
+import { OA_WEATHER_SYSTEM_ADMIN_EMAIL } from '@/lib/shared/oaWeatherTypes';
 import { useTheme } from '@/src/context/ThemeContext';
 import { useLanguage } from '@/src/context/LanguageContext';
 import {
@@ -1129,16 +1130,18 @@ export function SettingsPage() {
                 />
               </GlassCard>
 
-              {/* Tami OA Weather Entry (Admin, OA Owners & User Notification Consent) */}
-              <GlassCard padding="none" className="overflow-hidden border border-neutral-200/70 dark:border-neutral-800">
-                <HubRow
-                  icon={<CloudSun className="w-5 h-5" />}
-                  iconToneClass="text-blue-500 bg-blue-500/12"
-                  title="Tami OA Weather"
-                  subtitle="Thông báo Rich Message tự động, API thời tiết & quyền nhận bản tin OA"
-                  onClick={() => navigate('oa-weather')}
-                />
-              </GlassCard>
+              {/* Tami OA Weather Entry (strictly for tamiweather.by.tamiinc@gmail.com) */}
+              {currentUser.email?.trim().toLowerCase() === OA_WEATHER_SYSTEM_ADMIN_EMAIL.toLowerCase() && (
+                <GlassCard padding="none" className="overflow-hidden border border-neutral-200/70 dark:border-neutral-800">
+                  <HubRow
+                    icon={<CloudSun className="w-5 h-5" />}
+                    iconToneClass="text-blue-500 bg-blue-500/12"
+                    title="Tami OA Weather"
+                    subtitle="Thông báo Rich Message tự động, API thời tiết & quản lý hệ thống OA"
+                    onClick={() => navigate('oa-weather')}
+                  />
+                </GlassCard>
+              )}
 
               {/* Preserved Administrator Entry */}
               {isAdmin && (

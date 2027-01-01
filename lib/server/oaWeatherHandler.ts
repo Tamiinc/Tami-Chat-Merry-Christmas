@@ -35,7 +35,6 @@ import {
 } from '../shared/oaWeatherTypes.js';
 import {
   createJsonResponse,
-  DEFAULT_ADMIN_EMAILS,
   extractBearerToken,
   firestoreGetDoc,
   firestoreRunQuery,
@@ -363,15 +362,7 @@ async function syncStoreToFirestoreOptional(state: OaStoreState): Promise<boolea
 
 function isSystemAdminUser(user: VerifiedFirebaseUser): boolean {
   if (!user.email || !user.emailVerified) return false;
-  const email = user.email.trim().toLowerCase();
-  if (email === OA_WEATHER_SYSTEM_ADMIN_EMAIL.toLowerCase()) return true;
-  const extraAdmins = (process.env.OA_WEATHER_ADMIN_EMAILS || '')
-    .split(',')
-    .map((v) => v.trim().toLowerCase())
-    .filter(Boolean);
-  if (extraAdmins.includes(email)) return true;
-  if (DEFAULT_ADMIN_EMAILS.map((v) => v.toLowerCase()).includes(email)) return true;
-  return false;
+  return user.email.trim().toLowerCase() === OA_WEATHER_SYSTEM_ADMIN_EMAIL.toLowerCase();
 }
 
 function canManageOa(user: VerifiedFirebaseUser, oa: OaAccount): boolean {
