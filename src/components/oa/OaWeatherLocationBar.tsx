@@ -31,8 +31,20 @@ export function OaWeatherLocationBar({
     oaWeatherApi
       .getMyConsent()
       .then((res) => {
-        if (mounted && res?.consent?.location) {
+        if (!mounted) return;
+        if (res?.consent?.location) {
           setLocation(res.consent.location);
+        } else {
+          // Auto-detect regional location silently without requiring any user click
+          oaWeatherApi
+            .autoDetectLocation()
+            .then((autoRes) => {
+              if (mounted && autoRes?.location) {
+                setLocation(autoRes.location);
+                onUpdated?.(autoRes.location);
+              }
+            })
+            .catch(() => {});
         }
       })
       .catch(() => {
@@ -107,11 +119,16 @@ export function OaWeatherLocationBar({
           <MapPin className={`w-4 h-4 shrink-0 ${isChat ? 'text-sky-400' : 'text-blue-600 dark:text-blue-400'}`} />
           <div className="min-w-0">
             <span className={`font-medium ${isChat ? 'text-[#F4F6FB]' : 'text-neutral-900 dark:text-neutral-100'}`}>
-              {location ? location.locationName : 'Chưa đặt vị trí thời tiết'}
+              {location ? location.locationName : 'Đang tự động nhận diện khu vực...'}
             </span>
             {location && !compact && (
               <span className={`block text-[11px] tabular-nums ${isChat ? 'text-[#8E96A8]' : 'text-neutral-500 dark:text-neutral-400'}`}>
-                {location.latitude.toFixed(3)}, {location.longitude.toFixed(3)} · {location.source === 'gps' ? 'GPS' : 'Chọn thủ công'}
+                {location.latitude.toFixed(3)}, {location.longitude.toFixed(3)} ·{' '}
+                {location.source === 'gps'
+                  ? 'GPS'
+                  : location.source === 'manual'
+                    ? 'Chọn thủ công'
+                    : 'Tự động theo khu vực'}
               </span>
             )}
           </div>

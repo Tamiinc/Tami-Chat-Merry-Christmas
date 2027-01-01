@@ -208,7 +208,7 @@ export interface OaUserLocation {
   longitude: number;
   locationName: string;
   region?: string;
-  source: 'gps' | 'manual';
+  source: 'gps' | 'manual' | 'ip' | 'auto';
   updatedAtMs: number;
 }
 

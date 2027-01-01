@@ -696,6 +696,47 @@ export function OaWeatherPage() {
     }
   };
 
+  const handleBroadcastAll = async () => {
+    if (!currentOa) return;
+    setBusy(true);
+    try {
+      let targetTemplateId = editingTplId || data?.templates[0]?.id;
+      if (section === 'templates') {
+        const savedTpl = await oaWeatherApi.saveTemplate({
+          id: editingTplId || undefined,
+          oaId: currentOa.id,
+          name: tplName.trim() || 'Mẫu Rich Message',
+          category: tplCategory,
+          coverUrl: tplClearCover ? '' : tplCoverUrl.trim(),
+          clearCover: tplClearCover,
+          emoji: tplEmoji,
+          title: tplTitle.trim() || currentOa.name,
+          body: tplBody,
+          accentColor: sanitizeAccentColor(tplAccent, currentOa.accentColor || '#2563EB'),
+          sourceLabel: tplSource.trim(),
+          fields: tplFields,
+          actions: tplActions,
+        });
+        targetTemplateId = savedTpl.template.id;
+        setEditingTplId(savedTpl.template.id);
+        setTplAccent(savedTpl.template.accentColor);
+        setTplCoverUrl(savedTpl.template.coverUrl || '');
+        setTplClearCover(false);
+      }
+      const res = await oaWeatherApi.broadcastNow({
+        oaId: currentOa.id,
+        apiId: data?.apis[0]?.id,
+        templateId: targetTemplateId,
+      });
+      pushToast(res.message, res.ok && (res.failedCount || 0) === 0 ? 'success' : res.ok ? 'info' : 'error');
+      await loadBootstrap(currentOa.id);
+    } catch (err: any) {
+      pushToast(err?.message || 'Không thể gửi tới tất cả tài khoản.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleSaveSystemSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!sysSettings) return;
@@ -778,15 +819,33 @@ export function OaWeatherPage() {
             <span>Làm mới</span>
           </button>
           {canManage && currentOa && (
-            <button
-              type="button"
-              onClick={() => void handleTestSendToSelf()}
-              disabled={busy}
-              className={BTN_PRIMARY}
-            >
-              <Send className="w-4 h-4" />
-              <span>Gửi thử</span>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => void handleTestSendToSelf()}
+                disabled={busy}
+                className={BTN_SECONDARY}
+              >
+                <Send className="w-4 h-4" />
+                <span>Gửi thử</span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setConfirmState({
+                    title: 'Gửi tới tất cả tài khoản Tami Chat?',
+                    description: `Hệ thống sẽ lấy dữ liệu mới nhất theo khu vực từng người dùng và gửi thông báo từ "${currentOa.name}" tới khoảng ${data?.eligibleRecipientCount || 0} tài khoản (tự hiện lại và nhảy lên đầu kể cả khi người dùng từng xóa đoạn chat).`,
+                    confirmLabel: 'Gửi tất cả ngay',
+                    onConfirm: handleBroadcastAll,
+                  })
+                }
+                disabled={busy}
+                className={BTN_PRIMARY}
+              >
+                <Send className="w-4 h-4" />
+                <span>Gửi tất cả</span>
+              </button>
+            </>
           )}
         </div>
       </header>

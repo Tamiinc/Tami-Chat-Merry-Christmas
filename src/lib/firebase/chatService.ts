@@ -129,6 +129,7 @@ export function subscribeUserConversations(
             isOfficialAccount: Boolean(data.isOfficialAccount || d.id.startsWith('oa_')),
             oaId: data.oaId || undefined,
             oaCategory: data.oaCategory || undefined,
+            oaLastSentAtMs: typeof data.oaLastSentAtMs === 'number' ? data.oaLastSentAtMs : undefined,
             messages: (data.messages || []).map((m: any, idx: number) => ({
               id: m.id || `msg-${idx}`,
               senderId: m.senderId,

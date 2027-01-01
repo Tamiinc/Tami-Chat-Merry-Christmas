@@ -5,6 +5,7 @@ import { auth, db, testConnection } from '@/src/lib/firebase/config';
 import { deleteStorageObjectByPath } from '@/src/lib/firebase/storageService';
 import { deleteCloudinaryMediaAsset } from '@/src/lib/firebase/mediaService';
 import { detectPlatform } from '@/src/lib/platform/platformDetection';
+import { oaWeatherApi } from '@/src/components/oa/OaWeatherApiClient';
 import {
   signInWithEmail,
   signUpWithEmail,
@@ -1968,13 +1969,32 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     const regularList = conversations
       .map((conv): ChatConversation | null => {
         const pref = conversationPrefs[conv.id];
+        const isOaConv = Boolean(
+          conv.isOfficialAccount || conv.id.startsWith('oa_') || conv.oaId
+        );
         const deletedAtMs = pref?.deletedAtMs || 0;
         const clearedAtMs = pref?.clearedAtMs || 0;
-        const isDeletedForMe = Boolean(deletedAtMs > 0 && (conv.updatedAtMs || 0) <= deletedAtMs);
+        const rawMessagesForStamp = activeMessagesMap[conv.id] ?? conv.messages;
+        const latestOaMsgMs = isOaConv
+          ? Math.max(
+              Number(conv.oaLastSentAtMs || 0),
+              ...rawMessagesForStamp.map((m) => m.createdAtMs || 0)
+            )
+          : 0;
+        const effectiveUpdatedAtMs = Math.max(conv.updatedAtMs || 0, latestOaMsgMs);
+        const hasNewerOaMessage =
+          isOaConv && deletedAtMs > 0 && effectiveUpdatedAtMs > deletedAtMs;
+        const isDeletedForMe = Boolean(
+          deletedAtMs > 0 && effectiveUpdatedAtMs <= deletedAtMs
+        );
         if (isDeletedForMe) {
           return null;
         }
-        const isHidden = Boolean(pref?.hidden);
+        // Automatically bring OA thread back to the main list when a new broadcast arrives
+        const isHidden =
+          isOaConv && (hasNewerOaMessage || (pref?.updatedAtMs && effectiveUpdatedAtMs > pref.updatedAtMs))
+            ? false
+            : Boolean(pref?.hidden);
         const isMuted = Boolean(pref?.muted);
         const isPinned = Boolean(pref?.pinned);
         const pinnedAtMs = pref?.pinnedAtMs || undefined;
@@ -1983,7 +2003,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         const isSecret = Boolean(conv.isSecret || conv.id.startsWith('sec_'));
         const markedReadAtMs = pref?.markedReadAtMs || 0;
         const effectiveUnreadCount =
-          markedReadAtMs > 0 && (conv.updatedAtMs || 0) <= markedReadAtMs ? 0 : conv.unreadCount;
+          markedReadAtMs > 0 && effectiveUpdatedAtMs <= markedReadAtMs ? 0 : conv.unreadCount;
 
         const blocked =
           Boolean(conv.lockedByUsers?.[currentUser.id]) && !unlockedLockedChatIds.includes(conv.id);
@@ -2018,6 +2038,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         });
         return {
           ...conv,
+          updatedAtMs: effectiveUpdatedAtMs,
           unreadCount: effectiveUnreadCount,
           isHidden,
           isMuted,
@@ -2030,7 +2051,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           messages: activeOnly,
         };
       })
-      .filter((c): c is ChatConversation => Boolean(c));
+      .filter((c): c is ChatConversation => Boolean(c))
+      .sort((a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0));
 
     if (isAuthenticated && currentUser.id && !currentUser.id.startsWith('user-')) {
       const latestItem = tamiCloudItems[0];
@@ -2089,6 +2111,55 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       setActiveConversationId(nextVisible?.id || '');
     }
   }, [activeConversationId, hydratedConversations]);
+
+  // Silently detect & store user's weather location once per authenticated session (zero user clicks required)
+  const autoLocatedUidRef = useRef<string>('');
+  useEffect(() => {
+    if (!isAuthenticated || !currentUser.id || currentUser.id.startsWith('user-')) return;
+    if (autoLocatedUidRef.current === currentUser.id) return;
+    autoLocatedUidRef.current = currentUser.id;
+    let cancelled = false;
+
+    const runAutoLocate = async () => {
+      try {
+        if (typeof navigator !== 'undefined' && navigator.geolocation && navigator.permissions?.query) {
+          const status = await navigator.permissions
+            .query({ name: 'geolocation' as PermissionName })
+            .catch(() => null);
+          if (status?.state === 'granted') {
+            navigator.geolocation.getCurrentPosition(
+              (pos) => {
+                if (cancelled) return;
+                void oaWeatherApi
+                  .autoDetectLocation({
+                    latitude: pos.coords.latitude,
+                    longitude: pos.coords.longitude,
+                  })
+                  .catch(() => {});
+              },
+              () => {
+                if (!cancelled) {
+                  void oaWeatherApi.autoDetectLocation().catch(() => {});
+                }
+              },
+              { enableHighAccuracy: false, timeout: 6000, maximumAge: 600_000 }
+            );
+            return;
+          }
+        }
+      } catch {
+        // Fall through to server IP-based detection
+      }
+      if (!cancelled) {
+        void oaWeatherApi.autoDetectLocation().catch(() => {});
+      }
+    };
+
+    void runAutoLocate();
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, currentUser.id]);
 
   const pushToast = useCallback((message: string, tone: ToastItem['tone'] = 'info', durationMs = 3200) => {
     if (!message || !message.trim()) return;
@@ -3695,6 +3766,21 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       pushToast('Tami Cloud là không gian lưu trữ hệ thống cố định và không thể xóa.', 'info');
       return;
     }
+    const existingConv = hydratedConversations.find((c) => c.id === conversationId);
+    const isOaConv = Boolean(
+      existingConv?.isOfficialAccount ||
+        conversationId.startsWith('oa_') ||
+        existingConv?.oaId
+    );
+    // For OA channels, use exact last-seen server message timestamp (clock-skew proof so next broadcast ALWAYS reappears!)
+    const cutoffMs = isOaConv
+      ? Math.max(
+          existingConv?.updatedAtMs || 0,
+          existingConv?.oaLastSentAtMs || 0,
+          ...(existingConv?.messages || []).map((m) => m.createdAtMs || 0),
+          1
+        )
+      : Date.now();
     const nowMs = Date.now();
     if (isAuthenticated && currentUser.id && !currentUser.id.startsWith('user-')) {
       try {
@@ -3702,9 +3788,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           updateUserConversationPref(currentUser.id, conversationId, {
             hidden: false,
             pinned: false,
-            deletedAtMs: nowMs,
-            clearedAtMs: nowMs,
-            markedReadAtMs: nowMs,
+            deletedAtMs: cutoffMs,
+            clearedAtMs: cutoffMs,
+            markedReadAtMs: cutoffMs,
           }),
           !conversationId.startsWith('conv-')
             ? clearConversationUnreadCount(conversationId, currentUser.id)
@@ -3721,9 +3807,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         ...(prev[conversationId] || {}),
         hidden: false,
         pinned: false,
-        deletedAtMs: nowMs,
-        clearedAtMs: nowMs,
-        markedReadAtMs: nowMs,
+        deletedAtMs: cutoffMs,
+        clearedAtMs: cutoffMs,
+        markedReadAtMs: cutoffMs,
         updatedAtMs: nowMs,
       },
     }));

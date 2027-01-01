@@ -106,6 +106,17 @@ export const oaWeatherApi = {
   sendTestToSelf: (payload: { oaId: string; apiId?: string; templateId?: string }) =>
     requestOaWeather<{ ok: boolean; message: string; card?: any }>('test_send', 'POST', payload),
 
+  broadcastNow: (payload: { oaId: string; apiId?: string; templateId?: string }) =>
+    requestOaWeather<{
+      ok: boolean;
+      message: string;
+      queuedCount: number;
+      successCount?: number;
+      failedCount?: number;
+      regionCount?: number;
+      error?: string;
+    }>('broadcast_now', 'POST', payload),
+
   saveSettings: (payload: Partial<OaSystemSettings>) =>
     requestOaWeather<{ ok: true; settings: OaSystemSettings }>('settings_save', 'POST', payload),
 
@@ -114,6 +125,13 @@ export const oaWeatherApi = {
 
   saveMyConsent: (payload: Partial<OaUserNotificationConsent>) =>
     requestOaWeather<{ ok: true; consent: OaUserNotificationConsent }>('my_consent_save', 'POST', payload),
+
+  autoDetectLocation: (payload?: { latitude?: number; longitude?: number; locationName?: string }) =>
+    requestOaWeather<{
+      ok: true;
+      location: OaUserLocation;
+      consent: OaUserNotificationConsent;
+    }>('my_location_auto', 'POST', payload || {}),
 
   saveMyLocation: (payload: {
     latitude: number;

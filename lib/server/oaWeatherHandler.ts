@@ -925,9 +925,11 @@ interface ResolvedOaRecipient {
 
 async function resolveEligibleRecipients(
   state: OaStoreState,
-  oa: OaAccount
+  oa: OaAccount,
+  fallbackToken?: string | null
 ): Promise<ResolvedOaRecipient[]> {
   const serviceToken = await getOptionalServiceAccountToken().catch(() => null);
+  const queryToken = serviceToken || fallbackToken || null;
   const candidates = new Set<string>();
 
   if (serviceToken) {
@@ -935,7 +937,7 @@ async function resolveEligibleRecipients(
       const users = await firestoreRunQuery(
         {
           from: [{ collectionId: 'users' }],
-          limit: 500,
+          limit: 1000,
         },
         serviceToken
       );
@@ -945,6 +947,46 @@ async function resolveEligibleRecipients(
       }
     } catch (err) {
       console.warn('[OA Weather] Failed to query users collection:', (err as Error)?.message);
+    }
+  }
+
+  // Also index active accounts from public_profiles (works even without service account key!)
+  if (queryToken) {
+    try {
+      const profiles = await firestoreRunQuery(
+        {
+          from: [{ collectionId: 'public_profiles' }],
+          where: {
+            fieldFilter: {
+              field: { fieldPath: 'account_status' },
+              op: 'EQUAL',
+              value: { stringValue: 'active' },
+            },
+          },
+          limit: 1000,
+        },
+        queryToken
+      );
+      for (const p of profiles) {
+        if (p.id && p.id !== 'system') candidates.add(p.id);
+      }
+    } catch (err) {
+      // Fallback: try unfiltered query in case older docs omit account_status
+      try {
+        const profiles = await firestoreRunQuery(
+          {
+            from: [{ collectionId: 'public_profiles' }],
+            limit: 1000,
+          },
+          queryToken
+        );
+        for (const p of profiles) {
+          if (p.data?.account_status && p.data.account_status !== 'active') continue;
+          if (p.id && p.id !== 'system') candidates.add(p.id);
+        }
+      } catch (innerErr) {
+        console.warn('[OA Weather] Failed to query public_profiles:', (innerErr as Error)?.message);
+      }
     }
   }
 
@@ -963,8 +1005,9 @@ async function resolveEligibleRecipients(
       }
     }
     const effective = consent || DEFAULT_OA_USER_CONSENT;
-    if (state.settings.requireUserConsent && !effective.enabled) continue;
-    if (effective.categories && effective.categories[oa.category] === false) continue;
+    // Respect ONLY explicit opt-out (enabled === false, category disabled, or OA muted)
+    if (consent && effective.enabled === false) continue;
+    if (consent && effective.categories && effective.categories[oa.category] === false) continue;
     if (Array.isArray(effective.mutedOaIds) && effective.mutedOaIds.includes(oa.id)) continue;
     eligible.push({
       uid,
@@ -973,6 +1016,106 @@ async function resolveEligibleRecipients(
   }
 
   return eligible;
+}
+
+function readHeaderValue(
+  headers: Record<string, string | string[] | undefined>,
+  name: string
+): string {
+  const lower = name.toLowerCase();
+  for (const [k, v] of Object.entries(headers || {})) {
+    if (k.toLowerCase() === lower) {
+      return (Array.isArray(v) ? v[0] : v || '').trim();
+    }
+  }
+  return '';
+}
+
+function isPrivateIpAddress(ip: string): boolean {
+  if (!ip) return true;
+  if (ip === '127.0.0.1' || ip === '::1' || ip === 'localhost') return true;
+  if (ip.startsWith('10.') || ip.startsWith('192.168.') || ip.startsWith('169.254.')) return true;
+  if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(ip)) return true;
+  if (ip.startsWith('fc') || ip.startsWith('fd') || ip.startsWith('fe80:')) return true;
+  return false;
+}
+
+async function detectLocationFromRequest(
+  headers: Record<string, string | string[] | undefined>,
+  fallback: { name: string; lat: number; lon: number }
+): Promise<OaUserLocation> {
+  const now = Date.now();
+
+  // 1. Check Vercel / Cloudflare / reverse-proxy geo headers (instant, accurate, zero external call)
+  const headerLat = Number(
+    readHeaderValue(headers, 'x-vercel-ip-latitude') ||
+      readHeaderValue(headers, 'cf-iplatitude')
+  );
+  const headerLon = Number(
+    readHeaderValue(headers, 'x-vercel-ip-longitude') ||
+      readHeaderValue(headers, 'cf-iplongitude')
+  );
+  const rawCity =
+    readHeaderValue(headers, 'x-vercel-ip-city') ||
+    readHeaderValue(headers, 'cf-ipcity');
+  const headerCity = rawCity ? decodeURIComponent(rawCity).trim() : '';
+
+  if (
+    Number.isFinite(headerLat) &&
+    Number.isFinite(headerLon) &&
+    headerLat >= -90 &&
+    headerLat <= 90 &&
+    headerLon >= -180 &&
+    headerLon <= 180 &&
+    (headerLat !== 0 || headerLon !== 0)
+  ) {
+    return {
+      latitude: Number(headerLat.toFixed(5)),
+      longitude: Number(headerLon.toFixed(5)),
+      locationName: headerCity || (await reverseGeocodeLocationName(headerLat, headerLon)),
+      source: 'ip',
+      updatedAtMs: now,
+    };
+  }
+
+  // 2. Fallback: public IP lookup via GeoJS (free, no API key)
+  const fwd = readHeaderValue(headers, 'x-forwarded-for');
+  const clientIp = (fwd.split(',')[0] || readHeaderValue(headers, 'x-real-ip') || '').trim();
+  if (clientIp && !isPrivateIpAddress(clientIp)) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3500);
+      const res = await fetch(`https://get.geojs.io/v1/ip/geo/${encodeURIComponent(clientIp)}.json`, {
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timer));
+      if (res.ok) {
+        const data: any = await res.json();
+        const lat = Number(data?.latitude);
+        const lon = Number(data?.longitude);
+        if (Number.isFinite(lat) && Number.isFinite(lon) && (lat !== 0 || lon !== 0)) {
+          const cityName = [data?.city, data?.region].filter(Boolean).join(', ').trim();
+          return {
+            latitude: Number(lat.toFixed(5)),
+            longitude: Number(lon.toFixed(5)),
+            locationName: cityName || (await reverseGeocodeLocationName(lat, lon)),
+            source: 'ip',
+            updatedAtMs: now,
+          };
+        }
+      }
+    } catch {
+      // Non-fatal fallback to default Vietnam location
+    }
+  }
+
+  // 3. Final graceful fallback to configured default location
+  return {
+    latitude: Number(fallback.lat.toFixed(5)),
+    longitude: Number(fallback.lon.toFixed(5)),
+    locationName: fallback.name || 'TP. Hồ Chí Minh',
+    source: 'auto',
+    updatedAtMs: now,
+  };
 }
 
 async function deliverCardToUserChat(params: {
@@ -985,23 +1128,22 @@ async function deliverCardToUserChat(params: {
   const serviceToken = await getOptionalServiceAccountToken().catch(() => null);
   const token = serviceToken || params.authToken || null;
   if (!token) {
-    // Local preview without Firebase service account or caller token
     return {
-      ok: true,
-      conversationId: `oa_${oa.id}_${recipientUid}`,
-      messageId: card.id,
+      ok: false,
+      error: 'Chưa có khóa xác thực máy chủ để gửi tin nhắn vào Firestore.',
     };
   }
 
   const convId = `oa_${oa.id.replace(/[^a-zA-Z0-9_-]/g, '_')}_${recipientUid}`;
   const oaActorId = `oa_${oa.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
-  const nowMs = Date.now();
-  const msgId = `oamsg_${nowMs}_${crypto.randomBytes(3).toString('hex')}`;
   const previewText = `${card.emoji ? `${card.emoji} ` : ''}${card.title}`;
 
   try {
     const existingConv = await firestoreGetDoc(`conversations/${convId}`, token).catch(() => null);
     const prevUnread = Number(existingConv?.data?.unreadCounts?.[recipientUid] || 0);
+    const prevUpdatedAtMs = Number(existingConv?.data?.updatedAtMs || 0);
+    const nowMs = Math.max(Date.now(), prevUpdatedAtMs + 10);
+    const msgId = `oamsg_${nowMs}_${crypto.randomBytes(3).toString('hex')}`;
 
     const participantDetails = {
       ...(existingConv?.data?.participantDetails || {}),
@@ -1031,6 +1173,8 @@ async function deliverCardToUserChat(params: {
       status: 'sent',
       deliveredTo: [recipientUid],
       readBy: [],
+      isDisappearing: false,
+      expiresAtMs: null,
       richCard: { ...card, id: msgId },
     };
 
@@ -1047,6 +1191,7 @@ async function deliverCardToUserChat(params: {
         isOfficialAccount: true,
         oaId: oa.id,
         oaCategory: oa.category,
+        oaLastSentAtMs: nowMs,
         lastMessage: previewText.slice(0, 160),
         lastMessageAt: card.sentAtLabel,
         updatedAtMs: nowMs,
@@ -1106,7 +1251,7 @@ async function processQueueJobs(
       oa,
       recipientUid: job.recipientUid,
       card: job.card,
-      authToken: job.isTest ? callerToken : null,
+      authToken: callerToken || null,
     });
 
     const log = state.logs.find(
@@ -1218,7 +1363,7 @@ async function enqueueDispatch(params: {
     }
     recipients = [{ uid: recipientOverrideUid, location: loc }];
   } else {
-    recipients = await resolveEligibleRecipients(state, oa);
+    recipients = await resolveEligibleRecipients(state, oa, callerToken);
   }
 
   const buildFallbackVariables = (errMsg?: string, locName?: string): Record<string, string> => ({
@@ -1685,6 +1830,68 @@ export async function handleOaWeatherRequest(params: {
     return createJsonResponse(200, { ok: true, consent: nextConsent });
   }
 
+  if (action === 'my_location_auto') {
+    const existing =
+      state.userConsents[user.uid] ||
+      (await loadConsentFromFirestoreOptional(user.uid, serviceToken || idToken)) ||
+      DEFAULT_OA_USER_CONSENT;
+
+    const incomingLat = Number(payload.latitude);
+    const incomingLon = Number(payload.longitude);
+    const hasIncomingGps =
+      Number.isFinite(incomingLat) &&
+      Number.isFinite(incomingLon) &&
+      incomingLat >= -90 &&
+      incomingLat <= 90 &&
+      incomingLon >= -180 &&
+      incomingLon <= 180 &&
+      (incomingLat !== 0 || incomingLon !== 0);
+
+    // Keep fresher manual/GPS location if no new GPS coords are sent
+    if (!hasIncomingGps && existing.location && (existing.location.source === 'manual' || existing.location.source === 'gps')) {
+      return createJsonResponse(200, {
+        ok: true,
+        location: existing.location,
+        consent: existing,
+      });
+    }
+
+    let nextLocation: OaUserLocation;
+    if (hasIncomingGps) {
+      const resolvedName =
+        String(payload.locationName || '').trim().slice(0, 120) ||
+        (await reverseGeocodeLocationName(incomingLat, incomingLon));
+      nextLocation = {
+        latitude: Number(incomingLat.toFixed(5)),
+        longitude: Number(incomingLon.toFixed(5)),
+        locationName: resolvedName,
+        source: 'gps',
+        updatedAtMs: Date.now(),
+      };
+    } else {
+      nextLocation = await detectLocationFromRequest(params.headers, {
+        name: state.settings.defaultLocationName || 'TP. Hồ Chí Minh',
+        lat: state.settings.defaultLatitude || 10.8231,
+        lon: state.settings.defaultLongitude || 106.6297,
+      });
+    }
+
+    const nextConsent: OaUserNotificationConsent = {
+      ...existing,
+      enabled: existing.enabled !== false,
+      location: nextLocation,
+      updatedAtMs: Date.now(),
+    };
+    state.userConsents[user.uid] = nextConsent;
+    persistStore(state);
+    await saveConsentToFirestoreOptional(user.uid, nextConsent, serviceToken || idToken);
+    return createJsonResponse(200, {
+      ok: true,
+      location: nextLocation,
+      consent: nextConsent,
+    });
+  }
+
   if (action === 'my_location_save') {
     const lat = Number(payload.latitude);
     const lon = Number(payload.longitude);
@@ -1884,7 +2091,7 @@ export async function handleOaWeatherRequest(params: {
       selectedOa ? l.oaId === selectedOa.id : visibleOaIds.has(l.oaId)
     );
     const eligibleRecipients = selectedOa
-      ? await resolveEligibleRecipients(state, selectedOa)
+      ? await resolveEligibleRecipients(state, selectedOa, idToken)
       : [];
     const eligibleCount = selectedOa
       ? eligibleRecipients.length
@@ -2518,6 +2725,51 @@ export async function handleOaWeatherRequest(params: {
     appendAudit(state, { uid: user.uid, email: user.email, isSystemAdmin: isSysAdmin }, 'CAMPAIGN_SEND', `Phát chiến dịch: ${camp.name}`, oa.id);
     persistStore(state);
     return createJsonResponse(200, { ...result, campaign: camp });
+  }
+
+  // Broadcast a live Rich Message straight to ALL active Tami Chat accounts right now
+  if (action === 'broadcast_now') {
+    const targetOaId = String(payload.oaId || selectedOa?.id || '').trim();
+    const oa = requireOaAccess(targetOaId);
+    if (!oa) {
+      return createJsonResponse(403, {
+        ok: false,
+        error: 'FORBIDDEN',
+        message: 'Bạn không có quyền gửi thông báo từ OA này.',
+      });
+    }
+    const apiId = String(payload.apiId || state.apis.find((a) => a.oaId === oa.id)?.id || '').trim();
+    const templateId = String(payload.templateId || state.templates.find((t) => t.oaId === oa.id)?.id || '').trim();
+    const result = await enqueueDispatch({
+      state,
+      oa,
+      apiId,
+      templateId,
+      windowKey: `broadcast_${Date.now()}`,
+      callerToken: idToken,
+    });
+    const successCount = result.log?.successCount ?? 0;
+    const failedCount = result.log?.failedCount ?? 0;
+    appendAudit(
+      state,
+      { uid: user.uid, email: user.email, isSystemAdmin: isSysAdmin },
+      'BROADCAST_SEND',
+      `Gửi toàn hệ thống (${oa.name}): ${successCount}/${result.queuedCount} thành công${failedCount > 0 ? `, ${failedCount} lỗi` : ''}`,
+      oa.id
+    );
+    persistStore(state);
+    return createJsonResponse(200, {
+      ...result,
+      successCount,
+      failedCount,
+      message: result.ok
+        ? result.queuedCount === 0
+          ? 'Chưa tìm thấy tài khoản người dùng nào để gửi.'
+          : failedCount === 0
+            ? `Đã gửi thành công tới ${successCount}/${result.queuedCount} tài khoản trên Tami Chat.`
+            : `Đã gửi tới ${successCount}/${result.queuedCount} tài khoản (${failedCount} lỗi).`
+        : result.error || 'Không thể gửi thông báo tới tất cả tài khoản.',
+    });
   }
 
   // Send a live test Rich Message straight into the caller's own OA Chat conversation

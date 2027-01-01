@@ -807,6 +807,7 @@ export interface ChatConversation {
   isOfficialAccount?: boolean;
   oaId?: string;
   oaCategory?: OaApiCategory;
+  oaLastSentAtMs?: number;
   messages: ChatMessage[];
 }
 
