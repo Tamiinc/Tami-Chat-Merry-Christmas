@@ -14,6 +14,7 @@ import {
   sanitizeAccentColor,
   sanitizeOaActionUrl,
   sanitizeOaAvatarUrl,
+  sanitizeOaCoverUrl,
   wmoWeatherCodeToVietnamese,
   type OaAccount,
   type OaAnalyticsSeriesPoint,
@@ -873,7 +874,7 @@ function buildRichCardFromTemplate(params: {
     })
     .filter(Boolean) as OaRichCardAction[];
 
-  const coverUrl = sanitizeOaActionUrl('url', template.coverUrl || oa.coverUrl || '') || undefined;
+  const coverUrl = sanitizeOaCoverUrl(template.coverUrl || oa.coverUrl || '') || undefined;
 
   return {
     id: `card_${now}_${crypto.randomBytes(4).toString('hex')}`,
@@ -885,7 +886,7 @@ function buildRichCardFromTemplate(params: {
     title: renderTemplateString(template.title, variables).trim().slice(0, 140) || oa.name,
     body: renderTemplateString(template.body, variables).trim().slice(0, 1200),
     emoji: template.emoji ? String(template.emoji).slice(0, 8) : undefined,
-    accentColor: sanitizeAccentColor(template.accentColor || oa.accentColor),
+    accentColor: sanitizeAccentColor(template.accentColor, oa.accentColor),
     fields,
     actions,
     sourceLabel:
@@ -1998,6 +1999,13 @@ export async function handleOaWeatherRequest(params: {
       existing?.accentColor || '#2563EB'
     );
 
+    const nextCover =
+      payload.clearCover === true
+        ? undefined
+        : payload.coverUrl !== undefined
+          ? sanitizeOaCoverUrl(payload.coverUrl) || undefined
+          : existing?.coverUrl;
+
     const oaRecord: OaAccount = existing
       ? {
           ...existing,
@@ -2006,7 +2014,7 @@ export async function handleOaWeatherRequest(params: {
           description: String(payload.description ?? existing.description).slice(0, 300),
           category,
           avatarUrl: nextAvatar,
-          coverUrl: sanitizeOaActionUrl('url', payload.coverUrl || '') || existing.coverUrl,
+          coverUrl: nextCover,
           accentColor: nextAccent,
           ownerUid: isSysAdmin && payload.ownerUid ? String(payload.ownerUid).trim() : existing.ownerUid,
           ownerEmail: isSysAdmin && payload.ownerEmail ? String(payload.ownerEmail).trim() : existing.ownerEmail,
@@ -2020,7 +2028,7 @@ export async function handleOaWeatherRequest(params: {
           description: String(payload.description || '').slice(0, 300),
           category,
           avatarUrl: nextAvatar,
-          coverUrl: sanitizeOaActionUrl('url', payload.coverUrl || '') || undefined,
+          coverUrl: nextCover,
           accentColor: nextAccent,
           ownerUid: isSysAdmin && payload.ownerUid ? String(payload.ownerUid).trim() : user.uid,
           ownerEmail: isSysAdmin && payload.ownerEmail ? String(payload.ownerEmail).trim() : user.email,
@@ -2035,17 +2043,14 @@ export async function handleOaWeatherRequest(params: {
     if (existing) {
       const idx = state.oaAccounts.findIndex((o) => o.id === id);
       state.oaAccounts[idx] = oaRecord;
-      // Propagate OA accent color change to templates using the OA's previous accent color or default blue
+      // Always propagate OA accent color change to all templates of that OA unless opted out
       const prevAccent = sanitizeAccentColor(existing.accentColor).toLowerCase();
-      if (prevAccent !== nextAccent.toLowerCase()) {
+      if (payload.syncTemplatesAccent !== false && prevAccent !== nextAccent.toLowerCase()) {
         for (const tpl of state.templates) {
           if (tpl.oaId !== oaRecord.id) continue;
-          const tplAccentNorm = sanitizeAccentColor(tpl.accentColor).toLowerCase();
-          if (tplAccentNorm === prevAccent || tplAccentNorm === '#2563eb' || !tpl.accentColor) {
-            tpl.accentColor = nextAccent;
-            tpl.updatedAtMs = now;
-            updatedTemplates.push(tpl);
-          }
+          tpl.accentColor = nextAccent;
+          tpl.updatedAtMs = now;
+          updatedTemplates.push(tpl);
         }
       }
     } else {
@@ -2289,7 +2294,21 @@ export async function handleOaWeatherRequest(params: {
         message: 'Mẫu thông báo thời tiết chỉ dành riêng cho Tami OA Weather.',
       });
     }
-    const tpl: OaTemplate = {
+      const nextTplCover =
+        payload.clearCover === true
+          ? ''
+          : payload.coverUrl !== undefined
+            ? sanitizeOaCoverUrl(payload.coverUrl) || ''
+            : existing?.coverUrl || '';
+      if (payload.coverUrl && !payload.clearCover && !nextTplCover) {
+        return createJsonResponse(400, {
+          ok: false,
+          error: 'INVALID_COVER',
+          message: 'Ảnh bìa phải là ảnh PNG/JPG/WEBP tải lên (dưới 450KB) hoặc link HTTPS hợp lệ.',
+        });
+      }
+
+      const tpl: OaTemplate = {
       id,
       oaId: oa.id,
       name: String(payload.name || 'Mẫu Rich Message mới').trim().slice(0, 100),
@@ -2298,7 +2317,7 @@ export async function handleOaWeatherRequest(params: {
         : isSysAdmin
           ? oa.category
           : 'business') as OaApiCategory,
-      coverUrl: sanitizeOaActionUrl('url', payload.coverUrl || '') || '',
+      coverUrl: nextTplCover,
       title: String(payload.title || '').trim().slice(0, 140),
       body: String(payload.body || '').trim().slice(0, 1400),
       emoji: String(payload.emoji || '').slice(0, 8),

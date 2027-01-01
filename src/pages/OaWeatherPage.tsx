@@ -113,6 +113,16 @@ const BUSINESS_TEMPLATE_VARIABLES = [
   '{{updatedAt}}',
 ];
 
+const ACCENT_PRESETS = [
+  { color: '#ff6500', label: 'Cam Tami' },
+  { color: '#e11d48', label: 'Đỏ' },
+  { color: '#2563eb', label: 'Xanh dương' },
+  { color: '#059669', label: 'Xanh ngọc' },
+  { color: '#7c3aed', label: 'Tím' },
+  { color: '#d97706', label: 'Vàng cam' },
+  { color: '#171717', label: 'Đen tối giản' },
+];
+
 const INPUT_CLS =
   'w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-white dark:bg-neutral-950 border border-neutral-300 dark:border-neutral-700 text-sm text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-600 transition-colors';
 
@@ -162,6 +172,7 @@ export function OaWeatherPage() {
   const [tplName, setTplName] = useState('Bản tin thời tiết buổi sáng');
   const [tplCategory, setTplCategory] = useState<OaApiCategory>('weather');
   const [tplCoverUrl, setTplCoverUrl] = useState('');
+  const [tplClearCover, setTplClearCover] = useState(false);
   const [tplEmoji, setTplEmoji] = useState('☀️');
   const [tplTitle, setTplTitle] = useState('BẢN TIN THỜI TIẾT HÔM NAY');
   const [tplBody, setTplBody] = useState(
@@ -412,6 +423,52 @@ export function OaWeatherPage() {
     }
   };
 
+  const handleCoverFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!/^image\/(png|jpeg|jpg|webp|gif)$/i.test(file.type)) {
+      pushToast('Chỉ hỗ trợ ảnh bìa PNG, JPG, WEBP hoặc GIF.', 'error');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxW = 800;
+        const maxH = 450;
+        const scale = Math.min(1, maxW / img.width, maxH / img.height);
+        const width = Math.max(1, Math.round(img.width * scale));
+        const height = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          pushToast('Không thể xử lý ảnh bìa.', 'error');
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        const webp = canvas.toDataURL('image/webp', 0.8);
+        let finalUrl = webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/jpeg', 0.78);
+        if (finalUrl.length > 480_000) {
+          finalUrl = canvas.toDataURL('image/jpeg', 0.65);
+        }
+        if (finalUrl.length > 560_000) {
+          pushToast('Ảnh bìa quá lớn sau khi nén. Vui lòng chọn ảnh nhẹ hơn.', 'error');
+          return;
+        }
+        setTplCoverUrl(finalUrl);
+        setTplClearCover(false);
+        pushToast('Đã chọn ảnh bìa mới. Nhấn "Lưu mẫu" để áp dụng.', 'info');
+      };
+      img.onerror = () => pushToast('Không thể đọc tệp ảnh bìa.', 'error');
+      img.src = String(reader.result || '');
+    };
+    reader.onerror = () => pushToast('Không thể đọc tệp ảnh bìa.', 'error');
+    reader.readAsDataURL(file);
+  };
+
   const handleSaveTemplate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentOa) return;
@@ -423,7 +480,8 @@ export function OaWeatherPage() {
         oaId: currentOa.id,
         name: tplName.trim() || 'Mẫu Rich Message',
         category: tplCategory,
-        coverUrl: tplCoverUrl.trim(),
+        coverUrl: tplClearCover ? '' : tplCoverUrl.trim(),
+        clearCover: tplClearCover,
         emoji: tplEmoji,
         title: tplTitle.trim(),
         body: tplBody,
@@ -434,6 +492,8 @@ export function OaWeatherPage() {
       });
       setEditingTplId(res.template.id);
       setTplAccent(res.template.accentColor);
+      setTplCoverUrl(res.template.coverUrl || '');
+      setTplClearCover(false);
       pushToast(`Đã lưu mẫu Rich Message (màu ${res.template.accentColor}).`, 'success');
       await loadBootstrap(currentOa.id);
     } catch (err: any) {
@@ -448,10 +508,11 @@ export function OaWeatherPage() {
     setTplName(tpl.name);
     setTplCategory(tpl.category);
     setTplCoverUrl(tpl.coverUrl || '');
+    setTplClearCover(false);
     setTplEmoji(tpl.emoji || '');
     setTplTitle(tpl.title);
     setTplBody(tpl.body);
-    setTplAccent(tpl.accentColor || '#2563EB');
+    setTplAccent(sanitizeAccentColor(tpl.accentColor, currentOa?.accentColor || '#2563EB'));
     setTplSource(tpl.sourceLabel || '');
     setTplFields(tpl.fields.length ? tpl.fields : []);
     setTplActions(tpl.actions.length ? tpl.actions : []);
@@ -597,10 +658,34 @@ export function OaWeatherPage() {
     if (!currentOa) return;
     setBusy(true);
     try {
+      let targetTemplateId = editingTplId || data?.templates[0]?.id;
+      // Save current template edits before sending a test so color & cover match live preview
+      if (section === 'templates') {
+        const savedTpl = await oaWeatherApi.saveTemplate({
+          id: editingTplId || undefined,
+          oaId: currentOa.id,
+          name: tplName.trim() || 'Mẫu Rich Message',
+          category: tplCategory,
+          coverUrl: tplClearCover ? '' : tplCoverUrl.trim(),
+          clearCover: tplClearCover,
+          emoji: tplEmoji,
+          title: tplTitle.trim() || currentOa.name,
+          body: tplBody,
+          accentColor: sanitizeAccentColor(tplAccent, currentOa.accentColor || '#2563EB'),
+          sourceLabel: tplSource.trim(),
+          fields: tplFields,
+          actions: tplActions,
+        });
+        targetTemplateId = savedTpl.template.id;
+        setEditingTplId(savedTpl.template.id);
+        setTplAccent(savedTpl.template.accentColor);
+        setTplCoverUrl(savedTpl.template.coverUrl || '');
+        setTplClearCover(false);
+      }
       const res = await oaWeatherApi.sendTestToSelf({
         oaId: currentOa.id,
         apiId: data?.apis[0]?.id,
-        templateId: editingTplId || data?.templates[0]?.id,
+        templateId: targetTemplateId,
       });
       pushToast(res.message, res.ok ? 'success' : 'error');
       await loadBootstrap(currentOa.id);
@@ -1202,6 +1287,22 @@ export function OaWeatherPage() {
                           className={`${INPUT_CLS} font-mono`}
                         />
                       </div>
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {ACCENT_PRESETS.map((p) => (
+                          <button
+                            key={p.color}
+                            type="button"
+                            title={p.label}
+                            onClick={() => setTplAccent(p.color)}
+                            className={`w-6 h-6 rounded-full border cursor-pointer transition-transform hover:scale-110 ${
+                              sanitizeAccentColor(tplAccent) === p.color
+                                ? 'border-neutral-900 dark:border-white ring-2 ring-offset-1 ring-neutral-400'
+                                : 'border-black/15'
+                            }`}
+                            style={{ backgroundColor: p.color }}
+                          />
+                        ))}
+                      </div>
                     </div>
                   </div>
 
@@ -1216,9 +1317,58 @@ export function OaWeatherPage() {
                     </div>
                   </div>
 
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-medium text-neutral-600 dark:text-neutral-400">Ảnh bìa (URL HTTPS, để trống dùng nền mặc định)</label>
-                    <input value={tplCoverUrl} onChange={(e) => setTplCoverUrl(e.target.value)} placeholder="https://..." className={INPUT_CLS} />
+                  <div className="space-y-3 p-3.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50/70 dark:bg-neutral-900/50">
+                    <label className="text-xs font-medium text-neutral-600 dark:text-neutral-400 block">
+                      Ảnh bìa thông báo (16:9)
+                    </label>
+                    {tplCoverUrl && !tplClearCover ? (
+                      <div className="relative w-full max-w-[320px] aspect-[16/9] rounded-xl overflow-hidden border border-neutral-300 dark:border-neutral-700 bg-neutral-100 dark:bg-neutral-800">
+                        <img
+                          src={tplCoverUrl}
+                          alt="Xem trước ảnh bìa"
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                    ) : null}
+                    <div className="flex flex-wrap gap-2">
+                      <label className={`${BTN_SECONDARY} cursor-pointer`}>
+                        <Upload className="w-4 h-4" />
+                        <span>Tải ảnh bìa từ máy</span>
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/gif"
+                          className="hidden"
+                          onChange={handleCoverFileChange}
+                        />
+                      </label>
+                      {tplCoverUrl && !tplClearCover && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTplCoverUrl('');
+                            setTplClearCover(true);
+                          }}
+                          className={BTN_SECONDARY}
+                        >
+                          <X className="w-4 h-4" />
+                          <span>Xóa ảnh bìa</span>
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      value={tplCoverUrl.startsWith('data:') ? '' : tplCoverUrl}
+                      onChange={(e) => {
+                        setTplCoverUrl(e.target.value);
+                        setTplClearCover(false);
+                      }}
+                      placeholder={
+                        tplCoverUrl.startsWith('data:')
+                          ? 'Đang dùng ảnh bìa tải từ máy'
+                          : 'Hoặc dán link ảnh bìa HTTPS (tùy chọn)'
+                      }
+                      className={INPUT_CLS}
+                    />
                   </div>
 
                   <div className="space-y-1.5">
@@ -1629,9 +1779,17 @@ export function OaWeatherPage() {
                           </span>
                         )}
                         <div className="min-w-0">
-                          <h3 className="text-sm font-semibold break-words">{oa.name}</h3>
+                          <h3 className="text-sm font-semibold break-words flex items-center gap-2">
+                            <span>{oa.name}</span>
+                            <span
+                              className="w-3 h-3 rounded-full border border-black/15 shrink-0"
+                              title={`Màu nhấn: ${sanitizeAccentColor(oa.accentColor)}`}
+                              style={{ backgroundColor: sanitizeAccentColor(oa.accentColor) }}
+                            />
+                          </h3>
                           <p className="text-xs text-neutral-500 dark:text-neutral-400 break-words">
-                            {CATEGORY_LABELS[oa.category]} · {oa.status === 'active' ? 'Đang hoạt động' : 'Tạm dừng'}
+                            {CATEGORY_LABELS[oa.category]} · {oa.status === 'active' ? 'Đang hoạt động' : 'Tạm dừng'} ·{' '}
+                            <span className="font-mono">{sanitizeAccentColor(oa.accentColor)}</span>
                             {oa.ownerEmail ? ` · ${oa.ownerEmail}` : ''}
                           </p>
                         </div>
@@ -1803,6 +1961,22 @@ export function OaWeatherPage() {
                           placeholder="#ff6500"
                           className={`${INPUT_CLS} font-mono`}
                         />
+                      </div>
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {ACCENT_PRESETS.map((p) => (
+                          <button
+                            key={p.color}
+                            type="button"
+                            title={p.label}
+                            onClick={() => setOaAccent(p.color)}
+                            className={`w-6 h-6 rounded-full border cursor-pointer transition-transform hover:scale-110 ${
+                              sanitizeAccentColor(oaAccent) === p.color
+                                ? 'border-neutral-900 dark:border-white ring-2 ring-offset-1 ring-neutral-400'
+                                : 'border-black/15'
+                            }`}
+                            style={{ backgroundColor: p.color }}
+                          />
+                        ))}
                       </div>
                     </div>
                   </div>

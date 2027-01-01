@@ -146,6 +146,8 @@ export function OaRichMessageCard({
           </div>
         )}
       </div>
+      {/* Accent Color Stripe (ensures OA/template accent color is always visible) */}
+      <div className="h-1 w-full" style={{ backgroundColor: accent }} />
 
       {/* Card Body */}
       <div className="p-4 space-y-3 min-w-0">

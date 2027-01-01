@@ -52,8 +52,8 @@ export const oaWeatherApi = {
       oaId ? { oaId } : undefined
     ),
 
-  saveOa: (payload: Partial<OaAccount> & { name: string; clearAvatar?: boolean }) =>
-    requestOaWeather<{ ok: true; oa: OaAccount }>('oa_save', 'POST', payload),
+  saveOa: (payload: Partial<OaAccount> & { name: string; clearAvatar?: boolean; clearCover?: boolean }) =>
+    requestOaWeather<{ ok: true; oa: OaAccount; syncedTemplatesCount?: number }>('oa_save', 'POST', payload),
 
   deleteOa: (id: string) => requestOaWeather<{ ok: true }>('oa_delete', 'POST', { id }),
 
@@ -71,7 +71,7 @@ export const oaWeatherApi = {
       api: OaApiConnectionView;
     }>('api_test', 'POST', { id }),
 
-  saveTemplate: (payload: Partial<OaTemplate> & { oaId: string }) =>
+  saveTemplate: (payload: Partial<OaTemplate> & { oaId: string; clearCover?: boolean }) =>
     requestOaWeather<{ ok: true; template: OaTemplate }>('template_save', 'POST', payload),
 
   deleteTemplate: (id: string) => requestOaWeather<{ ok: true }>('template_delete', 'POST', { id }),

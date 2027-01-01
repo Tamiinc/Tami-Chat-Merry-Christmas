@@ -1619,8 +1619,25 @@ export function ChatPage() {
   const isPeerBlocked = Boolean(activePeerUid && isUserBlocked(activePeerUid));
   const isPeerFollower = Boolean(activePeerUid && followingIds.includes(activePeerUid));
 
+  const isOfficialAccountChat = Boolean(
+    activeConversation &&
+      (activeConversation.isOfficialAccount ||
+        activeConversation.id.startsWith('oa_') ||
+        Boolean(activeConversation.oaId))
+  );
+
   const sendPermission = useMemo(() => {
     if (!activeConversation) return { allowed: false, reason: '' };
+    if (
+      activeConversation.isOfficialAccount ||
+      activeConversation.id.startsWith('oa_') ||
+      Boolean(activeConversation.oaId)
+    ) {
+      return {
+        allowed: false,
+        reason: 'Chỉ tài khoản OA này có thể gửi tin nhắn.',
+      };
+    }
     if (!activeConversation.isGroup && activePeerUid && isUserBlocked(activePeerUid)) {
       return {
         allowed: false,
@@ -1656,7 +1673,7 @@ export function ChatPage() {
   }, [activeConversation?.id, activeConversation?.messages]);
 
   useEffect(() => {
-    if (!activePeerUid) {
+    if (!activePeerUid || isOfficialAccountChat) {
       setPeerPresence({
         isOnline: false,
         inCall: false,
@@ -1672,7 +1689,7 @@ export function ChatPage() {
       isBlocked: isPeerBlocked,
       isFollower: isPeerFollower,
     });
-  }, [activePeerUid, currentUser.id, isPeerBlocked, isPeerFollower]);
+  }, [activePeerUid, isOfficialAccountChat, currentUser.id, isPeerBlocked, isPeerFollower]);
 
   // Load blocked user display info when Blocked Users modal opens
   useEffect(() => {
@@ -2114,6 +2131,10 @@ export function ChatPage() {
   };
 
   const enqueueFiles = (files: FileList | File[]) => {
+    if (isOfficialAccountChat || !sendPermission.allowed) {
+      pushToast(sendPermission.reason || 'Chỉ tài khoản OA này có thể gửi tin nhắn.', 'warning');
+      return;
+    }
     const list = Array.from(files);
     const imageFiles: File[] = [];
     const otherFiles: File[] = [];
@@ -2708,6 +2729,10 @@ export function ChatPage() {
   };
 
   const startVoiceRecording = async () => {
+    if (isOfficialAccountChat || !sendPermission.allowed) {
+      pushToast(sendPermission.reason || 'Chỉ tài khoản OA này có thể gửi tin nhắn.', 'warning');
+      return;
+    }
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
       pushToast('Trình duyệt không hỗ trợ ghi âm giọng nói.', 'error');
       return;
@@ -2915,6 +2940,10 @@ export function ChatPage() {
   const isCallingChatRef = useRef(false);
   const triggerCall = (isVideo: boolean) => {
     if (!activeConversation) return;
+    if (isOfficialAccountChat) {
+      pushToast('Tài khoản OA không hỗ trợ cuộc gọi.', 'info');
+      return;
+    }
     if (isCallingChatRef.current) return;
     const otherId =
       activeConversation.participantIds?.find((id) => id !== currentUser.id) ||
@@ -3606,6 +3635,7 @@ export function ChatPage() {
                         size="md"
                       />
                       {!activeConversation.isGroup &&
+                        !isOfficialAccountChat &&
                         !isPeerBlocked &&
                         peerPresence.showLastSeen &&
                         peerPresence.status !== 'unknown' && (
@@ -3622,6 +3652,7 @@ export function ChatPage() {
                       <h2 className="text-[15px] font-bold text-[#F4F6FB] group-hover:text-[#FBBF24] transition-colors truncate flex items-center gap-1.5">
                         <span className="truncate">{activeDisplayName}</span>
                         {!activeConversation.isGroup &&
+                          !isOfficialAccountChat &&
                           activePeerUid &&
                           verifiedUsersMap[activePeerUid]?.verificationStatus === 'verified' && (
                             <VerifiedGradientBadge
@@ -3639,30 +3670,33 @@ export function ChatPage() {
                       </h2>
                       <p className="text-xs font-medium text-[#8E96A8] truncate flex items-center gap-1.5">
                         {!activeConversation.isGroup &&
+                          !isOfficialAccountChat &&
                           !isPeerBlocked &&
                           peerPresence.showLastSeen &&
                           peerPresence.isOnline && (
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
                           )}
                         <span className="truncate">
-                          {activeConversation.isGroup
-                            ? `${dict.chat.groupLabel} · ${activeConversation.participantIds?.length || 0} thành viên`
-                            : isPeerBlocked
-                              ? 'Đã hạn chế tương tác'
-                              : peerPresence.showLastSeen && peerPresence.status !== 'unknown'
-                                ? formatLastSeenLabel(peerPresence, language)
-                                : activeConversation.isSecret
-                                  ? 'Hội thoại riêng tư'
-                                  : `@${activeConversation.participantUsername || 'tami'}`}
+                          {isOfficialAccountChat
+                            ? 'Tài khoản OA · Chỉ gửi tin một chiều'
+                            : activeConversation.isGroup
+                              ? `${dict.chat.groupLabel} · ${activeConversation.participantIds?.length || 0} thành viên`
+                              : isPeerBlocked
+                                ? 'Đã hạn chế tương tác'
+                                : peerPresence.showLastSeen && peerPresence.status !== 'unknown'
+                                  ? formatLastSeenLabel(peerPresence, language)
+                                  : activeConversation.isSecret
+                                    ? 'Hội thoại riêng tư'
+                                    : `@${activeConversation.participantUsername || 'tami'}`}
                         </span>
                       </p>
                     </div>
                   </button>
                 </div>
 
-                {/* Right Actions: Bare Voice Call & Video Call Icons */}
+                {/* Right Actions: Bare Voice Call & Video Call Icons (hidden on created OA channels) */}
                 <div className="flex items-center gap-3 sm:gap-4 shrink-0">
-                  {!isActiveBlocked && (
+                  {!isActiveBlocked && !isOfficialAccountChat && (
                     <>
                       <button
                         type="button"
@@ -4868,19 +4902,28 @@ export function ChatPage() {
 
                 {/* Send Restriction OR Voice Recorder OR Standard Composer */}
                 {!sendPermission.allowed ? (
-                  <div className="px-4 py-3 rounded-2xl tami-glass-subtle border border-amber-500/30 text-xs font-semibold text-amber-500 flex items-center justify-between gap-3">
-                    <span className="inline-flex items-center gap-2">
-                      <Ban strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 shrink-0" />
-                      <span>{sendPermission.reason || 'Bạn hiện không thể gửi tin nhắn trong cuộc trò chuyện này.'}</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setGroupModalOpen(true)}
-                      className="px-3 py-1 rounded-xl tami-glass text-[11px] font-bold text-[var(--tami-text-primary)] shrink-0"
-                    >
-                      Chi tiết
-                    </button>
-                  </div>
+                  isOfficialAccountChat ? (
+                    <div className="px-4 py-3 rounded-2xl tami-glass-subtle border border-white/[0.1] text-xs font-medium text-[#B8BFD0] flex items-center justify-center gap-2 text-center">
+                      <Lock strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5 shrink-0 text-[#8E96A8]" />
+                      <span>Chỉ tài khoản OA này có thể gửi tin nhắn.</span>
+                    </div>
+                  ) : (
+                    <div className="px-4 py-3 rounded-2xl tami-glass-subtle border border-amber-500/30 text-xs font-semibold text-amber-500 flex items-center justify-between gap-3">
+                      <span className="inline-flex items-center gap-2">
+                        <Ban strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 shrink-0" />
+                        <span>{sendPermission.reason || 'Bạn hiện không thể gửi tin nhắn trong cuộc trò chuyện này.'}</span>
+                      </span>
+                      {activeConversation.isGroup && (
+                        <button
+                          type="button"
+                          onClick={() => setGroupModalOpen(true)}
+                          className="px-3 py-1 rounded-xl tami-glass text-[11px] font-bold text-[var(--tami-text-primary)] shrink-0"
+                        >
+                          Chi tiết
+                        </button>
+                      )}
+                    </div>
+                  )
                 ) : recordingState !== 'idle' ? (
                   <div className="flex items-center gap-2 sm:gap-2.5">
                     {recordingState === 'recording' ? (

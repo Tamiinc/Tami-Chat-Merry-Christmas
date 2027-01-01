@@ -132,8 +132,14 @@ export function ContactInfoDrawer({
   const [actionBusy, setActionBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
+  const isOaChannel = Boolean(
+    conversation.isOfficialAccount ||
+      conversation.id.startsWith('oa_') ||
+      conversation.oaId
+  );
+
   useEffect(() => {
-    if (!open || conversation.isGroup || !peerUid) {
+    if (!open || conversation.isGroup || isOaChannel || !peerUid) {
       setPeerProfile(null);
       return;
     }
@@ -152,7 +158,7 @@ export function ContactInfoDrawer({
     return () => {
       active = false;
     };
-  }, [open, conversation.isGroup, peerUid]);
+  }, [open, conversation.isGroup, isOaChannel, peerUid]);
 
   useEffect(() => {
     setConfirmPanel(null);
@@ -318,13 +324,19 @@ export function ContactInfoDrawer({
                 </button>
               )}
             </div>
-            {!conversation.isGroup &&
+            {isOaChannel ? (
+              <p className="text-xs font-semibold text-[#FB923C] text-center">
+                Tài khoản OA · Chỉ gửi tin một chiều
+              </p>
+            ) : (
+              !conversation.isGroup &&
               peerVerification?.verificationStatus === 'verified' &&
               peerVerification.verificationType === 'business' && (
                 <p className="text-xs font-semibold text-[#FB923C] text-center">
                   Tài khoản OA
                 </p>
-              )}
+              )
+            )}
 
             {conversation.isSecret && (
               <p className="text-[11px] font-semibold text-amber-400 inline-flex items-center gap-1">
@@ -334,13 +346,14 @@ export function ContactInfoDrawer({
             )}
 
             {!conversation.isGroup &&
+              !isOaChannel &&
               peerPresence.showLastSeen &&
               peerPresence.status !== 'unknown' &&
               !isBlocked && (
                 <p className="text-xs text-[#9CA3AF]">{peerPresenceLabel}</p>
               )}
 
-            {!conversation.isGroup && (
+            {!conversation.isGroup && !isOaChannel && (
               <div className="flex items-center justify-center gap-2 pt-0.5 text-xs text-[#B8BFD0]">
                 <span className="truncate max-w-[220px]">
                   {loadingProfile
@@ -403,67 +416,73 @@ export function ContactInfoDrawer({
             </div>
           )}
 
-          {/* 4 Quick Actions */}
-          <div className="grid grid-cols-4 gap-2 w-full pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-2.5 rounded-2xl bg-[#191D2A] hover:bg-[#23283A] active:scale-95 border border-white/[0.07] flex flex-col items-center gap-1.5 transition-all"
-            >
-              <MessageCircle strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#F4F6FB]" />
-              <span className="text-[11px] font-semibold text-[#B8BFD0] whitespace-nowrap">
-                Nhắn tin
-              </span>
-            </button>
-
-            <button
-              type="button"
-              disabled={isBlocked}
-              onClick={onStartVoiceCall}
-              className="p-2.5 rounded-2xl bg-[#191D2A] hover:bg-[#23283A] active:scale-95 border border-white/[0.07] flex flex-col items-center gap-1.5 transition-all disabled:opacity-40"
-            >
-              <SolidPhoneSvgIcon size={17} className="text-[#F4F6FB]" />
-              <span className="text-[11px] font-semibold text-[#B8BFD0] whitespace-nowrap">
-                Gọi điện
-              </span>
-            </button>
-
-            <button
-              type="button"
-              disabled={isBlocked}
-              onClick={onStartVideoCall}
-              className="p-2.5 rounded-2xl bg-[#191D2A] hover:bg-[#23283A] active:scale-95 border border-white/[0.07] flex flex-col items-center gap-1.5 transition-all disabled:opacity-40"
-            >
-              <SolidVideoSvgIcon size={18} className="text-[#F4F6FB]" />
-              <span className="text-[11px] font-semibold text-[#B8BFD0] whitespace-nowrap">
-                Gọi video
-              </span>
-            </button>
-
-            {permittedPhone ? (
-              <a
-                href={`tel:${permittedPhone.replace(/\s+/g, '')}`}
-                className="p-2.5 rounded-2xl bg-[#191D2A] hover:bg-[#23283A] active:scale-95 border border-white/[0.07] flex flex-col items-center gap-1.5 transition-all"
-              >
-                <SolidPhoneSvgIcon size={16} className="w-4 h-4 text-emerald-400" />
-                <span className="text-[11px] font-semibold text-[#B8BFD0] whitespace-nowrap">
-                  Di động
-                </span>
-              </a>
-            ) : (
+          {/* Quick Actions (OA channels are read-only with no call buttons) */}
+          {isOaChannel ? (
+            <div className="w-full px-3.5 py-2.5 rounded-2xl bg-[#191D2A] border border-white/[0.07] text-[11px] text-[#B8BFD0] text-center leading-relaxed">
+              Chỉ tài khoản OA này có thể gửi tin nhắn. Không hỗ trợ gọi điện.
+            </div>
+          ) : (
+            <div className="grid grid-cols-4 gap-2 w-full pt-2">
               <button
                 type="button"
-                disabled
-                title="Người dùng chưa chia sẻ số điện thoại"
-                className="p-2.5 rounded-2xl bg-[#191D2A]/60 border border-white/[0.05] flex flex-col items-center gap-1.5 opacity-40 cursor-not-allowed"
+                onClick={onClose}
+                className="p-2.5 rounded-2xl bg-[#191D2A] hover:bg-[#23283A] active:scale-95 border border-white/[0.07] flex flex-col items-center gap-1.5 transition-all"
               >
-                <Smartphone strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#8A93A6]" />
-                <span className="text-[11px] font-semibold text-[#8A93A6] whitespace-nowrap">
-                  Di động
+                <MessageCircle strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#F4F6FB]" />
+                <span className="text-[11px] font-semibold text-[#B8BFD0] whitespace-nowrap">
+                  Nhắn tin
                 </span>
               </button>
-            )}
-          </div>
+
+              <button
+                type="button"
+                disabled={isBlocked}
+                onClick={onStartVoiceCall}
+                className="p-2.5 rounded-2xl bg-[#191D2A] hover:bg-[#23283A] active:scale-95 border border-white/[0.07] flex flex-col items-center gap-1.5 transition-all disabled:opacity-40"
+              >
+                <SolidPhoneSvgIcon size={17} className="text-[#F4F6FB]" />
+                <span className="text-[11px] font-semibold text-[#B8BFD0] whitespace-nowrap">
+                  Gọi điện
+                </span>
+              </button>
+
+              <button
+                type="button"
+                disabled={isBlocked}
+                onClick={onStartVideoCall}
+                className="p-2.5 rounded-2xl bg-[#191D2A] hover:bg-[#23283A] active:scale-95 border border-white/[0.07] flex flex-col items-center gap-1.5 transition-all disabled:opacity-40"
+              >
+                <SolidVideoSvgIcon size={18} className="text-[#F4F6FB]" />
+                <span className="text-[11px] font-semibold text-[#B8BFD0] whitespace-nowrap">
+                  Gọi video
+                </span>
+              </button>
+
+              {permittedPhone ? (
+                <a
+                  href={`tel:${permittedPhone.replace(/\s+/g, '')}`}
+                  className="p-2.5 rounded-2xl bg-[#191D2A] hover:bg-[#23283A] active:scale-95 border border-white/[0.07] flex flex-col items-center gap-1.5 transition-all"
+                >
+                  <SolidPhoneSvgIcon size={16} className="w-4 h-4 text-emerald-400" />
+                  <span className="text-[11px] font-semibold text-[#B8BFD0] whitespace-nowrap">
+                    Di động
+                  </span>
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  title="Người dùng chưa chia sẻ số điện thoại"
+                  className="p-2.5 rounded-2xl bg-[#191D2A]/60 border border-white/[0.05] flex flex-col items-center gap-1.5 opacity-40 cursor-not-allowed"
+                >
+                  <Smartphone strokeWidth={TAMI_ICON_STROKE} className="w-4 h-4 text-[#8A93A6]" />
+                  <span className="text-[11px] font-semibold text-[#8A93A6] whitespace-nowrap">
+                    Di động
+                  </span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {actionError && (
@@ -609,7 +628,7 @@ export function ContactInfoDrawer({
                 </span>
                 <ChevronRight className="w-4 h-4 text-[#8A93A6]" />
               </button>
-            ) : (
+            ) : isOaChannel ? null : (
               <>
                 {fallbackPeerProfile && (
                   <button

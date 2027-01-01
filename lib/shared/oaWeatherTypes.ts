@@ -402,6 +402,17 @@ export function sanitizeOaAvatarUrl(raw?: string): string | null {
   return sanitizeOaActionUrl('url', value);
 }
 
+export function sanitizeOaCoverUrl(raw?: string): string | null {
+  const value = String(raw || '').trim();
+  if (!value) return null;
+  if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(value)) {
+    // Cap cover data URLs (~600KB chars) so Firestore documents stay fast and well under 1MB
+    if (value.length > 600_000) return null;
+    return value;
+  }
+  return sanitizeOaActionUrl('url', value);
+}
+
 export const VIETNAM_WEATHER_REGIONS: Array<{ name: string; latitude: number; longitude: number }> = [
   { name: 'TP. Hồ Chí Minh', latitude: 10.8231, longitude: 106.6297 },
   { name: 'Hà Nội', latitude: 21.0285, longitude: 105.8542 },
