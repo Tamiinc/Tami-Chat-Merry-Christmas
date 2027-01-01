@@ -30,6 +30,7 @@ import {
   OA_WEATHER_SYSTEM_ADMIN_EMAIL,
   formatVietnamDateTime,
   renderTemplateString,
+  sanitizeAccentColor,
   type OaAccount,
   type OaApiCategory,
   type OaApiConnectionView,
@@ -102,6 +103,13 @@ const TEMPLATE_VARIABLES = [
   '{{windSpeed}}',
   '{{forecast}}',
   '{{location}}',
+  '{{updatedAt}}',
+];
+
+const BUSINESS_TEMPLATE_VARIABLES = [
+  '{{headline}}',
+  '{{summary}}',
+  '{{value}}',
   '{{updatedAt}}',
 ];
 
@@ -220,17 +228,52 @@ export function OaWeatherPage() {
       if (!schTplId && res.templates[0]) setSchTplId(res.templates[0].id);
       if (!cmpApiId && res.apis[0]) setCmpApiId(res.apis[0].id);
       if (!cmpTplId && res.templates[0]) setCmpTplId(res.templates[0].id);
+      if (res.templates[0]) {
+        const activeTpl = res.templates.find((t) => t.id === editingTplId) || res.templates[0];
+        if (!editingTplId || !res.templates.some((t) => t.id === editingTplId)) {
+          setEditingTplId(activeTpl.id);
+          setTplName(activeTpl.name);
+          setTplCategory(activeTpl.category);
+          setTplCoverUrl(activeTpl.coverUrl || '');
+          setTplEmoji(activeTpl.emoji || '');
+          setTplTitle(activeTpl.title);
+          setTplBody(activeTpl.body);
+          setTplAccent(sanitizeAccentColor(activeTpl.accentColor));
+          setTplSource(activeTpl.sourceLabel || '');
+          setTplFields(activeTpl.fields.length ? activeTpl.fields : []);
+          setTplActions(activeTpl.actions.length ? activeTpl.actions : []);
+        } else {
+          setTplAccent(sanitizeAccentColor(activeTpl.accentColor));
+        }
+      }
     } catch (err: any) {
       setErrorMsg(err?.message || 'Không thể tải dữ liệu Tami OA Weather.');
     } finally {
       setLoading(false);
     }
-  }, [schApiId, schTplId, cmpApiId, cmpTplId]);
+  }, [schApiId, schTplId, cmpApiId, cmpTplId, editingTplId]);
 
   useEffect(() => {
     void loadBootstrap();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const isExclusiveWeather = Boolean(data?.canUseExclusiveWeather ?? data?.isSystemAdmin);
+  const availableCategories = useMemo<OaApiCategory[]>(
+    () =>
+      isExclusiveWeather
+        ? ['weather', 'news', 'currency', 'business', 'custom']
+        : ['business', 'news', 'currency', 'custom'],
+    [isExclusiveWeather]
+  );
+  const consoleTitle = isExclusiveWeather ? 'Tami OA Weather' : 'Công cụ OA';
+
+  useEffect(() => {
+    if (!data || isExclusiveWeather) return;
+    if (apiCategory === 'weather') setApiCategory('business');
+    if (tplCategory === 'weather') setTplCategory('business');
+    if (oaCategory === 'weather') setOaCategory('business');
+  }, [data, isExclusiveWeather, apiCategory, tplCategory, oaCategory]);
 
   const currentOa = useMemo(
     () => data?.oaAccounts.find((o) => o.id === selectedOaId) || data?.oaAccounts[0] || null,
@@ -239,27 +282,36 @@ export function OaWeatherPage() {
 
   const previewCard: OaRichCard = useMemo(() => {
     const sampleApiVars = data?.apis.find((a) => a.lastSampleData)?.lastSampleData;
-    const vars: Record<string, string> = sampleApiVars || {
-      location: sysSettings?.defaultLocationName || 'TP. Hồ Chí Minh',
-      temperature: '31°C',
-      condition: 'Mây rải rác',
-      rainChance: '30%',
-      humidity: '72%',
-      windSpeed: '11.4 km/h',
-      forecast: '25°C – 33°C · Mây rải rác',
-      updatedAt: formatVietnamDateTime(Date.now(), sysSettings?.timezone || OA_WEATHER_DEFAULT_TIMEZONE).label,
-    };
+    const vars: Record<string, string> = sampleApiVars || (
+      isExclusiveWeather
+        ? {
+            location: sysSettings?.defaultLocationName || 'TP. Hồ Chí Minh',
+            temperature: '31°C',
+            condition: 'Mây rải rác',
+            rainChance: '30%',
+            humidity: '72%',
+            windSpeed: '11.4 km/h',
+            forecast: '25°C – 33°C · Mây rải rác',
+            updatedAt: formatVietnamDateTime(Date.now(), sysSettings?.timezone || OA_WEATHER_DEFAULT_TIMEZONE).label,
+          }
+        : {
+            headline: 'Cập nhật mới nhất từ doanh nghiệp',
+            summary: 'Bản tin tự động gửi trực tiếp tới khách hàng qua Tami Chat.',
+            value: 'Đang hoạt động',
+            updatedAt: formatVietnamDateTime(Date.now(), sysSettings?.timezone || OA_WEATHER_DEFAULT_TIMEZONE).label,
+          }
+    );
     return {
       id: 'preview_card',
       oaId: currentOa?.id || 'preview',
-      oaName: currentOa?.name || 'Tami OA Weather',
+      oaName: currentOa?.name || consoleTitle,
       oaAvatarUrl: currentOa?.avatarUrl,
       category: tplCategory,
       coverUrl: tplCoverUrl || currentOa?.coverUrl || undefined,
       title: renderTemplateString(tplTitle, vars) || 'Tiêu đề thông báo',
       body: renderTemplateString(tplBody, vars),
       emoji: tplEmoji,
-      accentColor: tplAccent,
+      accentColor: sanitizeAccentColor(tplAccent, currentOa?.accentColor || '#2563EB'),
       sourceLabel: renderTemplateString(tplSource, vars),
       sentAtIso: new Date().toISOString(),
       sentAtLabel: formatVietnamDateTime(Date.now(), OA_WEATHER_DEFAULT_TIMEZONE).label,
@@ -365,7 +417,8 @@ export function OaWeatherPage() {
     if (!currentOa) return;
     setBusy(true);
     try {
-      await oaWeatherApi.saveTemplate({
+      const normalizedAccent = sanitizeAccentColor(tplAccent, currentOa.accentColor || '#2563EB');
+      const res = await oaWeatherApi.saveTemplate({
         id: editingTplId || undefined,
         oaId: currentOa.id,
         name: tplName.trim() || 'Mẫu Rich Message',
@@ -374,12 +427,14 @@ export function OaWeatherPage() {
         emoji: tplEmoji,
         title: tplTitle.trim(),
         body: tplBody,
-        accentColor: tplAccent,
+        accentColor: normalizedAccent,
         sourceLabel: tplSource.trim(),
         fields: tplFields,
         actions: tplActions,
       });
-      pushToast('Đã lưu mẫu Rich Message.', 'success');
+      setEditingTplId(res.template.id);
+      setTplAccent(res.template.accentColor);
+      pushToast(`Đã lưu mẫu Rich Message (màu ${res.template.accentColor}).`, 'success');
       await loadBootstrap(currentOa.id);
     } catch (err: any) {
       pushToast(err?.message || 'Không thể lưu mẫu.', 'error');
@@ -504,26 +559,33 @@ export function OaWeatherPage() {
     e.preventDefault();
     setBusy(true);
     try {
-      await oaWeatherApi.saveOa({
+      const normalizedAccent = sanitizeAccentColor(oaAccent);
+      const res = await oaWeatherApi.saveOa({
         id: editingOaId || undefined,
         name: oaName.trim(),
         description: oaDesc.trim(),
         category: oaCategory,
-        accentColor: oaAccent,
+        accentColor: normalizedAccent,
         avatarUrl: oaClearAvatar ? undefined : oaAvatarUrl.trim() || undefined,
         clearAvatar: oaClearAvatar,
         coverUrl: oaCoverUrl.trim() || undefined,
         ownerEmail: data?.isSystemAdmin && oaOwnerEmail.trim() ? oaOwnerEmail.trim() : undefined,
         status: oaStatus,
       });
+      if (res.oa?.accentColor) {
+        setOaAccent(res.oa.accentColor);
+        if (!selectedOaId || res.oa.id === selectedOaId) {
+          setTplAccent(res.oa.accentColor);
+        }
+      }
       setEditingOaId(null);
       setOaName('');
       setOaDesc('');
       setOaOwnerEmail('');
       setOaAvatarUrl('');
       setOaClearAvatar(false);
-      pushToast('Đã lưu tài khoản OA và ảnh đại diện.', 'success');
-      await loadBootstrap(selectedOaId);
+      pushToast(`Đã lưu tài khoản OA (màu ${res.oa?.accentColor || normalizedAccent}).`, 'success');
+      await loadBootstrap(res.oa?.id || selectedOaId);
     } catch (err: any) {
       pushToast(err?.message || 'Không thể lưu tài khoản OA.', 'error');
     } finally {
@@ -592,7 +654,7 @@ export function OaWeatherPage() {
           </button>
           <div className="min-w-0">
             <h1 className="text-lg sm:text-xl font-bold tracking-tight text-neutral-900 dark:text-neutral-50 break-words leading-tight">
-              Tami OA Weather
+              {consoleTitle}
             </h1>
             <p className="text-xs text-neutral-500 dark:text-neutral-400 break-words mt-0.5">
               {activeNavLabel}
@@ -648,7 +710,7 @@ export function OaWeatherPage() {
       <div className="flex flex-col lg:flex-row min-w-0">
         {/* Navigation */}
         <nav
-          aria-label="Điều hướng Tami OA Weather"
+          aria-label={`Điều hướng ${consoleTitle}`}
           className="lg:w-[240px] lg:shrink-0 border-b lg:border-b-0 lg:border-r border-neutral-200 dark:border-neutral-800 p-2 sm:p-3 overflow-x-auto lg:overflow-x-visible"
         >
           <div className="flex lg:flex-col gap-1 min-w-max lg:min-w-0">
@@ -702,20 +764,15 @@ export function OaWeatherPage() {
               <div className="flex items-start gap-3">
                 <ShieldCheck className="w-5 h-5 text-blue-600 shrink-0 mt-0.5" />
                 <div className="min-w-0 space-y-1.5">
-                  <h2 className="text-base font-semibold">Chưa có quyền quản trị OA Weather</h2>
+                  <h2 className="text-base font-semibold">Chưa có quyền truy cập Công cụ OA</h2>
                   <p className="text-sm text-neutral-600 dark:text-neutral-400 leading-relaxed break-words">
-                    Quản trị viên hệ thống được xác thực phía máy chủ là{' '}
-                    <span className="font-semibold text-neutral-900 dark:text-neutral-100 break-all">
-                      {OA_WEATHER_SYSTEM_ADMIN_EMAIL}
-                    </span>
-                    . Bạn có thể tạo tài khoản OA riêng của mình hoặc điều chỉnh quyền nhận bản tin tại mục Cài đặt hệ thống.
+                    Tính năng <strong>Công cụ OA</strong> được cấp tự động cho các tài khoản OA đã được xác minh là doanh nghiệp trên Tami Chat. Hệ thống thời tiết độc quyền <strong>Tami OA Weather</strong> chỉ dành riêng cho tài khoản quản trị được chỉ định.
                   </p>
                 </div>
               </div>
               <div className="flex flex-wrap gap-2 pt-1">
-                <button type="button" onClick={() => setSection('oas')} className={BTN_PRIMARY}>
-                  <Plus className="w-4 h-4" />
-                  <span>Đăng ký tài khoản OA của tôi</span>
+                <button type="button" onClick={() => navigate('settings')} className={BTN_PRIMARY}>
+                  <span>Quay lại Cài đặt</span>
                 </button>
                 <button type="button" onClick={() => setSection('settings')} className={BTN_SECONDARY}>
                   <span>Quản lý nhận thông báo</span>
@@ -725,17 +782,22 @@ export function OaWeatherPage() {
           )}
 
           {/* 1. OVERVIEW */}
-          {data && section === 'overview' && (
+          {data && canManage && section === 'overview' && (
             <div className="space-y-6">
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                 {[
                   { label: 'Tổng thông báo đã gửi', value: data.stats.totalSent },
                   { label: 'Gửi thành công', value: data.stats.totalSuccess },
                   { label: 'Lượt mở thẻ', value: `${data.stats.totalOpens} (${data.stats.openRate}%)` },
-                  {
-                    label: 'Người nhận / Đã có vị trí',
-                    value: `${data.eligibleRecipientCount} / ${data.locatedRecipientCount ?? 0}`,
-                  },
+                  isExclusiveWeather
+                    ? {
+                        label: 'Người nhận / Đã có vị trí',
+                        value: `${data.eligibleRecipientCount} / ${data.locatedRecipientCount ?? 0}`,
+                      }
+                    : {
+                        label: 'Người nhận đủ điều kiện',
+                        value: data.eligibleRecipientCount,
+                      },
                 ].map((kpi) => (
                   <div
                     key={kpi.label}
@@ -840,52 +902,60 @@ export function OaWeatherPage() {
           )}
 
           {/* 2. API CONNECTIONS */}
-          {data && section === 'apis' && (
+          {data && canManage && section === 'apis' && (
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
               <div className="space-y-4 min-w-0">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-base font-semibold">Danh sách kết nối API ({data.apis.length})</h2>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingApiId(null);
-                        setApiName('Open-Meteo Thời tiết (Miễn phí)');
-                        setApiCategory('weather');
-                        setApiEndpoint(
-                          'https://api.open-meteo.com/v1/forecast?latitude=10.8231&longitude=106.6297&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&daily=precipitation_probability_max,temperature_2m_max,temperature_2m_min&timezone=Asia%2FHo_Chi_Minh&forecast_days=1'
-                        );
-                        setApiMethod('GET');
-                        setApiKeyPlacement('query');
-                        setApiKeyParamName('apikey');
-                        setApiKeyInput('');
-                      }}
-                      className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
-                    >
-                      Mẫu Open-Meteo (miễn phí)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingApiId(null);
-                        setApiName('Open-Meteo Thời tiết (Có API Key)');
-                        setApiCategory('weather');
-                        setApiEndpoint(
-                          'https://customer-api.open-meteo.com/v1/forecast?latitude=10.8231&longitude=106.6297&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&daily=precipitation_probability_max,temperature_2m_max,temperature_2m_min&timezone=Asia%2FHo_Chi_Minh&forecast_days=1'
-                        );
-                        setApiMethod('GET');
-                        setApiKeyPlacement('query');
-                        setApiKeyParamName('apikey');
-                        setApiKeyInput('');
-                      }}
-                      className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
-                    >
-                      Mẫu Open-Meteo (API Key)
-                    </button>
-                  </div>
+                  {isExclusiveWeather && (
+                    <div className="flex flex-wrap items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingApiId(null);
+                          setApiName('Open-Meteo Thời tiết (Miễn phí)');
+                          setApiCategory('weather');
+                          setApiEndpoint(
+                            'https://api.open-meteo.com/v1/forecast?latitude=10.8231&longitude=106.6297&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&daily=precipitation_probability_max,temperature_2m_max,temperature_2m_min&timezone=Asia%2FHo_Chi_Minh&forecast_days=1'
+                          );
+                          setApiMethod('GET');
+                          setApiKeyPlacement('query');
+                          setApiKeyParamName('apikey');
+                          setApiKeyInput('');
+                        }}
+                        className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                      >
+                        Mẫu Open-Meteo (miễn phí)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingApiId(null);
+                          setApiName('Open-Meteo Thời tiết (Có API Key)');
+                          setApiCategory('weather');
+                          setApiEndpoint(
+                            'https://customer-api.open-meteo.com/v1/forecast?latitude=10.8231&longitude=106.6297&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&daily=precipitation_probability_max,temperature_2m_max,temperature_2m_min&timezone=Asia%2FHo_Chi_Minh&forecast_days=1'
+                          );
+                          setApiMethod('GET');
+                          setApiKeyPlacement('query');
+                          setApiKeyParamName('apikey');
+                          setApiKeyInput('');
+                        }}
+                        className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                      >
+                        Mẫu Open-Meteo (API Key)
+                      </button>
+                    </div>
+                  )}
                 </div>
                 <p className="text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed">
-                  Khi gửi bản tin thời tiết, máy chủ sẽ tự động thay tọa độ <span className="font-mono">latitude</span> / <span className="font-mono">longitude</span> theo vị trí từng người dùng lưu trong cơ sở dữ liệu (gom nhóm theo vùng để gọi Open-Meteo nhanh và chính xác).
+                  {isExclusiveWeather ? (
+                    <>
+                      Khi gửi bản tin thời tiết, máy chủ sẽ tự động thay tọa độ <span className="font-mono">latitude</span> / <span className="font-mono">longitude</span> theo vị trí từng người dùng lưu trong cơ sở dữ liệu (gom nhóm theo vùng để gọi Open-Meteo nhanh và chính xác).
+                    </>
+                  ) : (
+                    'Kết nối API tin tức, tỷ giá, dữ liệu doanh nghiệp hoặc API tùy chỉnh (HTTPS). Khóa API được mã hóa an toàn trên máy chủ.'
+                  )}
                 </p>
 
                 {data.apis.length === 0 ? (
@@ -986,7 +1056,7 @@ export function OaWeatherPage() {
                   <div className="space-y-1.5">
                     <label className="text-xs font-medium text-neutral-600 dark:text-neutral-400">Loại dữ liệu</label>
                     <select value={apiCategory} onChange={(e) => setApiCategory(e.target.value as OaApiCategory)} className={INPUT_CLS}>
-                      {(Object.keys(CATEGORY_LABELS) as OaApiCategory[]).map((cat) => (
+                      {availableCategories.map((cat) => (
                         <option key={cat} value={cat}>{CATEGORY_LABELS[cat]}</option>
                       ))}
                     </select>
@@ -1052,7 +1122,7 @@ export function OaWeatherPage() {
           )}
 
           {/* 3. RICH MESSAGE TEMPLATES */}
-          {data && section === 'templates' && (
+          {data && canManage && section === 'templates' && (
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
               <form onSubmit={handleSaveTemplate} className="xl:col-span-7 space-y-4 min-w-0">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1073,13 +1143,17 @@ export function OaWeatherPage() {
                         <button
                           type="button"
                           onClick={() => handleEditTemplate(tpl)}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
+                          className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer inline-flex items-center gap-1.5 ${
                             editingTplId === tpl.id
                               ? 'bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900'
                               : 'text-neutral-700 dark:text-neutral-300'
                           }`}
                         >
-                          {tpl.name}
+                          <span
+                            className="w-2.5 h-2.5 rounded-full border border-black/15 shrink-0"
+                            style={{ backgroundColor: sanitizeAccentColor(tpl.accentColor) }}
+                          />
+                          <span>{tpl.name}</span>
                         </button>
                         <button
                           type="button"
@@ -1115,8 +1189,18 @@ export function OaWeatherPage() {
                     <div className="space-y-1.5">
                       <label className="text-xs font-medium text-neutral-600 dark:text-neutral-400">Màu nhấn</label>
                       <div className="flex items-center gap-2">
-                        <input type="color" value={tplAccent} onChange={(e) => setTplAccent(e.target.value)} className="w-11 h-[42px] rounded-xl border border-neutral-300 dark:border-neutral-700 bg-transparent cursor-pointer shrink-0" />
-                        <input value={tplAccent} onChange={(e) => setTplAccent(e.target.value)} className={`${INPUT_CLS} font-mono`} />
+                        <input
+                          type="color"
+                          value={sanitizeAccentColor(tplAccent)}
+                          onChange={(e) => setTplAccent(e.target.value)}
+                          className="w-11 h-[42px] rounded-xl border border-neutral-300 dark:border-neutral-700 bg-transparent cursor-pointer shrink-0"
+                        />
+                        <input
+                          value={tplAccent}
+                          onChange={(e) => setTplAccent(e.target.value)}
+                          placeholder="#ff6500"
+                          className={`${INPUT_CLS} font-mono`}
+                        />
                       </div>
                     </div>
                   </div>
@@ -1141,7 +1225,7 @@ export function OaWeatherPage() {
                     <label className="text-xs font-medium text-neutral-600 dark:text-neutral-400">Nội dung nhiều dòng</label>
                     <textarea rows={4} value={tplBody} onChange={(e) => setTplBody(e.target.value)} className={TEXTAREA_CLS} />
                     <div className="flex flex-wrap gap-1.5 pt-1">
-                      {TEMPLATE_VARIABLES.map((v) => (
+                      {(isExclusiveWeather ? TEMPLATE_VARIABLES : BUSINESS_TEMPLATE_VARIABLES).map((v) => (
                         <button
                           key={v}
                           type="button"
@@ -1242,7 +1326,7 @@ export function OaWeatherPage() {
           )}
 
           {/* 4. SCHEDULES */}
-          {data && section === 'schedules' && (
+          {data && canManage && section === 'schedules' && (
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
               <div className="space-y-3 min-w-0">
                 <h2 className="text-base font-semibold">Lịch gửi tự động (UTC+7)</h2>
@@ -1427,7 +1511,7 @@ export function OaWeatherPage() {
           )}
 
           {/* 5. CAMPAIGNS */}
-          {data && section === 'campaigns' && (
+          {data && canManage && section === 'campaigns' && (
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
               <div className="space-y-3 min-w-0">
                 <h2 className="text-base font-semibold">Chiến dịch thông báo ({data.campaigns.length})</h2>
@@ -1521,7 +1605,7 @@ export function OaWeatherPage() {
           )}
 
           {/* 6. OA ACCOUNTS */}
-          {data && section === 'oas' && (
+          {data && canManage && section === 'oas' && (
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
               <div className="space-y-3 min-w-0">
                 <h2 className="text-base font-semibold">Danh sách tài khoản OA ({data.oaAccounts.length})</h2>
@@ -1616,7 +1700,11 @@ export function OaWeatherPage() {
 
               <form onSubmit={handleSaveOa} className="p-5 rounded-xl border border-neutral-200 dark:border-neutral-800 space-y-4">
                 <h2 className="text-base font-semibold">
-                  {editingOaId ? 'Cập nhật tài khoản OA' : 'Đăng ký tài khoản OA mới'}
+                  {editingOaId
+                    ? 'Cập nhật tài khoản OA'
+                    : isExclusiveWeather
+                      ? 'Đăng ký tài khoản OA mới'
+                      : 'Chọn "Sửa / Đổi ảnh đại diện" để cập nhật OA'}
                 </h2>
                 <div className="space-y-1.5">
                   <label className="text-xs font-medium text-neutral-600 dark:text-neutral-400">Tên OA</label>
@@ -1630,7 +1718,7 @@ export function OaWeatherPage() {
                   <div className="space-y-1.5">
                     <label className="text-xs font-medium text-neutral-600 dark:text-neutral-400">Danh mục</label>
                     <select value={oaCategory} onChange={(e) => setOaCategory(e.target.value as OaApiCategory)} className={INPUT_CLS}>
-                      {(Object.keys(CATEGORY_LABELS) as OaApiCategory[]).map((c) => <option key={c} value={c}>{CATEGORY_LABELS[c]}</option>)}
+                      {availableCategories.map((c) => <option key={c} value={c}>{CATEGORY_LABELS[c]}</option>)}
                     </select>
                   </div>
                   <div className="space-y-1.5">
@@ -1702,7 +1790,20 @@ export function OaWeatherPage() {
                     </div>
                     <div className="space-y-1.5">
                       <label className="text-xs font-medium text-neutral-600 dark:text-neutral-400">Màu nhấn</label>
-                      <input value={oaAccent} onChange={(e) => setOaAccent(e.target.value)} className={`${INPUT_CLS} font-mono`} />
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="color"
+                          value={sanitizeAccentColor(oaAccent)}
+                          onChange={(e) => setOaAccent(e.target.value)}
+                          className="w-11 h-[42px] rounded-xl border border-neutral-300 dark:border-neutral-700 bg-transparent cursor-pointer shrink-0"
+                        />
+                        <input
+                          value={oaAccent}
+                          onChange={(e) => setOaAccent(e.target.value)}
+                          placeholder="#ff6500"
+                          className={`${INPUT_CLS} font-mono`}
+                        />
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -1737,7 +1838,7 @@ export function OaWeatherPage() {
           )}
 
           {/* 7. HISTORY */}
-          {data && section === 'history' && (
+          {data && canManage && section === 'history' && (
             <div className="space-y-4">
               <div className="flex flex-col sm:flex-row gap-3">
                 <div className="relative flex-1 min-w-0">
@@ -1793,7 +1894,7 @@ export function OaWeatherPage() {
           )}
 
           {/* 8. ANALYTICS */}
-          {data && section === 'analytics' && (
+          {data && canManage && section === 'analytics' && (
             <div className="space-y-6">
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 {[
@@ -1857,17 +1958,19 @@ export function OaWeatherPage() {
                       </label>
                     ))}
                   </div>
-                  <div className="pt-3 border-t border-neutral-200 dark:border-neutral-800 space-y-2">
-                    <p className="text-xs font-medium text-neutral-600 dark:text-neutral-400">
-                      Vị trí nhận dự báo thời tiết chính xác của bạn
-                    </p>
-                    <OaWeatherLocationBar
-                      variant="panel"
-                      initialLocation={userConsent.location}
-                      onUpdated={(loc) => setUserConsent({ ...userConsent, location: loc })}
-                      onNotify={(msg, type) => pushToast(msg, type)}
-                    />
-                  </div>
+                  {isExclusiveWeather && (
+                    <div className="pt-3 border-t border-neutral-200 dark:border-neutral-800 space-y-2">
+                      <p className="text-xs font-medium text-neutral-600 dark:text-neutral-400">
+                        Vị trí nhận dự báo thời tiết chính xác của bạn
+                      </p>
+                      <OaWeatherLocationBar
+                        variant="panel"
+                        initialLocation={userConsent.location}
+                        onUpdated={(loc) => setUserConsent({ ...userConsent, location: loc })}
+                        onNotify={(msg, type) => pushToast(msg, type)}
+                      />
+                    </div>
+                  )}
                 </div>
               )}
 

@@ -5,6 +5,7 @@ import {
   Ban,
   Bell,
   Brain,
+  Building2,
   ChevronDown,
   ChevronRight,
   CloudSun,
@@ -1130,8 +1131,8 @@ export function SettingsPage() {
                 />
               </GlassCard>
 
-              {/* Tami OA Weather Entry (strictly for tamiweather.by.tamiinc@gmail.com) */}
-              {currentUser.email?.trim().toLowerCase() === OA_WEATHER_SYSTEM_ADMIN_EMAIL.toLowerCase() && (
+              {/* Exclusive Tami OA Weather Entry (strictly for tamiweather.by.tamiinc@gmail.com) */}
+              {currentUser.email?.trim().toLowerCase() === OA_WEATHER_SYSTEM_ADMIN_EMAIL.toLowerCase() ? (
                 <GlassCard padding="none" className="overflow-hidden border border-neutral-200/70 dark:border-neutral-800">
                   <HubRow
                     icon={<CloudSun className="w-5 h-5" />}
@@ -1141,7 +1142,18 @@ export function SettingsPage() {
                     onClick={() => navigate('oa-weather')}
                   />
                 </GlassCard>
-              )}
+              ) : currentUser.verificationStatus === 'verified' &&
+                currentUser.verificationType === 'business' ? (
+                <GlassCard padding="none" className="overflow-hidden border border-neutral-200/70 dark:border-neutral-800">
+                  <HubRow
+                    icon={<Building2 className="w-5 h-5" />}
+                    iconToneClass="text-sky-500 bg-sky-500/12"
+                    title="Công cụ OA"
+                    subtitle="Gửi bản tin Rich Message, kết nối API doanh nghiệp, lịch gửi & ảnh đại diện OA"
+                    onClick={() => navigate('oa-weather')}
+                  />
+                </GlassCard>
+              ) : null}
 
               {/* Preserved Administrator Entry */}
               {isAdmin && (

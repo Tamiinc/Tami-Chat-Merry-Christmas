@@ -6,6 +6,7 @@ import {
   DEFAULT_OA_USER_CONSENT,
   OA_WEATHER_DEFAULT_TIMEZONE,
   OA_WEATHER_SYSTEM_ADMIN_EMAIL,
+  createDefaultBusinessOaTemplate,
   createDefaultMorningTemplate,
   extractJsonPathValue,
   formatVietnamDateTime,
@@ -359,6 +360,55 @@ async function syncStoreToFirestoreOptional(state: OaStoreState): Promise<boolea
     return true;
   } catch {
     return false;
+  }
+}
+
+async function syncOaToFirestoreOptional(oa: OaAccount): Promise<void> {
+  const token = await getOptionalServiceAccountToken().catch(() => null);
+  if (!token) return;
+  await firestoreSetDoc(`oa_weather_accounts/${encodeURIComponent(oa.id)}`, oa as any, token).catch(
+    (err) => console.warn('[OA Weather] Failed to sync OA account to Firestore:', (err as Error)?.message)
+  );
+}
+
+async function syncTemplateToFirestoreOptional(tpl: OaTemplate): Promise<void> {
+  const token = await getOptionalServiceAccountToken().catch(() => null);
+  if (!token) return;
+  await firestoreSetDoc(`oa_weather_templates/${encodeURIComponent(tpl.id)}`, tpl as any, token).catch(
+    (err) => console.warn('[OA Weather] Failed to sync template to Firestore:', (err as Error)?.message)
+  );
+}
+
+async function hydrateOasAndTemplatesFromFirestoreOptional(state: OaStoreState): Promise<void> {
+  const token = await getOptionalServiceAccountToken().catch(() => null);
+  if (!token) return;
+  try {
+    const [remoteOas, remoteTpls] = await Promise.all([
+      firestoreRunQuery({ from: [{ collectionId: 'oa_weather_accounts' }], limit: 100 }, token).catch(() => []),
+      firestoreRunQuery({ from: [{ collectionId: 'oa_weather_templates' }], limit: 200 }, token).catch(() => []),
+    ]);
+    for (const doc of remoteOas) {
+      const r = doc.data as Partial<OaAccount>;
+      if (!r?.id || !r?.name) continue;
+      const idx = state.oaAccounts.findIndex((o) => o.id === r.id);
+      if (idx === -1) {
+        state.oaAccounts.push(r as OaAccount);
+      } else if (Number(r.updatedAtMs || 0) >= Number(state.oaAccounts[idx].updatedAtMs || 0)) {
+        state.oaAccounts[idx] = { ...state.oaAccounts[idx], ...r } as OaAccount;
+      }
+    }
+    for (const doc of remoteTpls) {
+      const t = doc.data as Partial<OaTemplate>;
+      if (!t?.id || !t?.oaId) continue;
+      const idx = state.templates.findIndex((x) => x.id === t.id);
+      if (idx === -1) {
+        state.templates.push(t as OaTemplate);
+      } else if (Number(t.updatedAtMs || 0) >= Number(state.templates[idx].updatedAtMs || 0)) {
+        state.templates[idx] = { ...state.templates[idx], ...t } as OaTemplate;
+      }
+    }
+  } catch {
+    // Non-fatal; keep local store
   }
 }
 
@@ -1595,6 +1645,9 @@ export async function handleOaWeatherRequest(params: {
   const isSysAdmin = isSystemAdminUser(user);
   const serviceToken = await getOptionalServiceAccountToken().catch(() => null);
   const storageMode = serviceToken ? 'firestore' : 'local_preview';
+  if (serviceToken) {
+    await hydrateOasAndTemplatesFromFirestoreOptional(state);
+  }
 
   // Public-to-authenticated user consent & exact location endpoints
   if (action === 'my_consent') {
@@ -1724,6 +1777,82 @@ export async function handleOaWeatherRequest(params: {
     return createJsonResponse(200, { ok: true });
   }
 
+  // Verify authoritative Business OA status from Firestore for non-admin accounts
+  let isVerifiedBusiness = false;
+  if (!isSysAdmin) {
+    const authTokenForLookup = serviceToken || idToken;
+    const [userSnap, pubSnap] = await Promise.all([
+      firestoreGetDoc(`users/${encodeURIComponent(user.uid)}`, authTokenForLookup).catch(() => null),
+      firestoreGetDoc(`public_profiles/${encodeURIComponent(user.uid)}`, authTokenForLookup).catch(() => null),
+    ]);
+    const uData = userSnap?.exists && userSnap.data ? userSnap.data : {};
+    const pData = pubSnap?.exists && pubSnap.data ? pubSnap.data : {};
+    const vStatus = uData.verificationStatus || pData.verificationStatus;
+    const vType = uData.verificationType || pData.verificationType;
+    if (vStatus === 'verified' && vType === 'business') {
+      isVerifiedBusiness = true;
+      const existingOwned = state.oaAccounts.some((oa) => canManageOa(user, oa));
+      if (!existingOwned) {
+        const bizOaId = `oa_biz_${sanitizeId(user.uid, 'biz').slice(0, 40)}`;
+        if (!state.oaAccounts.some((o) => o.id === bizOaId)) {
+          const now = Date.now();
+          const bizName = String(
+            uData.businessLegalName ||
+              pData.businessLegalName ||
+              uData.name ||
+              pData.name ||
+              uData.displayName ||
+              'Doanh nghiệp OA'
+          )
+            .trim()
+            .slice(0, 80);
+          const rawAvatar = uData.avatarUrl || uData.avatar || pData.avatarUrl || pData.avatar || '';
+          const safeAvatar = sanitizeOaAvatarUrl(rawAvatar) || undefined;
+          const bizSlug =
+            bizName
+              .toLowerCase()
+              .normalize('NFD')
+              .replace(/[\u0300-\u036f]/g, '')
+              .replace(/[^a-z0-9]+/g, '-')
+              .replace(/^-+|-+$/g, '')
+              .slice(0, 48) || bizOaId;
+
+          const newBizOa: OaAccount = {
+            id: bizOaId,
+            name: bizName,
+            slug: bizSlug,
+            description: 'Kênh thông báo OA chính thức dành cho doanh nghiệp đã xác minh trên Tami Chat.',
+            category: 'business',
+            avatarUrl: safeAvatar,
+            accentColor: '#2563EB',
+            ownerUid: user.uid,
+            ownerEmail: user.email,
+            adminUids: [],
+            status: 'active',
+            subscriberCount: 0,
+            createdAtMs: now,
+            updatedAtMs: now,
+          };
+          state.oaAccounts.push(newBizOa);
+          state.templates.push({
+            id: `tpl_${now}_${crypto.randomBytes(3).toString('hex')}`,
+            ...createDefaultBusinessOaTemplate(newBizOa.id, newBizOa.name),
+            createdAtMs: now,
+            updatedAtMs: now,
+          });
+          appendAudit(
+            state,
+            { uid: user.uid, email: user.email, isSystemAdmin: false },
+            'OA_AUTO_PROVISION',
+            `Tự động cấp Công cụ OA cho doanh nghiệp xác minh: ${newBizOa.name}`,
+            newBizOa.id
+          );
+          persistStore(state);
+        }
+      }
+    }
+  }
+
   // Filter visible OA accounts by role
   const accessibleOas = isSysAdmin
     ? state.oaAccounts
@@ -1767,6 +1896,8 @@ export async function handleOaWeatherRequest(params: {
       ok: true,
       role,
       isSystemAdmin: isSysAdmin,
+      canUseExclusiveWeather: isSysAdmin,
+      isVerifiedBusiness,
       userEmail: user.email,
       userUid: user.uid,
       oaAccounts: accessibleOas,
@@ -1790,7 +1921,7 @@ export async function handleOaWeatherRequest(params: {
         ? state.auditLogs.slice(0, 100)
         : state.auditLogs.filter((a) => a.oaId && visibleOaIds.has(a.oaId)).slice(0, 40),
       eligibleRecipientCount: eligibleCount,
-      locatedRecipientCount: locatedCount,
+      locatedRecipientCount: isSysAdmin ? locatedCount : 0,
       userConsent: state.userConsents[user.uid] || DEFAULT_OA_USER_CONSENT,
       storageMode,
       cronConfigured: Boolean((process.env.CRON_SECRET || process.env.CLEANUP_CRON_SECRET || '').trim()),
@@ -1805,14 +1936,40 @@ export async function handleOaWeatherRequest(params: {
     if (existing && !canManageOa(user, existing)) {
       return createJsonResponse(403, { ok: false, error: 'FORBIDDEN_OA_ACCESS', message: 'Bạn không có quyền sửa OA này.' });
     }
+    if (!existing && !isSysAdmin) {
+      if (!isVerifiedBusiness) {
+        return createJsonResponse(403, {
+          ok: false,
+          error: 'BUSINESS_VERIFICATION_REQUIRED',
+          message: 'Công cụ OA chỉ dành cho tài khoản đã xác minh doanh nghiệp.',
+        });
+      }
+      if (state.oaAccounts.some((o) => o.ownerUid === user.uid)) {
+        return createJsonResponse(403, {
+          ok: false,
+          error: 'OA_LIMIT_REACHED',
+          message: 'Mỗi doanh nghiệp đã xác minh được cấp 1 tài khoản Công cụ OA.',
+        });
+      }
+    }
     const name = String(payload.name || '').trim().slice(0, 80);
     if (!name) {
       return createJsonResponse(400, { ok: false, error: 'NAME_REQUIRED', message: 'Vui lòng nhập tên tài khoản OA.' });
     }
     const now = Date.now();
-    const category = (['weather', 'news', 'currency', 'business', 'custom'].includes(payload.category)
-      ? payload.category
-      : 'weather') as OaApiCategory;
+    const requestedCat = String(payload.category || (isSysAdmin ? 'weather' : 'business'));
+    if (!isSysAdmin && requestedCat === 'weather') {
+      return createJsonResponse(403, {
+        ok: false,
+        error: 'WEATHER_EXCLUSIVE',
+        message: 'Tính năng thời tiết chỉ dành riêng cho Tami OA Weather.',
+      });
+    }
+    const category = (['weather', 'news', 'currency', 'business', 'custom'].includes(requestedCat)
+      ? requestedCat
+      : isSysAdmin
+        ? 'weather'
+        : 'business') as OaApiCategory;
     const slug =
       String(payload.slug || name)
         .toLowerCase()
@@ -1836,6 +1993,11 @@ export async function handleOaWeatherRequest(params: {
       });
     }
 
+    const nextAccent = sanitizeAccentColor(
+      payload.accentColor,
+      existing?.accentColor || '#2563EB'
+    );
+
     const oaRecord: OaAccount = existing
       ? {
           ...existing,
@@ -1845,7 +2007,7 @@ export async function handleOaWeatherRequest(params: {
           category,
           avatarUrl: nextAvatar,
           coverUrl: sanitizeOaActionUrl('url', payload.coverUrl || '') || existing.coverUrl,
-          accentColor: sanitizeAccentColor(payload.accentColor || existing.accentColor),
+          accentColor: nextAccent,
           ownerUid: isSysAdmin && payload.ownerUid ? String(payload.ownerUid).trim() : existing.ownerUid,
           ownerEmail: isSysAdmin && payload.ownerEmail ? String(payload.ownerEmail).trim() : existing.ownerEmail,
           status: payload.status === 'paused' ? 'paused' : 'active',
@@ -1859,7 +2021,7 @@ export async function handleOaWeatherRequest(params: {
           category,
           avatarUrl: nextAvatar,
           coverUrl: sanitizeOaActionUrl('url', payload.coverUrl || '') || undefined,
-          accentColor: sanitizeAccentColor(payload.accentColor),
+          accentColor: nextAccent,
           ownerUid: isSysAdmin && payload.ownerUid ? String(payload.ownerUid).trim() : user.uid,
           ownerEmail: isSysAdmin && payload.ownerEmail ? String(payload.ownerEmail).trim() : user.email,
           adminUids: [],
@@ -1869,32 +2031,60 @@ export async function handleOaWeatherRequest(params: {
           updatedAtMs: now,
         };
 
+    const updatedTemplates: OaTemplate[] = [];
     if (existing) {
       const idx = state.oaAccounts.findIndex((o) => o.id === id);
       state.oaAccounts[idx] = oaRecord;
+      // Propagate OA accent color change to templates using the OA's previous accent color or default blue
+      const prevAccent = sanitizeAccentColor(existing.accentColor).toLowerCase();
+      if (prevAccent !== nextAccent.toLowerCase()) {
+        for (const tpl of state.templates) {
+          if (tpl.oaId !== oaRecord.id) continue;
+          const tplAccentNorm = sanitizeAccentColor(tpl.accentColor).toLowerCase();
+          if (tplAccentNorm === prevAccent || tplAccentNorm === '#2563eb' || !tpl.accentColor) {
+            tpl.accentColor = nextAccent;
+            tpl.updatedAtMs = now;
+            updatedTemplates.push(tpl);
+          }
+        }
+      }
     } else {
       state.oaAccounts.push(oaRecord);
-      // Seed a starter template for new OA so it's immediately usable
-      state.templates.push({
+      // Seed a starter template matching role (non-weather for Business OA)
+      const starter =
+        oaRecord.category === 'weather' && isSysAdmin
+          ? createDefaultMorningTemplate(oaRecord.id)
+          : createDefaultBusinessOaTemplate(oaRecord.id, oaRecord.name);
+      const newTpl: OaTemplate = {
         id: `tpl_${now}_${crypto.randomBytes(3).toString('hex')}`,
-        ...createDefaultMorningTemplate(oaRecord.id),
+        ...starter,
         name: `Mẫu thông báo · ${oaRecord.name}`,
         category: oaRecord.category,
         accentColor: oaRecord.accentColor,
         createdAtMs: now,
         updatedAtMs: now,
-      });
+      };
+      state.templates.push(newTpl);
+      updatedTemplates.push(newTpl);
     }
 
     appendAudit(
       state,
       { uid: user.uid, email: user.email, isSystemAdmin: isSysAdmin },
       existing ? 'OA_UPDATE' : 'OA_CREATE',
-      `${existing ? 'Cập nhật' : 'Tạo mới'} tài khoản OA: ${oaRecord.name}`,
+      `${existing ? 'Cập nhật' : 'Tạo mới'} tài khoản OA: ${oaRecord.name} (màu nhấn ${oaRecord.accentColor})`,
       oaRecord.id
     );
     persistStore(state);
-    return createJsonResponse(200, { ok: true, oa: oaRecord });
+    await syncOaToFirestoreOptional(oaRecord);
+    for (const ut of updatedTemplates) {
+      await syncTemplateToFirestoreOptional(ut);
+    }
+    return createJsonResponse(200, {
+      ok: true,
+      oa: oaRecord,
+      syncedTemplatesCount: updatedTemplates.length,
+    });
   }
 
   if (action === 'oa_delete') {
@@ -1926,13 +2116,22 @@ export async function handleOaWeatherRequest(params: {
       return createJsonResponse(403, { ok: false, error: 'FORBIDDEN_OA', message: 'Bạn không có quyền quản lý API của OA này.' });
     }
     const endpoint = String(payload.endpoint || '').trim();
+    let parsedApiUrl: URL;
     try {
-      validateExternalEndpointUrl(endpoint);
+      parsedApiUrl = validateExternalEndpointUrl(endpoint);
     } catch (err: any) {
       return createJsonResponse(400, {
         ok: false,
         error: 'INVALID_ENDPOINT_URL',
         message: `Địa chỉ API không hợp lệ hoặc bị chặn bảo mật (${err?.message || 'URL'}).`,
+      });
+    }
+
+    if (!isSysAdmin && parsedApiUrl.hostname.toLowerCase().endsWith('open-meteo.com')) {
+      return createJsonResponse(403, {
+        ok: false,
+        error: 'WEATHER_EXCLUSIVE',
+        message: 'Kết nối Open-Meteo thời tiết chỉ dành riêng cho Tami OA Weather.',
       });
     }
 
@@ -1942,9 +2141,19 @@ export async function handleOaWeatherRequest(params: {
       return createJsonResponse(403, { ok: false, error: 'TENANT_ISOLATION' });
     }
     const now = Date.now();
-    const category = (['weather', 'news', 'currency', 'business', 'custom'].includes(payload.category)
-      ? payload.category
-      : oa.category) as OaApiCategory;
+    const requestedApiCat = String(payload.category || oa.category || (isSysAdmin ? 'weather' : 'business'));
+    if (!isSysAdmin && requestedApiCat === 'weather') {
+      return createJsonResponse(403, {
+        ok: false,
+        error: 'WEATHER_EXCLUSIVE',
+        message: 'Danh mục API thời tiết chỉ dành riêng cho Tami OA Weather.',
+      });
+    }
+    const category = (['weather', 'news', 'currency', 'business', 'custom'].includes(requestedApiCat)
+      ? requestedApiCat
+      : isSysAdmin
+        ? oa.category
+        : 'business') as OaApiCategory;
 
     const record = {
       id,
@@ -2072,18 +2281,28 @@ export async function handleOaWeatherRequest(params: {
           .filter((a: OaRichCardAction) => Boolean(sanitizeOaActionUrl(a.kind, a.target)))
       : [];
 
+    const requestedTplCat = String(payload.category || oa.category || (isSysAdmin ? 'weather' : 'business'));
+    if (!isSysAdmin && requestedTplCat === 'weather') {
+      return createJsonResponse(403, {
+        ok: false,
+        error: 'WEATHER_EXCLUSIVE',
+        message: 'Mẫu thông báo thời tiết chỉ dành riêng cho Tami OA Weather.',
+      });
+    }
     const tpl: OaTemplate = {
       id,
       oaId: oa.id,
       name: String(payload.name || 'Mẫu Rich Message mới').trim().slice(0, 100),
-      category: (['weather', 'news', 'currency', 'business', 'custom'].includes(payload.category)
-        ? payload.category
-        : oa.category) as OaApiCategory,
+      category: (['weather', 'news', 'currency', 'business', 'custom'].includes(requestedTplCat)
+        ? requestedTplCat
+        : isSysAdmin
+          ? oa.category
+          : 'business') as OaApiCategory,
       coverUrl: sanitizeOaActionUrl('url', payload.coverUrl || '') || '',
       title: String(payload.title || '').trim().slice(0, 140),
       body: String(payload.body || '').trim().slice(0, 1400),
       emoji: String(payload.emoji || '').slice(0, 8),
-      accentColor: sanitizeAccentColor(payload.accentColor || oa.accentColor),
+      accentColor: sanitizeAccentColor(payload.accentColor, existing?.accentColor || oa.accentColor),
       sourceLabel: String(payload.sourceLabel || '').trim().slice(0, 120),
       fields,
       actions,
@@ -2098,8 +2317,9 @@ export async function handleOaWeatherRequest(params: {
       state.templates.push(tpl);
     }
 
-    appendAudit(state, { uid: user.uid, email: user.email, isSystemAdmin: isSysAdmin }, existing ? 'TEMPLATE_UPDATE' : 'TEMPLATE_CREATE', `${existing ? 'Sửa' : 'Tạo'} mẫu thẻ: ${tpl.name}`, oa.id);
+    appendAudit(state, { uid: user.uid, email: user.email, isSystemAdmin: isSysAdmin }, existing ? 'TEMPLATE_UPDATE' : 'TEMPLATE_CREATE', `${existing ? 'Sửa' : 'Tạo'} mẫu thẻ: ${tpl.name} (${tpl.accentColor})`, oa.id);
     persistStore(state);
+    await syncTemplateToFirestoreOptional(tpl);
     return createJsonResponse(200, { ok: true, template: tpl });
   }
 

@@ -244,6 +244,8 @@ export interface OaStatsSummary {
 export interface OaWeatherBootstrap {
   role: 'system_admin' | 'oa_owner' | 'viewer';
   isSystemAdmin: boolean;
+  canUseExclusiveWeather: boolean;
+  isVerifiedBusiness: boolean;
   userEmail?: string;
   userUid: string;
   oaAccounts: OaAccount[];
@@ -328,6 +330,38 @@ export function createDefaultMorningTemplate(oaId: string): Omit<OaTemplate, 'id
   };
 }
 
+export function createDefaultBusinessOaTemplate(
+  oaId: string,
+  oaName = 'Doanh nghiệp OA'
+): Omit<OaTemplate, 'id' | 'createdAtMs' | 'updatedAtMs'> {
+  return {
+    oaId,
+    name: `Bản tin thông báo · ${oaName}`,
+    category: 'business',
+    coverUrl: '',
+    title: `THÔNG BÁO TỪ ${oaName.toUpperCase()}`,
+    body: 'Xin chào!\nĐây là bản tin cập nhật tự động từ tài khoản OA của doanh nghiệp.\nNhấn nút bên dưới để xem chi tiết.',
+    emoji: '📢',
+    accentColor: '#2563EB',
+    sourceLabel: `Nguồn: ${oaName}`,
+    fields: [
+      { label: 'Tiêu đề', value: '{{headline}}', emoji: '📌' },
+      { label: 'Tóm tắt', value: '{{summary}}', emoji: '📝' },
+      { label: 'Giá trị nổi bật', value: '{{value}}', emoji: '💡' },
+      { label: 'Cập nhật lúc', value: '{{updatedAt}}', emoji: '🕒' },
+    ],
+    actions: [
+      {
+        id: 'act_open_chat',
+        label: 'Mở trên Tami Chat',
+        kind: 'internal',
+        target: '#/chat',
+        style: 'primary',
+      },
+    ],
+  };
+}
+
 export function sanitizeOaActionUrl(kind: OaActionKind, rawTarget: string): string | null {
   const target = String(rawTarget || '').trim();
   if (!target) return null;
@@ -346,10 +380,15 @@ export function sanitizeOaActionUrl(kind: OaActionKind, rawTarget: string): stri
   }
 }
 
-export function sanitizeAccentColor(raw?: string): string {
+export function sanitizeAccentColor(raw?: string, fallback = '#2563EB'): string {
   const value = String(raw || '').trim();
-  if (/^#[0-9a-f]{6}$/i.test(value)) return value;
-  return '#2563EB';
+  const withHash = value.startsWith('#') ? value : `#${value}`;
+  if (/^#[0-9a-f]{6}$/i.test(withHash)) return withHash.toLowerCase();
+  if (/^#[0-9a-f]{3}$/i.test(withHash)) {
+    const [, r, g, b] = withHash;
+    return `#${r}${r}${g}${g}${b}${b}`.toLowerCase();
+  }
+  return fallback;
 }
 
 export function sanitizeOaAvatarUrl(raw?: string): string | null {
