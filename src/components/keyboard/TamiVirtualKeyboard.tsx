@@ -382,6 +382,17 @@ export const TamiVirtualKeyboard: React.FC = () => {
     setOverlay((prev) => (prev === 'voice' ? null : prev));
   }, []);
 
+  const setActiveInputMarker = useCallback((el: ActiveEditableElement | null) => {
+    const prev = activeInputRef.current;
+    if (prev && prev !== el) {
+      prev.removeAttribute('data-tami-kb-active');
+    }
+    activeInputRef.current = el;
+    if (el) {
+      el.setAttribute('data-tami-kb-active', 'true');
+    }
+  }, []);
+
   const closeKeyboard = useCallback(() => {
     stopVoice();
     setOverlay(null);
@@ -392,7 +403,9 @@ export const TamiVirtualKeyboard: React.FC = () => {
     setAltState(null);
     setIsOpen(false);
     resetCompositionState(compRef.current);
-    activeInputRef.current?.blur?.();
+    const current = activeInputRef.current;
+    current?.removeAttribute('data-tami-kb-active');
+    current?.blur?.();
     activeInputRef.current = null;
   }, [stopVoice]);
 
@@ -424,7 +437,7 @@ export const TamiVirtualKeyboard: React.FC = () => {
     });
   }, []);
 
-  // ---------- 1. Global inputmode="none" + Focus tracking + External keyboard blocker ----------
+  // ---------- 1. Hard-block phone/iPad system keyboard + Focus tracking + External keyboard blocker ----------
   useEffect(() => {
     if (!isPhoneOrIpad) {
       document.documentElement.style.setProperty('--tami-kb-height', '0px');
@@ -432,50 +445,116 @@ export const TamiVirtualKeyboard: React.FC = () => {
       return;
     }
 
-    const markEditableField = (el: HTMLElement) => {
+    const vk = (navigator as unknown as {
+      virtualKeyboard?: { overlaysContent?: boolean; hide?: () => void };
+    }).virtualKeyboard;
+
+    const hideNativeVirtualKeyboard = () => {
+      if (!vk) return;
+      try {
+        vk.overlaysContent = true;
+        vk.hide?.();
+      } catch {
+        // Ignore VirtualKeyboard API errors
+      }
+    };
+
+    hideNativeVirtualKeyboard();
+
+    let isApplyingLock = false;
+
+    const lockFieldAgainstSystemKeyboard = (el: HTMLElement) => {
       if (!isEligibleEditableElement(el)) return;
-      if (!el.hasAttribute('data-tami-orig-inputmode')) {
-        el.setAttribute('data-tami-orig-inputmode', el.getAttribute('inputmode') || '');
-      }
-      if (el.getAttribute('inputmode') !== 'none') {
-        el.setAttribute('inputmode', 'none');
-      }
-      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
-        if (el.getAttribute('autocorrect') !== 'off') el.setAttribute('autocorrect', 'off');
-        if (el.getAttribute('autocapitalize') !== 'off') el.setAttribute('autocapitalize', 'off');
-        if (el.getAttribute('spellcheck') !== 'false') el.setAttribute('spellcheck', 'false');
+
+      isApplyingLock = true;
+      try {
+        if (!el.hasAttribute('data-tami-orig-inputmode')) {
+          el.setAttribute('data-tami-orig-inputmode', el.getAttribute('inputmode') ?? '__NONE__');
+        }
+        if (el.getAttribute('inputmode') !== 'none') {
+          el.setAttribute('inputmode', 'none');
+        }
+
+        if (!el.hasAttribute('data-tami-orig-vkp')) {
+          el.setAttribute('data-tami-orig-vkp', el.getAttribute('virtualkeyboardpolicy') ?? '__NONE__');
+        }
+        if (el.getAttribute('virtualkeyboardpolicy') !== 'manual') {
+          el.setAttribute('virtualkeyboardpolicy', 'manual');
+        }
+
+        if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+          if (!el.hasAttribute('data-tami-orig-readonly')) {
+            el.setAttribute('data-tami-orig-readonly', el.readOnly ? 'true' : 'false');
+          }
+          // readOnly=true is the only 100% reliable block against native keyboards on iOS Safari
+          // (especially for type="password", iframes, and PWAs) and Android OEM keyboards.
+          if (!el.readOnly) {
+            el.readOnly = true;
+          }
+          if (el.dataset.tamiKbReadonly !== 'true') {
+            el.dataset.tamiKbReadonly = 'true';
+          }
+
+          if (!el.hasAttribute('data-tami-orig-autocomplete')) {
+            el.setAttribute('data-tami-orig-autocomplete', el.getAttribute('autocomplete') ?? '__NONE__');
+          }
+          if (el.getAttribute('autocomplete') !== 'off') {
+            el.setAttribute('autocomplete', 'off');
+          }
+
+          if (el.getAttribute('autocorrect') !== 'off') el.setAttribute('autocorrect', 'off');
+          if (el.getAttribute('autocapitalize') !== 'off') el.setAttribute('autocapitalize', 'off');
+          if (el.getAttribute('spellcheck') !== 'false') el.setAttribute('spellcheck', 'false');
+          if (el.getAttribute('data-lpignore') !== 'true') el.setAttribute('data-lpignore', 'true');
+          if (el.getAttribute('data-1p-ignore') !== 'true') el.setAttribute('data-1p-ignore', 'true');
+          if (el.getAttribute('data-form-type') !== 'other') el.setAttribute('data-form-type', 'other');
+        }
+      } finally {
+        isApplyingLock = false;
       }
     };
 
     const scanAllEditables = (root: ParentNode = document) => {
       const nodes = root.querySelectorAll('input, textarea, [contenteditable="true"], [contenteditable=""]');
       nodes.forEach((n) => {
-        if (n instanceof HTMLElement) markEditableField(n);
+        if (n instanceof HTMLElement) lockFieldAgainstSystemKeyboard(n);
       });
     };
 
     scanAllEditables();
 
     const observer = new MutationObserver((mutations) => {
+      if (isApplyingLock) return;
       for (const m of mutations) {
-        m.addedNodes.forEach((node) => {
-          if (node instanceof HTMLElement) {
-            markEditableField(node);
-            scanAllEditables(node);
-          }
-        });
+        if (m.type === 'childList') {
+          m.addedNodes.forEach((node) => {
+            if (node instanceof HTMLElement) {
+              lockFieldAgainstSystemKeyboard(node);
+              scanAllEditables(node);
+            }
+          });
+        } else if (m.type === 'attributes' && m.target instanceof HTMLElement) {
+          lockFieldAgainstSystemKeyboard(m.target);
+        }
       }
     });
-    observer.observe(document.body, { childList: true, subtree: true });
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['readonly', 'inputmode', 'virtualkeyboardpolicy', 'contenteditable', 'type'],
+    });
 
-    const onFocusIn = (e: FocusEvent) => {
-      const target = e.target;
-      if (!isEligibleEditableElement(target)) return;
+    const activateKeyboardForElement = (target: ActiveEditableElement) => {
+      lockFieldAgainstSystemKeyboard(target);
+      hideNativeVirtualKeyboard();
 
-      markEditableField(target);
       const nextCtx = resolveKeyboardContext(target);
-      activeInputRef.current = target;
-      resetCompositionState(compRef.current);
+      const changedField = activeInputRef.current !== target;
+      setActiveInputMarker(target);
+      if (changedField) {
+        resetCompositionState(compRef.current);
+      }
       setContextMode(nextCtx);
       setIsOpen(true);
       setLangMenuOpen(false);
@@ -488,11 +567,27 @@ export const TamiVirtualKeyboard: React.FC = () => {
         flashLangBadge();
       }
 
-      // Auto-scroll active input above keyboard after slide-up starts
+      window.requestAnimationFrame(() => hideNativeVirtualKeyboard());
       window.setTimeout(() => {
+        hideNativeVirtualKeyboard();
         const h = dockRef.current?.getBoundingClientRect().height || 320;
         scrollActiveInputAboveKeyboard(target, h);
       }, 90);
+    };
+
+    const onFocusIn = (e: FocusEvent) => {
+      const target = e.target;
+      if (!isEligibleEditableElement(target)) return;
+      activateKeyboardForElement(target);
+    };
+
+    // Synchronous pre-focus lock on touchstart/pointerdown/mousedown so the very first tap
+    // NEVER pops up the phone keyboard even on dynamically rendered inputs.
+    const onPreTapLock = (e: Event) => {
+      const target = e.target;
+      if (!isEligibleEditableElement(target)) return;
+      lockFieldAgainstSystemKeyboard(target);
+      hideNativeVirtualKeyboard();
     };
 
     const onPointerDownOutside = (e: PointerEvent) => {
@@ -500,15 +595,23 @@ export const TamiVirtualKeyboard: React.FC = () => {
       if (!target) return;
       if (rootRef.current?.contains(target)) return;
       if (isEligibleEditableElement(target)) {
-        // Switching directly between editable fields resets Telex buffer
+        lockFieldAgainstSystemKeyboard(target);
+        hideNativeVirtualKeyboard();
         if (target !== activeInputRef.current) {
           resetCompositionState(compRef.current);
+        }
+        // Ensure keyboard opens even on browsers (like iOS Safari) that may skip focusin on readonly fields
+        activateKeyboardForElement(target);
+        if (document.activeElement !== target) {
+          try {
+            target.focus({ preventScroll: true });
+          } catch {
+            // Ignore focus errors
+          }
         }
         return;
       }
       if (isOpenRef.current) {
-        // Tapping buttons (e.g., Send button in ChatPage) shouldn't unexpectedly wipe input before click runs;
-        // close cleanly if user taps blank area outside inputs/buttons inside composer.
         const el = target instanceof HTMLElement ? target : null;
         if (el?.closest('button[type="submit"], [data-tami-kb-keep="true"]')) {
           return;
@@ -523,9 +626,9 @@ export const TamiVirtualKeyboard: React.FC = () => {
       const target = e.target;
       if (!isEligibleEditableElement(target)) return;
 
-      // Allow modifier shortcuts? No — user explicitly requested full block on every active virtual-keyboard field
       e.preventDefault();
       e.stopImmediatePropagation();
+      hideNativeVirtualKeyboard();
     };
 
     const onBeforeInput = (e: InputEvent) => {
@@ -533,19 +636,30 @@ export const TamiVirtualKeyboard: React.FC = () => {
       if (!isEligibleEditableElement(e.target)) return;
       e.preventDefault();
       e.stopImmediatePropagation();
+      hideNativeVirtualKeyboard();
     };
 
     const onSelectionChange = () => {
       if (isInternalKeyboardMutation()) return;
-      // Moving caret manually invalidates current Telex word buffer
       if (activeInputRef.current && document.activeElement === activeInputRef.current) {
         compRef.current.shown = null;
       }
     };
 
+    const origFocus = HTMLElement.prototype.focus;
+    HTMLElement.prototype.focus = function tamiGuardedFocus(options?: FocusOptions) {
+      if (isEligibleEditableElement(this)) {
+        lockFieldAgainstSystemKeyboard(this);
+        hideNativeVirtualKeyboard();
+      }
+      return origFocus.call(this, options);
+    };
+
     const unlockAudioEvents = ['touchend', 'pointerup', 'click'] as const;
     unlockAudioEvents.forEach((evt) => document.addEventListener(evt, unlockKbAudio, true));
 
+    document.addEventListener('touchstart', onPreTapLock, { capture: true, passive: true });
+    document.addEventListener('mousedown', onPreTapLock, true);
     document.addEventListener('focusin', onFocusIn, true);
     document.addEventListener('pointerdown', onPointerDownOutside, true);
     document.addEventListener('keydown', blockExternalInput, true);
@@ -557,7 +671,10 @@ export const TamiVirtualKeyboard: React.FC = () => {
 
     return () => {
       observer.disconnect();
+      HTMLElement.prototype.focus = origFocus;
       unlockAudioEvents.forEach((evt) => document.removeEventListener(evt, unlockKbAudio, true));
+      document.removeEventListener('touchstart', onPreTapLock, true);
+      document.removeEventListener('mousedown', onPreTapLock, true);
       document.removeEventListener('focusin', onFocusIn, true);
       document.removeEventListener('pointerdown', onPointerDownOutside, true);
       document.removeEventListener('keydown', blockExternalInput, true);
@@ -567,17 +684,47 @@ export const TamiVirtualKeyboard: React.FC = () => {
       document.removeEventListener('drop', blockExternalInput, true);
       document.removeEventListener('selectionchange', onSelectionChange, true);
 
-      // Restore original inputmodes when unmounted
+      // Restore original attributes when unmounted or switching away from phone/iPad
       document.querySelectorAll('[data-tami-orig-inputmode]').forEach((node) => {
         const orig = node.getAttribute('data-tami-orig-inputmode');
-        if (orig) node.setAttribute('inputmode', orig);
+        if (orig && orig !== '__NONE__') node.setAttribute('inputmode', orig);
         else node.removeAttribute('inputmode');
         node.removeAttribute('data-tami-orig-inputmode');
       });
+      document.querySelectorAll('[data-tami-orig-vkp]').forEach((node) => {
+        const orig = node.getAttribute('data-tami-orig-vkp');
+        if (orig && orig !== '__NONE__') node.setAttribute('virtualkeyboardpolicy', orig);
+        else node.removeAttribute('virtualkeyboardpolicy');
+        node.removeAttribute('data-tami-orig-vkp');
+      });
+      document.querySelectorAll('[data-tami-orig-readonly]').forEach((node) => {
+        const orig = node.getAttribute('data-tami-orig-readonly');
+        if (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement) {
+          node.readOnly = orig === 'true';
+        }
+        node.removeAttribute('data-tami-orig-readonly');
+        node.removeAttribute('data-tami-kb-readonly');
+      });
+      document.querySelectorAll('[data-tami-orig-autocomplete]').forEach((node) => {
+        const orig = node.getAttribute('data-tami-orig-autocomplete');
+        if (orig && orig !== '__NONE__') node.setAttribute('autocomplete', orig);
+        else node.removeAttribute('autocomplete');
+        node.removeAttribute('data-tami-orig-autocomplete');
+      });
+      document.querySelectorAll('[data-tami-kb-active]').forEach((node) => {
+        node.removeAttribute('data-tami-kb-active');
+      });
+      if (vk) {
+        try {
+          vk.overlaysContent = false;
+        } catch {
+          // Ignore
+        }
+      }
       document.documentElement.style.setProperty('--tami-kb-height', '0px');
       document.body.classList.remove('tami-kb-open');
     };
-  }, [closeKeyboard, flashLangBadge, isPhoneOrIpad]);
+  }, [closeKeyboard, flashLangBadge, isPhoneOrIpad, setActiveInputMarker]);
 
   // Sync CSS variable --tami-kb-height for smooth auto-scroll & layout clearance
   useEffect(() => {

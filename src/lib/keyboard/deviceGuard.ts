@@ -86,13 +86,15 @@ export function isEligibleEditableElement(el: EventTarget | null): el is ActiveE
   if (el.dataset.tamiKb === 'off' || el.closest('[data-tami-kb="off"]')) return false;
 
   if (el instanceof HTMLInputElement) {
-    if (el.disabled || el.readOnly) return false;
+    if (el.disabled) return false;
+    if (el.readOnly && el.dataset.tamiKbReadonly !== 'true') return false;
     const type = (el.type || 'text').toLowerCase();
     return !NON_TEXT_INPUT_TYPES.has(type);
   }
 
   if (el instanceof HTMLTextAreaElement) {
-    if (el.disabled || el.readOnly) return false;
+    if (el.disabled) return false;
+    if (el.readOnly && el.dataset.tamiKbReadonly !== 'true') return false;
     return true;
   }
 
