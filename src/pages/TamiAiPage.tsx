@@ -3800,6 +3800,12 @@ export function TamiAiPage() {
                         </div>
                       )}
 
+                      {msg.status === 'done' && (msg.text || msg.imageUrl) && (
+                        <p className="text-[11px] text-zinc-400/70 leading-normal">
+                          Tami AI có thể mắc sai sót. Hãy kiểm tra lại thông tin quan trọng.
+                        </p>
+                      )}
+
                       {/* 3 Automatic Left-Aligned Follow-Up Suggestions */}
                       {followUps.length > 0 && !isGloballyLocked && (
                         <div className="pt-1 flex flex-col items-start gap-1.5">
@@ -3827,7 +3833,7 @@ export function TamiAiPage() {
 
         {/* Bottom Composer — Shown in Chat & Code Chat Window */}
         {showComposerFooter && (
-          <footer className="relative z-20 shrink-0 px-3 sm:px-6 pt-1.5 pb-1.5 space-y-2">
+          <footer className="relative z-20 shrink-0 px-3 sm:px-6 pt-2 pb-2.5 space-y-2">
             {activeProjectContext && activeTab === 'chat' && (
               <div className="max-w-3xl mx-auto flex items-center justify-between gap-2 px-3 py-1.5 rounded-2xl bg-orange-500/12 border border-orange-400/25 text-xs text-amber-200">
                 <span className="truncate font-medium">
@@ -3910,10 +3916,10 @@ export function TamiAiPage() {
             )}
 
             <div
-              className={`rounded-[26px] bg-[#17100c] border px-1.5 py-1.5 flex items-end gap-1.5 transition-all ${
+              className={`rounded-[26px] bg-[#17100c] border min-h-[54px] px-2 py-2 flex items-end gap-1.5 transition-all duration-200 ${
                 inputFocused
-                  ? 'border-orange-400/65 shadow-[0_0_24px_rgba(249,115,22,0.24)]'
-                  : 'border-orange-200/15 shadow-lg shadow-black/45'
+                  ? 'border-amber-400/80 shadow-[0_0_26px_rgba(249,115,22,0.3)]'
+                  : 'border-amber-400/30 shadow-lg shadow-black/45'
               }`}
             >
               <button
@@ -3974,7 +3980,7 @@ export function TamiAiPage() {
                         ? 'Mô tả hình ảnh bạn muốn tạo...'
                         : 'Hỏi Tami'
                 }
-                className="flex-1 min-w-0 max-h-32 resize-none bg-transparent py-1.5 px-1 text-[14.5px] leading-snug text-white placeholder:text-orange-200/45 focus:outline-none disabled:opacity-60"
+                className="flex-1 min-w-0 min-h-[36px] max-h-32 resize-none bg-transparent py-1.5 px-1.5 text-[14.5px] leading-snug text-white placeholder:text-orange-200/45 focus:outline-none disabled:opacity-60"
               />
 
               <button
@@ -4027,10 +4033,6 @@ export function TamiAiPage() {
                 </button>
               )}
             </div>
-
-            <p className="text-center text-[10px] text-orange-200/40">
-              Tami AI có thể mắc sai sót. Hãy kiểm tra lại thông tin quan trọng.
-            </p>
           </div>
           </footer>
         )}

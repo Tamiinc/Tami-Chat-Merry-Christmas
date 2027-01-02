@@ -270,6 +270,12 @@ export function InlineTaskBubble({
             )}
           </div>
         )}
+
+        {task.status === 'completed' && task.result && (
+          <p className="text-[11px] text-zinc-400/70 leading-normal pt-0.5">
+            Tami AI có thể mắc sai sót. Hãy kiểm tra lại thông tin quan trọng.
+          </p>
+        )}
       </div>
     </motion.div>
   );
