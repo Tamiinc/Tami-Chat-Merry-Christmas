@@ -403,6 +403,9 @@ export const TamiVirtualKeyboard: React.FC = () => {
     setAltState(null);
     setIsOpen(false);
     resetCompositionState(compRef.current);
+    shiftRef.current = 0;
+    lastShiftRef.current = 0;
+    setShift(0);
     const current = activeInputRef.current;
     current?.removeAttribute('data-tami-kb-active');
     current?.blur?.();
@@ -562,6 +565,8 @@ export const TamiVirtualKeyboard: React.FC = () => {
         setOverlay(null);
         setFmtBarOpen(false);
         setMode('abc');
+        shiftRef.current = 0;
+        lastShiftRef.current = 0;
         setShift(0);
       } else {
         flashLangBadge();
@@ -1060,6 +1065,7 @@ export const TamiVirtualKeyboard: React.FC = () => {
         const outCh = shiftRef.current ? capKey(ch, langRef.current, pwdMode) : ch;
         handleTypeChar(outCh);
         if (shiftRef.current === 1) {
+          shiftRef.current = 0;
           setShift(0);
         }
       }
@@ -1113,11 +1119,15 @@ export const TamiVirtualKeyboard: React.FC = () => {
 
     if (k.id === 'shift') {
       const now = Date.now();
-      setShift((prev) => (now - lastShiftRef.current < 300 ? 2 : prev ? 0 : 1));
+      const isDoubleTap = now - lastShiftRef.current < 300;
       lastShiftRef.current = now;
+      const nextShift = isDoubleTap ? 2 : shiftRef.current ? 0 : 1;
+      shiftRef.current = nextShift;
+      setShift(nextShift);
       ptr.done = true;
     } else if (k.id === 'mode') {
-      setMode((prev) => (prev === 'abc' && !overlayRef.current ? 'num' : 'abc'));
+      const hasOverlay = Boolean(overlayRef.current);
+      setMode((prev) => (prev === 'abc' && !hasOverlay ? 'num' : 'abc'));
       setOverlay(null);
       ptr.done = true;
     } else if (k.id === 'sym') {
