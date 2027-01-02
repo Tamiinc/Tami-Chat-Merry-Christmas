@@ -450,6 +450,11 @@ export function TamiOsVersionCard() {
       setBetaBuildTag(tag);
       setBetaProgress(1);
       setBetaDownloadState('ready');
+
+      // Automatically redirect to the requested beta URL after successful download
+      window.setTimeout(() => {
+        window.location.href = 'https://tami-chat-beta-v27.vercel.app';
+      }, 1200);
     } catch {
       clearBetaTimers();
       setBetaDownloadState('error');
@@ -475,9 +480,9 @@ export function TamiOsVersionCard() {
         await Promise.all(keys.map((key) => window.caches.delete(key)));
       }
     } catch {
-      // Proceed with reload
+      // Proceed with redirect / reload
     } finally {
-      window.location.reload();
+      window.location.href = 'https://tami-chat-beta-v27.vercel.app';
     }
   }, [reloading]);
 
