@@ -352,8 +352,13 @@ async function startServer() {
 
   // Live Production version & build metadata API
   app.all('/api/version', async (req, res) => {
+    const rawBeta = Array.isArray(req.query?.beta) ? req.query?.beta[0] : req.query?.beta;
+    const rawCountry = Array.isArray(req.query?.country) ? req.query?.country[0] : req.query?.country;
+    const beta = rawBeta === '1' || rawBeta === 'true';
     const result = await handleVersionRequest({
       httpMethod: req.method.toUpperCase(),
+      beta,
+      country: typeof rawCountry === 'string' ? rawCountry : null,
     });
     for (const [k, v] of Object.entries(result.headers)) {
       res.setHeader(k, v);

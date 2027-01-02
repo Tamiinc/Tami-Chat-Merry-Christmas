@@ -487,7 +487,7 @@ export async function handleReverseGeocodeRequest(req: {
     const res = await fetch(url, {
       headers: {
         Accept: 'application/json',
-        'User-Agent': 'TamiChat/27.1 (https://tami-chat.web.app)',
+        'User-Agent': 'TamiChat/27.2 (https://tami-chat.web.app)',
       },
       signal: controller.signal,
     });

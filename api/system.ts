@@ -61,8 +61,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       clientIp: typeof req.socket?.remoteAddress === 'string' ? req.socket.remoteAddress : null,
     });
   } else {
+    const rawBeta = Array.isArray(req.query?.beta) ? req.query?.beta[0] : req.query?.beta;
+    const rawCountry = Array.isArray(req.query?.country) ? req.query?.country[0] : req.query?.country;
+    const beta = rawBeta === '1' || rawBeta === 'true';
     result = await handleVersionRequest({
       httpMethod: method,
+      beta,
+      country: typeof rawCountry === 'string' ? rawCountry : null,
     });
   }
 
