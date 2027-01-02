@@ -3873,6 +3873,7 @@ export function ChatPage() {
                   </div>
                 )}
 
+                <div className="relative z-10 flex-1 min-h-0 flex flex-col">
                 <div
                   ref={messageScrollRef}
                   onScroll={handleMessageListScroll}
@@ -4588,10 +4589,10 @@ export function ChatPage() {
                 )}
               </div>
 
-              {/* Composer Area - Pure Dark Mode, Pinned flush to bottom edge */}
+              {/* Composer Area - Transparent over chat wallpaper */}
               <div
                 style={keyboardOffsetPx > 0 ? { paddingBottom: `${keyboardOffsetPx + 8}px` } : undefined}
-                className="shrink-0 relative z-30 px-2.5 sm:px-4 pb-[max(12px,env(safe-area-inset-bottom,0px))] sm:pb-3.5 pt-2.5 space-y-2 bg-[#12151E]/78 backdrop-blur-md border-t border-white/[0.08]"
+                className="shrink-0 relative z-30 px-2.5 sm:px-4 pb-[max(12px,env(safe-area-inset-bottom,0px))] sm:pb-3.5 pt-2 space-y-2 bg-transparent border-0"
               >
                 {/* Emoji & Custom SVG Sticker Popover */}
                 {pickerOpen && (
@@ -5367,6 +5368,7 @@ export function ChatPage() {
                     )}
                   </form>
                 )}
+              </div>
               </div>
                 </>
               )}

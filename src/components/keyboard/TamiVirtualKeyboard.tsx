@@ -23,7 +23,6 @@ import {
 } from '@/src/lib/keyboard/keyboardIcons';
 import { playKbClick, unlockKbAudio } from '@/src/lib/keyboard/soundEngine';
 import {
-  applyFormatOrMarkdown,
   backspaceAtCursor,
   createCompositionState,
   getWordBeforeCursor,
@@ -271,8 +270,8 @@ export const TamiVirtualKeyboard: React.FC = () => {
     const saved = kbStore.get('kb.lang') as TamiKbLang | null;
     return saved && KB_LANGS.includes(saved) ? saved : 'vi';
   });
-  const [isLight, setIsLight] = useState<boolean>(() => kbStore.get('kb.theme') === 'light');
-  const [soundProfile, setSoundProfile] = useState<number>(() => {
+  const [isLight] = useState<boolean>(() => kbStore.get('kb.theme') === 'light');
+  const [soundProfile] = useState<number>(() => {
     const saved = kbStore.get('kb.sound');
     if (saved === null) return 1;
     const n = Number(saved);
@@ -282,7 +281,6 @@ export const TamiVirtualKeyboard: React.FC = () => {
   const [mode, setMode] = useState<KbMode>('abc');
   const [shift, setShift] = useState<number>(0);
   const [overlay, setOverlay] = useState<KbOverlay>(null);
-  const [fmtBarOpen, setFmtBarOpen] = useState(false);
   const [langMenuOpen, setLangMenuOpen] = useState(false);
   const [langBadgeVisible, setLangBadgeVisible] = useState(true);
   const [emojiCat, setEmojiCat] = useState(1);
@@ -397,7 +395,6 @@ export const TamiVirtualKeyboard: React.FC = () => {
     stopVoice();
     setOverlay(null);
     setLangMenuOpen(false);
-    setFmtBarOpen(false);
     setPressedKeyId(null);
     setPopupKey(null);
     setAltState(null);
@@ -422,23 +419,6 @@ export const TamiVirtualKeyboard: React.FC = () => {
     },
     [flashLangBadge]
   );
-
-  const toggleTheme = useCallback(() => {
-    setIsLight((prev) => {
-      const next = !prev;
-      kbStore.set('kb.theme', next ? 'light' : 'dark');
-      return next;
-    });
-  }, []);
-
-  const cycleSound = useCallback(() => {
-    setSoundProfile((prev) => {
-      const next = (prev + 1) % 4;
-      kbStore.set('kb.sound', String(next));
-      if (next) playKbClick(next);
-      return next;
-    });
-  }, []);
 
   // ---------- 1. Hard-block phone/iPad system keyboard + Focus tracking + External keyboard blocker ----------
   useEffect(() => {
@@ -563,7 +543,6 @@ export const TamiVirtualKeyboard: React.FC = () => {
       setLangMenuOpen(false);
       if (nextCtx === 'secure-password') {
         setOverlay(null);
-        setFmtBarOpen(false);
         setMode('abc');
         shiftRef.current = 0;
         lastShiftRef.current = 0;
@@ -1251,219 +1230,7 @@ export const TamiVirtualKeyboard: React.FC = () => {
       className={`tami-kb-root${isLight ? ' light' : ''}`}
       onContextMenu={(e) => e.preventDefault()}
     >
-      <div ref={dockRef} className="tami-kb-dock">
-        {/* Top Floating Glassmorphic Toolbar */}
-        <div
-          className={`tami-kb-bar tami-kb-glass${isPasswordMode ? ' bare' : ''}`}
-          onPointerDown={(e) => e.preventDefault()}
-        >
-          {isPasswordMode ? (
-            <div className="tami-kb-secbar">
-              <button
-                type="button"
-                className="tami-kb-sec-done"
-                onClick={() => {
-                  playKbClick(soundProfile);
-                  closeKeyboard();
-                }}
-              >
-                Xong
-              </button>
-            </div>
-          ) : isSecure ? (
-            <div className="tami-kb-secbar">
-              <button
-                type="button"
-                title="Đổi ngôn ngữ"
-                aria-label="Đổi ngôn ngữ"
-                className="tami-kb-sec-tool"
-                onClick={() => {
-                  playKbClick(soundProfile);
-                  setLanguage(nextKbLang(lang, 1));
-                }}
-                dangerouslySetInnerHTML={{ __html: KB_ICON.globe }}
-              />
-              <button
-                type="button"
-                title="Viết tay"
-                aria-label="Viết tay"
-                className="tami-kb-sec-tool"
-                onClick={() => {
-                  playKbClick(soundProfile);
-                  stopVoice();
-                  setMode('abc');
-                  setOverlay((prev) => (prev === 'hand' ? null : 'hand'));
-                }}
-                dangerouslySetInnerHTML={{ __html: KB_ICON.pen }}
-              />
-              <button
-                type="button"
-                title="Sáng / tối"
-                aria-label="Sáng / tối"
-                className="tami-kb-sec-tool"
-                onClick={() => {
-                  playKbClick(soundProfile);
-                  toggleTheme();
-                }}
-                dangerouslySetInnerHTML={{ __html: KB_ICON.theme }}
-              />
-              <button
-                type="button"
-                title={soundProfile ? 'Đổi/tắt âm phím' : 'Bật âm phím'}
-                aria-label="Âm phím"
-                className="tami-kb-sec-tool"
-                onClick={cycleSound}
-                dangerouslySetInnerHTML={{
-                  __html: soundProfile ? KB_ICON.sound : KB_ICON.soundOff,
-                }}
-              />
-              <span className="tami-kb-sec-lang">{lang.toUpperCase()}</span>
-              <button
-                type="button"
-                className="tami-kb-sec-done"
-                onClick={() => {
-                  playKbClick(soundProfile);
-                  closeKeyboard();
-                }}
-              >
-                Xong
-              </button>
-            </div>
-          ) : !fmtBarOpen ? (
-            <div className="tami-kb-tools">
-              <button
-                type="button"
-                aria-label="Định dạng"
-                title="Định dạng"
-                onClick={() => {
-                  playKbClick(soundProfile);
-                  setFmtBarOpen(true);
-                }}
-                dangerouslySetInnerHTML={{ __html: KB_ICON.text }}
-              />
-              <button
-                type="button"
-                aria-label="Danh sách việc"
-                title="Danh sách việc"
-                onClick={() => {
-                  playKbClick(soundProfile);
-                  const el = ensureActiveInputFocus();
-                  if (el) applyFormatOrMarkdown(el, 'checklist', compRef.current);
-                }}
-                dangerouslySetInnerHTML={{ __html: KB_ICON.checklist }}
-              />
-              <button
-                type="button"
-                aria-label="Viết tay"
-                title="Viết tay"
-                onClick={() => {
-                  playKbClick(soundProfile);
-                  stopVoice();
-                  setMode('abc');
-                  setOverlay((prev) => (prev === 'hand' ? null : 'hand'));
-                }}
-                dangerouslySetInnerHTML={{ __html: KB_ICON.handCircle }}
-              />
-              <button
-                type="button"
-                aria-label="Đổi ngôn ngữ"
-                title="Đổi ngôn ngữ"
-                onClick={() => {
-                  playKbClick(soundProfile);
-                  setLanguage(nextKbLang(lang, 1));
-                }}
-                dangerouslySetInnerHTML={{ __html: KB_ICON.globe }}
-              />
-              <button
-                type="button"
-                aria-label="Âm phím"
-                title={soundProfile ? 'Đổi/tắt âm phím' : 'Bật âm phím'}
-                onClick={cycleSound}
-                dangerouslySetInnerHTML={{
-                  __html: soundProfile ? KB_ICON.sound : KB_ICON.soundOff,
-                }}
-              />
-              <button
-                type="button"
-                aria-label="Sáng / tối"
-                title="Sáng / tối"
-                onClick={() => {
-                  playKbClick(soundProfile);
-                  toggleTheme();
-                }}
-                dangerouslySetInnerHTML={{ __html: KB_ICON.theme }}
-              />
-              <button
-                type="button"
-                aria-label="Ẩn bàn phím"
-                title="Ẩn bàn phím"
-                onClick={() => {
-                  playKbClick(soundProfile);
-                  closeKeyboard();
-                }}
-                dangerouslySetInnerHTML={{ __html: KB_ICON.down }}
-              />
-            </div>
-          ) : (
-            <div className="tami-kb-tools">
-              <button
-                type="button"
-                aria-label="Đậm"
-                title="Đậm"
-                onClick={() => {
-                  playKbClick(soundProfile);
-                  const el = ensureActiveInputFocus();
-                  if (el) applyFormatOrMarkdown(el, 'bold', compRef.current);
-                }}
-                dangerouslySetInnerHTML={{ __html: `<span>${KB_ICON.bold}</span>` }}
-              />
-              <button
-                type="button"
-                aria-label="Nghiêng"
-                title="Nghiêng"
-                onClick={() => {
-                  playKbClick(soundProfile);
-                  const el = ensureActiveInputFocus();
-                  if (el) applyFormatOrMarkdown(el, 'italic', compRef.current);
-                }}
-                dangerouslySetInnerHTML={{ __html: `<span>${KB_ICON.italic}</span>` }}
-              />
-              <button
-                type="button"
-                aria-label="Gạch chân"
-                title="Gạch chân"
-                onClick={() => {
-                  playKbClick(soundProfile);
-                  const el = ensureActiveInputFocus();
-                  if (el) applyFormatOrMarkdown(el, 'underline', compRef.current);
-                }}
-                dangerouslySetInnerHTML={{ __html: `<span>${KB_ICON.under}</span>` }}
-              />
-              <button
-                type="button"
-                aria-label="Gạch ngang"
-                title="Gạch ngang"
-                onClick={() => {
-                  playKbClick(soundProfile);
-                  const el = ensureActiveInputFocus();
-                  if (el) applyFormatOrMarkdown(el, 'strike', compRef.current);
-                }}
-                dangerouslySetInnerHTML={{ __html: `<span>${KB_ICON.strike}</span>` }}
-              />
-              <button
-                type="button"
-                aria-label="Đóng định dạng"
-                title="Đóng định dạng"
-                onClick={() => {
-                  playKbClick(soundProfile);
-                  setFmtBarOpen(false);
-                }}
-                dangerouslySetInnerHTML={{ __html: KB_ICON.close }}
-              />
-            </div>
-          )}
-        </div>
-
+      <div ref={dockRef} className={`tami-kb-dock${isSecure ? ' sec' : ''}`}>
         {/* Main Keyboard Glass Panel */}
         <div
           ref={panelRef}
@@ -1481,6 +1248,20 @@ export const TamiVirtualKeyboard: React.FC = () => {
                 dangerouslySetInnerHTML={{ __html: TAMI_CLOUD_SHIELD_SVG }}
               />
               <span>Secured by Tami Cloud</span>
+              <button
+                type="button"
+                className="tami-kb-sec-done-inline"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                }}
+                onClick={() => {
+                  playKbClick(soundProfile);
+                  closeKeyboard();
+                }}
+              >
+                Xong
+              </button>
             </div>
           )}
 
