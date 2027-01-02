@@ -1,6 +1,7 @@
 export type TamiAiModeId = 'hydrogen' | 'helium' | 'neon' | 'carbon' | 'titanium';
 
 export type TamiAiProviderId = 'cloudflare' | 'openrouter' | 'groq' | 'viettelai';
+export type TamiAiEngineProviderId = TamiAiProviderId | 'gemini' | 'deepseek' | 'xai';
 
 export type TamiAiTaskCategory =
   | 'general'
@@ -42,7 +43,7 @@ export const TAMI_AI_MODES: readonly TamiAiModeDefinition[] = [
     displayName: 'Tami Oxygen 6.1',
     shortName: 'Oxygen 6.1',
     subtitle: 'Nhanh và gọn nhẹ',
-    description: 'Nhanh và gọn nhẹ cho hỏi đáp tốc độ cao và trò chuyện ngắn.',
+    description: 'Nhanh và gọn nhẹ: trả lời 1 đến 3 câu, đi thẳng vào câu trả lời.',
     quotaLimit: 1000,
     lockAllOnUseMs: 0,
     isSpecialist: false,
@@ -61,7 +62,7 @@ export const TAMI_AI_MODES: readonly TamiAiModeDefinition[] = [
     shortName: 'Iron 6.5',
     subtitle: 'Trợ giúp hằng ngày',
     description:
-      'Trợ giúp hằng ngày: viết bài, học tập, dịch thuật và tóm tắt tài liệu.',
+      'Trợ giúp hằng ngày: giọng thân thiện, dễ hiểu, ít thuật ngữ, nhiều bước đánh số rõ ràng.',
     quotaLimit: 500,
     lockAllOnUseMs: 0,
     isSpecialist: false,
@@ -80,7 +81,7 @@ export const TAMI_AI_MODES: readonly TamiAiModeDefinition[] = [
     shortName: 'Radon 8.0',
     subtitle: 'Lập trình và việc phức tạp',
     description:
-      'Lập trình HTML/CSS/JS/React, thiết kế UI/UX, sửa lỗi code và các việc kỹ thuật phức tạp.',
+      'Lập trình và việc phức tạp: lập kế hoạch ngắn, viết code đầy đủ chạy được, tự rà lỗi và hướng dẫn test.',
     quotaLimit: 100,
     lockAllOnUseMs: 0,
     isSpecialist: false,
@@ -99,7 +100,7 @@ export const TAMI_AI_MODES: readonly TamiAiModeDefinition[] = [
     shortName: 'Silver 6.7',
     subtitle: 'Phân tích sâu hơn',
     description:
-      'Phân tích sâu hơn, suy luận nhiều góc nhìn và tổng hợp thông tin đa nguồn.',
+      'Phân tích sâu hơn: nêu kết luận trước, so sánh ưu nhược điểm, giả định và phân biệt sự thật với ý kiến.',
     quotaLimit: 20,
     lockAllOnUseMs: 0,
     isSpecialist: false,
@@ -459,7 +460,7 @@ export const TAMI_AI_REASONING_LEVELS: readonly TamiAiReasoningOption[] = [
     id: 'low',
     label: 'Thấp',
     shortLabel: 'Thấp',
-    description: 'Nhanh, gọn cho câu hỏi hằng ngày',
+    description: 'Trả lời ngay, ngắn gọn',
     adminOnly: false,
     apiParams: {
       geminiHelium: 'low',
@@ -475,7 +476,7 @@ export const TAMI_AI_REASONING_LEVELS: readonly TamiAiReasoningOption[] = [
     id: 'medium',
     label: 'Trung bình',
     shortLabel: 'Trung bình',
-    description: 'Cân bằng tốc độ và độ sâu',
+    description: 'Nghĩ vừa đủ, kiểm tra nhanh trước khi trả lời',
     isDefault: true,
     adminOnly: false,
     apiParams: {
@@ -492,7 +493,7 @@ export const TAMI_AI_REASONING_LEVELS: readonly TamiAiReasoningOption[] = [
     id: 'high',
     label: 'Cao',
     shortLabel: 'Cao',
-    description: 'Phân tích kỹ, lập trình và việc phức tạp',
+    description: 'Chia nhỏ bài toán, cân nhắc nhiều cách, rà lại code',
     adminOnly: false,
     apiParams: {
       geminiHelium: 'high',
@@ -508,7 +509,7 @@ export const TAMI_AI_REASONING_LEVELS: readonly TamiAiReasoningOption[] = [
     id: 'very_high',
     label: 'Cực cao',
     shortLabel: 'Cực cao',
-    description: 'Đa tầng, kiểm chứng kỹ trường hợp biên',
+    description: 'Kiểm tra kỹ trường hợp biên: rỗng, quá lớn, sai kiểu, mất mạng',
     adminOnly: false,
     apiParams: {
       geminiHelium: 'xhigh',
@@ -524,7 +525,7 @@ export const TAMI_AI_REASONING_LEVELS: readonly TamiAiReasoningOption[] = [
     id: 'ultra',
     label: 'Ultra',
     shortLabel: 'Ultra',
-    description: 'Tư duy tối đa cho bài toán khó',
+    description: 'Tự phản biện lời giải, sửa trước khi đưa và nêu rõ phần chưa chắc',
     adminOnly: false,
     apiParams: {
       geminiHelium: 'xhigh',
@@ -607,14 +608,13 @@ export const TAMI_LLM_MODELS: readonly TamiLlmModelConfig[] = [
     description: 'Nhanh và gọn nhẹ',
     backendMode: 'hydrogen',
     realApiModelIds: [
+      'gemini-3.5-flash-lite',
       'qwen/qwen3.8-27b',
       'openai/gpt-oss-20b',
       '@cf/zai-org/glm-4.7-flash',
-      'gemini-3.5-flash-lite',
     ],
-    primaryApiModelId: 'qwen/qwen3.8-27b',
-    systemHint:
-      'Chế độ Oxygen 6.1: Trả lời nhanh, gọn nhẹ, súc tích và đi thẳng vào trọng tâm.',
+    primaryApiModelId: 'gemini-3.5-flash-lite',
+    systemHint: '',
     reasoningLevels: TAMI_AI_REGULAR_REASONING_IDS,
   },
   {
@@ -624,14 +624,13 @@ export const TAMI_LLM_MODELS: readonly TamiLlmModelConfig[] = [
     description: 'Trợ giúp hằng ngày',
     backendMode: 'helium',
     realApiModelIds: [
+      'gemini-helium',
       'llama-3.3-70b-versatile',
       '@cf/google/gemma-4-26b-a4b-it',
       'google/gemma-4-31b-it:free',
-      'gemini-helium',
     ],
-    primaryApiModelId: 'llama-3.3-70b-versatile',
-    systemHint:
-      'Chế độ Iron 6.5: Cân bằng, tự nhiên, hỗ trợ tốt hỏi đáp, học tập, viết bài, dịch thuật và tóm tắt hằng ngày.',
+    primaryApiModelId: 'gemini-helium',
+    systemHint: '',
     reasoningLevels: TAMI_AI_REGULAR_REASONING_IDS,
   },
   {
@@ -641,14 +640,13 @@ export const TAMI_LLM_MODELS: readonly TamiLlmModelConfig[] = [
     description: 'Phân tích sâu hơn',
     backendMode: 'carbon',
     realApiModelIds: [
+      'deepseek-chat',
+      'deepseek-reasoner',
       'openai/gpt-oss-120b',
-      'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',
-      'z-ai/glm-5.3:free',
       'gemini-4-hydrogen',
     ],
-    primaryApiModelId: 'openai/gpt-oss-120b',
-    systemHint:
-      'Chế độ Silver 6.7: Phân tích sâu hơn, cân nhắc nhiều góc nhìn, chỉ rõ giả định và lập luận chặt chẽ.',
+    primaryApiModelId: 'deepseek-chat',
+    systemHint: '',
     reasoningLevels: TAMI_AI_REGULAR_REASONING_IDS,
   },
   {
@@ -658,15 +656,14 @@ export const TAMI_LLM_MODELS: readonly TamiLlmModelConfig[] = [
     description: 'Lập trình và việc phức tạp',
     backendMode: 'neon',
     realApiModelIds: [
+      'gemma-4-31b-it',
+      'grok-4',
       'VAI-1.3',
       'openai/gpt-oss-120b',
-      '@cf/qwen/qwen2.5-coder-32b-instruct',
-      'recursive/flint-v1.1:free',
       'gemini-4-hydrogen',
     ],
-    primaryApiModelId: 'VAI-1.3',
-    systemHint:
-      'Chế độ Radon 8.0: Ưu tiên tư duy kỹ thuật, mã nguồn đầy đủ chạy được ngay, xử lý edge case và giải quyết việc phức tạp.',
+    primaryApiModelId: 'gemma-4-31b-it',
+    systemHint: '',
     reasoningLevels: TAMI_AI_REGULAR_REASONING_IDS,
   },
 ] as const;
@@ -1015,7 +1012,7 @@ export function sanitizeUserFacingAiError(rawMessage?: unknown, rawCode?: unknow
   }
 
   const looksTechnical =
-    /(?:^|\b)(?:HTTP\s*\d{3}|FUNCTION_INVOCATION_FAILED|EDGE_FUNCTION|GATEWAY_TIMEOUT|ECONNRESET|ETIMEDOUT|ENOTFOUND|SyntaxError|TypeError|Unexpected token|INTERNAL_AI_ERROR|REQUEST_FAILED|STREAM_ERROR|ALL_PROVIDERS_FAILED|PROVIDER_HTTP_\d+|GroqCloud|OpenRouter|Workers AI|Cloudflare|Viettel\s*AI|VAI-1\.3|Nemotron)\b/i.test(
+    /(?:^|\b)(?:HTTP\s*\d{3}|FUNCTION_INVOCATION_FAILED|EDGE_FUNCTION|GATEWAY_TIMEOUT|ECONNRESET|ETIMEDOUT|ENOTFOUND|SyntaxError|TypeError|Unexpected token|INTERNAL_AI_ERROR|REQUEST_FAILED|STREAM_ERROR|ALL_PROVIDERS_FAILED|PROVIDER_HTTP_\d+|GroqCloud|OpenRouter|Workers AI|Cloudflare|Viettel\s*AI|VAI-1\.3|Nemotron|DeepSeek|xAI|Grok|gemma-4|GEMINI_API_KEY|DEEPSEEK_API_KEY|XAI_API_KEY)\b/i.test(
       msg
     ) ||
     /^<!doctype|^<html|\{\s*"/i.test(msg) ||

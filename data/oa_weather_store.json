@@ -1,0 +1,210 @@
+{
+  "version": 1,
+  "oaAccounts": [
+    {
+      "id": "tami_weather_official",
+      "name": "Tami OA Weather",
+      "slug": "tami-oa-weather",
+      "description": "Kênh bản tin thời tiết tự động chính thức của Tami Chat (múi giờ Việt Nam UTC+7).",
+      "category": "weather",
+      "accentColor": "#2563EB",
+      "ownerUid": "system:tami_weather",
+      "ownerEmail": "tamiweather.by.tamiinc@gmail.com",
+      "adminUids": [],
+      "status": "active",
+      "subscriberCount": 0,
+      "createdAtMs": 1798876067390,
+      "updatedAtMs": 1798876067390
+    }
+  ],
+  "apis": [
+    {
+      "id": "api_open_meteo_default",
+      "oaId": "tami_weather_official",
+      "name": "Open-Meteo TP.HCM (Mặc định)",
+      "category": "weather",
+      "endpoint": "https://api.open-meteo.com/v1/forecast?latitude=10.8231&longitude=106.6297&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FHo_Chi_Minh&forecast_days=1",
+      "method": "GET",
+      "headers": {},
+      "bodyTemplate": "",
+      "apiKeyPlacement": "header",
+      "apiKeyParamName": "x-api-key",
+      "jsonMap": {
+        "temperature": "current.temperature_2m",
+        "humidity": "current.relative_humidity_2m",
+        "windSpeed": "current.wind_speed_10m",
+        "condition": "current.weather_code",
+        "rainChance": "daily.precipitation_probability_max[0]"
+      },
+      "isDefaultWeather": true,
+      "status": "active",
+      "createdAtMs": 1798876067390,
+      "updatedAtMs": 1798876067390
+    }
+  ],
+  "secrets": {},
+  "templates": [
+    {
+      "id": "tpl_morning_weather",
+      "oaId": "tami_weather_official",
+      "name": "Bản tin thời tiết buổi sáng",
+      "category": "weather",
+      "coverUrl": "",
+      "title": "BẢN TIN THỜI TIẾT HÔM NAY",
+      "body": "Chào buổi sáng!\nDưới đây là thông tin thời tiết hôm nay tại khu vực {{location}}.\nChúc bạn một ngày tốt lành!",
+      "emoji": "☀️",
+      "accentColor": "#2563EB",
+      "sourceLabel": "Nguồn: Open-Meteo",
+      "fields": [
+        {
+          "label": "Nhiệt độ",
+          "value": "{{temperature}}",
+          "emoji": "🌡️"
+        },
+        {
+          "label": "Tình trạng",
+          "value": "{{condition}}",
+          "emoji": "🌤️"
+        },
+        {
+          "label": "Khả năng mưa",
+          "value": "{{rainChance}}",
+          "emoji": "🌧️"
+        },
+        {
+          "label": "Độ ẩm",
+          "value": "{{humidity}}",
+          "emoji": "💧"
+        },
+        {
+          "label": "Tốc độ gió",
+          "value": "{{windSpeed}}",
+          "emoji": "💨"
+        },
+        {
+          "label": "Dự báo trong ngày",
+          "value": "{{forecast}}",
+          "emoji": "📅"
+        }
+      ],
+      "actions": [
+        {
+          "id": "act_open_app",
+          "label": "Xem trên Tami Chat",
+          "kind": "internal",
+          "target": "#/oa-weather",
+          "style": "primary"
+        },
+        {
+          "id": "act_open_source",
+          "label": "Nguồn dự báo",
+          "kind": "url",
+          "target": "https://open-meteo.com/",
+          "style": "secondary"
+        }
+      ],
+      "createdAtMs": 1798876067390,
+      "updatedAtMs": 1798876067390
+    }
+  ],
+  "schedules": [
+    {
+      "id": "sch_weather_0700",
+      "oaId": "tami_weather_official",
+      "name": "Bản tin buổi sáng 07:00",
+      "apiId": "api_open_meteo_default",
+      "templateId": "tpl_morning_weather",
+      "mode": "daily",
+      "timeOfDay": "07:00",
+      "daysOfWeek": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "timezone": "Asia/Ho_Chi_Minh",
+      "enabled": true,
+      "nextRunLabel": "07:00 hằng ngày (UTC+7)",
+      "createdAtMs": 1798876067390,
+      "updatedAtMs": 1798876067390
+    },
+    {
+      "id": "sch_weather_1200",
+      "oaId": "tami_weather_official",
+      "name": "Bản tin buổi trưa 12:00",
+      "apiId": "api_open_meteo_default",
+      "templateId": "tpl_morning_weather",
+      "mode": "daily",
+      "timeOfDay": "12:00",
+      "daysOfWeek": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "timezone": "Asia/Ho_Chi_Minh",
+      "enabled": false,
+      "nextRunLabel": "12:00 hằng ngày (UTC+7)",
+      "createdAtMs": 1798876067390,
+      "updatedAtMs": 1798876067390
+    },
+    {
+      "id": "sch_weather_1800",
+      "oaId": "tami_weather_official",
+      "name": "Bản tin buổi tối 18:00",
+      "apiId": "api_open_meteo_default",
+      "templateId": "tpl_morning_weather",
+      "mode": "daily",
+      "timeOfDay": "18:00",
+      "daysOfWeek": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "timezone": "Asia/Ho_Chi_Minh",
+      "enabled": false,
+      "nextRunLabel": "18:00 hằng ngày (UTC+7)",
+      "createdAtMs": 1798876067390,
+      "updatedAtMs": 1798876067390
+    }
+  ],
+  "campaigns": [],
+  "queue": [],
+  "logs": [],
+  "events": {},
+  "auditLogs": [
+    {
+      "id": "audit_1798876067390",
+      "actorUid": "system",
+      "actorEmail": "tamiweather.by.tamiinc@gmail.com",
+      "isSystemAdmin": true,
+      "oaId": "tami_weather_official",
+      "action": "SYSTEM_INIT",
+      "summary": "Khởi tạo Tami OA Weather với kết nối Open-Meteo mặc định và mẫu bản tin buổi sáng.",
+      "createdAtMs": 1798876067390
+    }
+  ],
+  "settings": {
+    "timezone": "Asia/Ho_Chi_Minh",
+    "batchSize": 50,
+    "rateLimitPerMinute": 240,
+    "maxRetries": 3,
+    "schedulerEnabled": true,
+    "requireUserConsent": true,
+    "defaultLocationName": "TP. Hồ Chí Minh",
+    "defaultLatitude": 10.8231,
+    "defaultLongitude": 106.6297,
+    "updatedAtMs": 1798876067390
+  },
+  "userConsents": {}
+}

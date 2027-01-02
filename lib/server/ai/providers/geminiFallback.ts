@@ -6,6 +6,7 @@ import {
   type TamiAiReasoningLevel,
   type TamiAiTaskCategory,
 } from '../../../shared/tamiAiConfig.js';
+import { TAMI_AUTO_ROUTER_PROMPT } from '../../../shared/tamiPersona.js';
 import {
   AiProviderError,
   createCombinedAbortSignal,
@@ -16,7 +17,7 @@ import {
 } from './types.js';
 
 export type GeminiModelId = 'gemini-4-hydrogen' | 'gemini-helium' | 'gemini-3.5-flash-lite';
-export type GeminiThinkingLevel = 'minimal' | 'low' | 'medium' | 'high' | 'xhigh';
+export type AutoRouteTierLabel = 'OXYGEN' | 'IRON' | 'SILVER' | 'RADON';
 
 export interface GeminiCandidatePlan {
   model: GeminiModelId;
@@ -24,9 +25,32 @@ export interface GeminiCandidatePlan {
   timeoutMs: number;
 }
 
+export type GeminiThinkingLevel = 'minimal' | 'low' | 'medium' | 'high' | 'xhigh';
+
 let cachedClient: GoogleGenAI | null = null;
 let cachedApiKey = '';
-const geminiCooldowns = new Map<GeminiModelId, number>();
+const geminiCooldowns = new Map<string, number>();
+
+export function getConfiguredTierModels(): {
+  oxygen: string;
+  iron: string;
+  silver: string;
+  radon: string;
+  radonBackup: string;
+} {
+  return {
+    oxygen: process.env.OXYGEN_MODEL?.trim() || 'gemini-3.5-flash-lite',
+    iron: process.env.IRON_MODEL?.trim() || 'gemini-helium',
+    silver: process.env.SILVER_MODEL?.trim() || 'deepseek-chat',
+    radon: process.env.RADON_MODEL?.trim() || 'gemma-4-31b-it',
+    radonBackup: process.env.RADON_BACKUP_MODEL?.trim() || 'grok-4',
+  };
+}
+
+export function isGeminiEndpointModelName(model: string): boolean {
+  const lower = (model || '').trim().toLowerCase();
+  return lower.startsWith('gemini-') || lower.startsWith('gemma-');
+}
 
 function getGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY?.trim() || '';
@@ -49,7 +73,7 @@ export function isGeminiFallbackConfigured(): boolean {
   return Boolean(process.env.GEMINI_API_KEY?.trim());
 }
 
-export function isGeminiModelOnCooldown(model: GeminiModelId): boolean {
+export function isGeminiModelOnCooldown(model: string): boolean {
   const until = geminiCooldowns.get(model);
   if (!until) return false;
   if (Date.now() >= until) {
@@ -59,15 +83,19 @@ export function isGeminiModelOnCooldown(model: GeminiModelId): boolean {
   return true;
 }
 
-export function recordGeminiModelError(model: GeminiModelId, status?: number): void {
+export function recordGeminiModelError(model: string, status?: number): void {
   const now = Date.now();
   if (status === 429) {
-    geminiCooldowns.set(model, now + 45_000);
+    geminiCooldowns.set(model, now + 60_000);
   } else if (status === 400 || status === 404) {
     geminiCooldowns.set(model, now + 180_000);
   } else if (status && status >= 500) {
-    geminiCooldowns.set(model, now + 15_000);
+    geminiCooldowns.set(model, now + 20_000);
   }
+}
+
+export function clearGeminiModelCooldown(model: string): void {
+  geminiCooldowns.delete(model);
 }
 
 export function resetGeminiCooldownsForTesting(): void {
@@ -172,6 +200,283 @@ async function withTimeoutAbort<T>(promise: Promise<T>, signal: AbortSignal): Pr
   });
 }
 
+function buildConversationPayload(
+  messages: ProviderMessage[],
+  images?: ProviderInlineImage[],
+  inlineSystemInstruction?: string
+) {
+  const systemMsgs = messages
+    .filter((m) => m.role === 'system' && m.content.trim())
+    .map((m) => m.content.trim());
+  const systemInstruction = systemMsgs.join('\n\n') || undefined;
+
+  const nonSystem = messages.filter((m) => m.role !== 'system' && m.content.trim());
+  const transcriptParts: string[] = [];
+  if (nonSystem.length > 1) {
+    for (const msg of nonSystem.slice(0, -1)) {
+      transcriptParts.push(
+        `${msg.role === 'assistant' ? 'Tami' : 'Người dùng'}: ${msg.content.trim()}`
+      );
+    }
+  }
+  const latestUserText =
+    nonSystem[nonSystem.length - 1]?.content?.trim() || 'Hãy hỗ trợ yêu cầu của tôi.';
+  const promptBody =
+    transcriptParts.length > 0
+      ? `Lịch sử trò chuyện gần đây:\n${transcriptParts.join('\n\n')}\n\nYêu cầu hiện tại của người dùng:\n${latestUserText}`
+      : latestUserText;
+
+  const combinedPrompt = inlineSystemInstruction
+    ? `${inlineSystemInstruction}\n\n---\n\n${promptBody}`
+    : promptBody;
+
+  const hasImages = Boolean(images && images.length > 0);
+  const inputPayload: any = hasImages
+    ? [
+        ...images!.slice(0, 4).map((img) => ({
+          type: 'image' as const,
+          mime_type: img.mimeType || 'image/jpeg',
+          data: img.base64,
+        })),
+        {
+          type: 'text' as const,
+          text: combinedPrompt,
+        },
+      ]
+    : combinedPrompt;
+
+  return { systemInstruction, inputPayload, hasImages };
+}
+
+async function runSingleGeminiModel(
+  ai: GoogleGenAI,
+  params: {
+    model: string;
+    thinkingLevel?: GeminiThinkingLevel;
+    messages: ProviderMessage[];
+    images?: ProviderInlineImage[];
+    stream?: boolean;
+    onDelta?: (chunk: string) => void;
+    signal: AbortSignal;
+    startMs: number;
+  }
+): Promise<{
+  provider: 'gemini';
+  model: string;
+  text: string;
+  latencyMs: number;
+}> {
+  const isGemma = params.model.trim().toLowerCase().startsWith('gemma-');
+  const { systemInstruction, inputPayload } = buildConversationPayload(params.messages, params.images);
+
+  const attemptCall = async (useGenerationConfig: boolean, inlineSystem: boolean) => {
+    const payload = inlineSystem
+      ? buildConversationPayload(params.messages, params.images, systemInstruction).inputPayload
+      : inputPayload;
+    const reqArgs: Record<string, any> = {
+      model: params.model,
+      input: payload,
+      store: false,
+    };
+    if (!inlineSystem && systemInstruction) {
+      reqArgs.system_instruction = systemInstruction;
+    }
+    if (useGenerationConfig && params.thinkingLevel && !isGemma) {
+      reqArgs.generation_config = { thinking_level: params.thinkingLevel };
+    }
+
+    if (params.stream && params.onDelta) {
+      const stream = await withTimeoutAbort(
+        ai.interactions.create({ ...reqArgs, stream: true } as any),
+        params.signal
+      );
+
+      let fullText = '';
+      for await (const event of stream as unknown as AsyncIterable<any>) {
+        if (params.signal.aborted) break;
+        if (
+          event?.event_type === 'step.delta' &&
+          event?.delta?.type === 'text' &&
+          typeof event.delta.text === 'string' &&
+          event.delta.text
+        ) {
+          const safeChunk = sanitizeStreamChunk(event.delta.text);
+          if (safeChunk) {
+            fullText += safeChunk;
+            params.onDelta(safeChunk);
+          }
+        }
+      }
+
+      const cleaned = sanitizeTamiIdentity(fullText) || fullText.trim();
+      if (cleaned) {
+        clearGeminiModelCooldown(params.model);
+        return {
+          provider: 'gemini' as const,
+          model: params.model,
+          text: cleaned,
+          latencyMs: Date.now() - params.startMs,
+        };
+      }
+      throw new Error('EMPTY_STREAM_RESPONSE');
+    }
+
+    const interaction = await withTimeoutAbort(
+      ai.interactions.create(reqArgs as any),
+      params.signal
+    );
+    const rawText = String((interaction as any)?.output_text || '').trim();
+    const cleaned = sanitizeTamiIdentity(rawText) || rawText;
+    if (!cleaned) {
+      throw new Error('EMPTY_RESPONSE');
+    }
+    if (params.stream && params.onDelta) {
+      params.onDelta(cleaned);
+    }
+    clearGeminiModelCooldown(params.model);
+    return {
+      provider: 'gemini' as const,
+      model: params.model,
+      text: cleaned,
+      latencyMs: Date.now() - params.startMs,
+    };
+  };
+
+  try {
+    return await attemptCall(!isGemma, false);
+  } catch (err: any) {
+    const status = Number(err?.status || err?.statusCode);
+    const msg = String(err?.message || '').toLowerCase();
+    // Gemma or certain models may reject system_instruction or thinking_level with HTTP 400
+    if (
+      status === 400 &&
+      (msg.includes('thinking') || msg.includes('system_instruction') || msg.includes('developer instruction'))
+    ) {
+      return await attemptCall(false, true);
+    }
+    throw err;
+  }
+}
+
+export async function callGeminiSpecificModel(params: {
+  model: string;
+  messages: ProviderMessage[];
+  images?: ProviderInlineImage[];
+  reasoningLevel?: TamiAiReasoningLevel;
+  timeoutMs?: number;
+  stream?: boolean;
+  onDelta?: (chunk: string) => void;
+  signal?: AbortSignal;
+}): Promise<{
+  provider: 'gemini';
+  model: string;
+  text: string;
+  latencyMs: number;
+}> {
+  const ai = getGeminiClient();
+  if (!ai) {
+    throw new AiProviderError({
+      provider: 'gemini',
+      model: params.model,
+      status: 503,
+      retryable: false,
+      code: 'GEMINI_NOT_CONFIGURED',
+      message: 'Thiếu GEMINI_API_KEY.',
+    });
+  }
+
+  const startMs = Date.now();
+  const isGemma = params.model.trim().toLowerCase().startsWith('gemma-');
+  const thinkingLevel: GeminiThinkingLevel | undefined = isGemma
+    ? undefined
+    : params.model.includes('3.5-flash-lite')
+      ? resolveGeminiThinkingLevel('gemini-3.5-flash-lite', params.reasoningLevel || 'medium')
+      : params.model.includes('4-hydrogen')
+        ? resolveGeminiThinkingLevel('gemini-4-hydrogen', params.reasoningLevel || 'medium')
+        : resolveGeminiThinkingLevel('gemini-helium', params.reasoningLevel || 'medium');
+
+  const defaultTimeout = isGemma
+    ? 24_000
+    : params.reasoningLevel === 'ultra' || params.reasoningLevel === 'very_high'
+      ? 24_000
+      : 16_000;
+
+  const { signal, cleanup } = createCombinedAbortSignal(
+    params.timeoutMs ?? defaultTimeout,
+    params.signal
+  );
+
+  try {
+    return await runSingleGeminiModel(ai, {
+      model: params.model,
+      thinkingLevel,
+      messages: params.messages,
+      images: params.images,
+      stream: params.stream,
+      onDelta: params.onDelta,
+      signal,
+      startMs,
+    });
+  } catch (err: any) {
+    const status = Number(err?.status || err?.statusCode) || 502;
+    recordGeminiModelError(params.model, status);
+    throw new AiProviderError({
+      provider: 'gemini',
+      model: params.model,
+      status,
+      retryable: true,
+      message: err?.message || `Model ${params.model} failed.`,
+    });
+  } finally {
+    cleanup();
+  }
+}
+
+export async function classifyPromptWithAutoRouter(params: {
+  prompt: string;
+  hasImages: boolean;
+  hasDocuments: boolean;
+  signal?: AbortSignal;
+}): Promise<AutoRouteTierLabel | null> {
+  const ai = getGeminiClient();
+  if (!ai) return null;
+
+  const configuredOxygen = getConfiguredTierModels().oxygen;
+  const routerModel = isGeminiEndpointModelName(configuredOxygen) && !configuredOxygen.toLowerCase().startsWith('gemma-')
+    ? configuredOxygen
+    : 'gemini-3.5-flash-lite';
+
+  const { signal, cleanup } = createCombinedAbortSignal(2800, params.signal);
+  try {
+    const inputSummary = [
+      params.hasImages ? '[Người dùng có đính kèm hình ảnh]' : '',
+      params.hasDocuments ? '[Người dùng có đính kèm tài liệu]' : '',
+      params.prompt.trim().slice(0, 1200),
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const interaction = await withTimeoutAbort(
+      ai.interactions.create({
+        model: routerModel,
+        input: inputSummary || 'Xin chào',
+        system_instruction: TAMI_AUTO_ROUTER_PROMPT,
+        generation_config: { thinking_level: 'minimal' },
+        store: false,
+      } as any),
+      signal
+    );
+
+    const raw = String((interaction as any)?.output_text || '').trim().toUpperCase();
+    const match = raw.match(/\b(OXYGEN|IRON|SILVER|RADON)\b/);
+    return match ? (match[1] as AutoRouteTierLabel) : null;
+  } catch {
+    return null;
+  } finally {
+    cleanup();
+  }
+}
+
 export async function callGeminiSmartChat(params: {
   messages: ProviderMessage[];
   images?: ProviderInlineImage[];
@@ -193,7 +498,7 @@ export async function callGeminiSmartChat(params: {
   const ai = getGeminiClient();
   if (!ai) {
     throw new AiProviderError({
-      provider: 'openrouter',
+      provider: 'gemini',
       model: 'gemini-helium',
       status: 503,
       retryable: false,
@@ -203,42 +508,7 @@ export async function callGeminiSmartChat(params: {
   }
 
   const startMs = Date.now();
-  const systemMsgs = params.messages
-    .filter((m) => m.role === 'system' && m.content.trim())
-    .map((m) => m.content.trim());
-  const systemInstruction = systemMsgs.join('\n\n') || undefined;
-
-  const nonSystem = params.messages.filter((m) => m.role !== 'system' && m.content.trim());
-  const transcriptParts: string[] = [];
-  if (nonSystem.length > 1) {
-    for (const msg of nonSystem.slice(0, -1)) {
-      transcriptParts.push(
-        `${msg.role === 'assistant' ? 'Tami AI' : 'Người dùng'}: ${msg.content.trim()}`
-      );
-    }
-  }
-  const latestUserText =
-    nonSystem[nonSystem.length - 1]?.content?.trim() || 'Hãy hỗ trợ yêu cầu của tôi.';
-  const combinedPrompt =
-    transcriptParts.length > 0
-      ? `Lịch sử trò chuyện gần đây:\n${transcriptParts.join('\n\n')}\n\nYêu cầu hiện tại của người dùng:\n${latestUserText}`
-      : latestUserText;
-
   const hasImages = Boolean(params.images && params.images.length > 0);
-  const inputPayload: any = hasImages
-    ? [
-        ...params.images!.slice(0, 4).map((img) => ({
-          type: 'image' as const,
-          mime_type: img.mimeType || 'image/jpeg',
-          data: img.base64,
-        })),
-        {
-          type: 'text' as const,
-          text: combinedPrompt,
-        },
-      ]
-    : combinedPrompt;
-
   const plan = resolveGeminiExecutionPlan({
     mode: params.mode,
     reasoningLevel: params.reasoningLevel,
@@ -262,80 +532,21 @@ export async function callGeminiSmartChat(params: {
     let emittedAnyDelta = false;
 
     try {
-      const generationConfig = {
-        thinking_level: step.thinkingLevel,
-      };
-
-      if (params.stream && params.onDelta) {
-        const stream = await withTimeoutAbort(
-          ai.interactions.create({
-            model: step.model,
-            input: inputPayload,
-            ...(systemInstruction ? { system_instruction: systemInstruction } : {}),
-            generation_config: generationConfig,
-            stream: true,
-            store: false,
-          }),
-          signal
-        );
-
-        let fullText = '';
-        for await (const event of stream as AsyncIterable<any>) {
-          if (signal.aborted) break;
-          if (
-            event?.event_type === 'step.delta' &&
-            event?.delta?.type === 'text' &&
-            typeof event.delta.text === 'string' &&
-            event.delta.text
-          ) {
-            const safeChunk = sanitizeStreamChunk(event.delta.text);
-            if (safeChunk) {
+      return await runSingleGeminiModel(ai, {
+        model: step.model,
+        thinkingLevel: step.thinkingLevel,
+        messages: params.messages,
+        images: params.images,
+        stream: params.stream,
+        onDelta: params.onDelta
+          ? (chunk) => {
               emittedAnyDelta = true;
-              fullText += safeChunk;
-              params.onDelta(safeChunk);
+              params.onDelta!(chunk);
             }
-          }
-        }
-
-        const cleaned = sanitizeTamiIdentity(fullText) || fullText.trim();
-        if (cleaned) {
-          return {
-            provider: 'gemini',
-            model: step.model,
-            text: cleaned,
-            latencyMs: Date.now() - startMs,
-          };
-        }
-      }
-
-      if (signal.aborted) {
-        throw signal.reason instanceof Error ? signal.reason : new Error('TIMEOUT');
-      }
-
-      const interaction = await withTimeoutAbort(
-        ai.interactions.create({
-          model: step.model,
-          input: inputPayload,
-          ...(systemInstruction ? { system_instruction: systemInstruction } : {}),
-          generation_config: generationConfig,
-          store: false,
-        }),
-        signal
-      );
-
-      const rawText = String(interaction?.output_text || '').trim();
-      const cleaned = sanitizeTamiIdentity(rawText) || rawText;
-      if (cleaned) {
-        if (params.stream && params.onDelta && !emittedAnyDelta) {
-          params.onDelta(cleaned);
-        }
-        return {
-          provider: 'gemini',
-          model: step.model,
-          text: cleaned,
-          latencyMs: Date.now() - startMs,
-        };
-      }
+          : undefined,
+        signal,
+        startMs,
+      });
     } catch (err: any) {
       lastErr = err;
       const status = Number(err?.status || err?.statusCode) || 502;
@@ -349,7 +560,7 @@ export async function callGeminiSmartChat(params: {
   }
 
   throw new AiProviderError({
-    provider: 'openrouter',
+    provider: 'gemini',
     model: plan[0]?.model || 'gemini-helium',
     status: Number((lastErr as any)?.status || (lastErr as any)?.statusCode) || 502,
     retryable: true,

@@ -1,13 +1,14 @@
 import {
   getReasoningApiParams,
   type TamiAiDifficulty,
+  type TamiAiEngineProviderId,
   type TamiAiModeId,
   type TamiAiProviderId,
   type TamiAiReasoningLevel,
   type TamiAiSelectableModeId,
   type TamiAiTaskCategory,
 } from '../../shared/tamiAiConfig.js';
-import { buildTamiBestFriendPersonaPrompt } from '../../shared/tamiPersona.js';
+import { buildTamiSystemInstruction } from '../../shared/tamiPersona.js';
 import {
   getProviderTrafficPenalty,
   getResolvedProviderSecrets,
@@ -28,8 +29,26 @@ import {
   DEFAULT_VIETTEL_AI_MODEL,
 } from './providers/viettelai.js';
 import {
+  callDeepSeekChat,
+  getConfiguredDeepSeekModel,
+  isDeepSeekConfigured,
+  isDeepSeekModelOnCooldown,
+} from './providers/deepseek.js';
+import {
+  callXaiGrokChat,
+  getConfiguredXaiBackupModel,
+  isXaiGrokConfigured,
+  isXaiGrokOnCooldown,
+} from './providers/xaiGrok.js';
+import {
   callGeminiSmartChat,
+  callGeminiSpecificModel,
+  classifyPromptWithAutoRouter,
+  getConfiguredTierModels,
+  isGeminiEndpointModelName,
   isGeminiFallbackConfigured,
+  isGeminiModelOnCooldown,
+  type AutoRouteTierLabel,
 } from './providers/geminiFallback.js';
 import {
   AiProviderError,
@@ -74,7 +93,7 @@ export interface SmartRouteExecutionResult {
   ok: true;
   text: string;
   imageUrl?: string;
-  providerUsed: TamiAiProviderId | 'gemini';
+  providerUsed: TamiAiEngineProviderId;
   modelUsed: string;
   category: TamiAiTaskCategory;
   difficulty: TamiAiDifficulty;
@@ -88,7 +107,7 @@ export interface SmartRouteFailureResult {
   code: 'NO_PROVIDER_CONFIGURED' | 'ALL_PROVIDERS_FAILED' | 'UNSUPPORTED_CAPABILITY';
   message: string;
   attempts: Array<{
-    provider: TamiAiProviderId;
+    provider: TamiAiEngineProviderId;
     model: string;
     error: string;
     status: number;
@@ -265,6 +284,19 @@ export function classifyAiTask(params: {
   };
 }
 
+export function mapAutoLabelToModeId(label: AutoRouteTierLabel): TamiAiModeId {
+  switch (label) {
+    case 'OXYGEN':
+      return 'hydrogen';
+    case 'IRON':
+      return 'helium';
+    case 'SILVER':
+      return 'carbon';
+    case 'RADON':
+      return 'neon';
+  }
+}
+
 export function resolveAutoOrchestratedMode(
   classification: TaskClassification,
   prompt: string,
@@ -307,59 +339,24 @@ export function resolveAutoOrchestratedMode(
   return 'hydrogen';
 }
 
-function getReasoningInstruction(reasoningLevel: TamiAiReasoningLevel): string {
-  switch (reasoningLevel) {
-    case 'low':
-      return 'Mức suy luận Thấp: Nhanh, gọn cho câu hỏi hằng ngày; trả lời trực diện, loại bỏ chữ thừa.';
-    case 'medium':
-      return 'Mức suy luận Trung bình: Cân bằng tốc độ và độ sâu; rõ ràng, có cấu trúc hợp lý.';
-    case 'high':
-      return 'Mức suy luận Cao: Phân tích kỹ, lập trình và việc phức tạp; kiểm chứng logic và độ chính xác trước khi kết luận.';
-    case 'very_high':
-      return 'Mức suy luận Cực cao: Đa tầng, kiểm chứng kỹ trường hợp biên và tự rà soát lỗ hổng logic.';
-    case 'ultra':
-      return 'Mức suy luận Ultra: Tư duy tối đa cho bài toán khó; phân tích kỹ lưỡng, giải pháp hoàn chỉnh.';
-    default:
-      return 'Mức suy luận Trung bình: Cân bằng tốc độ và độ sâu; rõ ràng, có cấu trúc hợp lý.';
-  }
-}
-
-function buildSystemPrompt(
+export function buildSystemPrompt(
   mode: TamiAiModeId,
   classification: TaskClassification,
   reasoningLevel: TamiAiReasoningLevel,
   suffix?: string
 ): string {
-  const baseIdentity =
-    `${buildTamiBestFriendPersonaPrompt({ includeExamples: true })}\n\nKhi cần trình bày nội dung kỹ thuật, tài liệu hoặc danh sách dài thì dùng Markdown gọn gàng (code block có tên ngôn ngữ, ý chính rõ ràng).`;
-
-  const modeRules: Record<TamiAiModeId, string> = {
-    hydrogen:
-      'Chế độ Oxygen 6.1: Phản hồi nhanh, gọn nhẹ, súc tích và chính xác ngay từ câu đầu tiên.',
-    helium:
-      'Chế độ Iron 6.5: Trợ giúp hằng ngày mạch lạc, xử lý tốt viết lách, dịch thuật, học tập và tóm tắt tài liệu.',
-    neon:
-      'Chế độ Radon 8.0: Kỹ sư phần mềm & xử lý việc phức tạp. Khi viết hoặc sửa code: chẩn đoán đúng nguyên nhân gốc, viết code sạch chạy được ngay, xử lý edge case.',
-    carbon:
-      'Chế độ Silver 6.7: Phân tích sâu hơn. Đánh giá đa góc nhìn, chỉ rõ giả định, trade-off kỹ thuật và rủi ro ẩn một cách rõ ràng.',
-    titanium:
-      'Chế độ Radon 8.0 (Bảo mật): Rà soát OWASP Top 10, mã nguồn, log và hardening phòng thủ hợp pháp. Chỉ rõ mức độ rủi ro, bằng chứng/vị trí, bước khắc phục và checklist kiểm chứng. Từ chối hướng dẫn tấn công trái phép.',
-  };
-
   const categoryExtra =
     classification.category === 'document'
       ? 'Khi đọc tài liệu đính kèm, trích dẫn đúng nguồn tài liệu và tuyệt đối không suy diễn dữ kiện không có trong tệp.'
       : '';
+  const combinedExtra = [categoryExtra, suffix?.trim() || ''].filter(Boolean).join('\n\n') || undefined;
 
-  return [
-    baseIdentity,
-    modeRules[mode],
-    getReasoningInstruction(reasoningLevel),
-    categoryExtra,
-    suffix?.trim() || '',
-  ]
-    .filter(Boolean)
-    .join('\n\n');
+  return buildTamiSystemInstruction({
+    mode,
+    reasoningLevel,
+    includeTimeContext: true,
+    extraSuffix: combinedExtra,
+  });
 }
 
 function isProviderConfigured(secrets: ProviderSecretConfig, provider: TamiAiProviderId): boolean {
@@ -614,14 +611,14 @@ async function invokeSingleCandidate(
 interface RunnerSpec {
   id: string;
   label: string;
-  providerLogId: TamiAiProviderId;
+  providerLogId: TamiAiEngineProviderId;
   modelLogId: string;
-  isGemini?: boolean;
+  isExternalEngine?: boolean;
   execute: (
     signal: AbortSignal,
     onDelta: ((chunk: string) => void) | undefined
   ) => Promise<{
-    providerUsed: TamiAiProviderId | 'gemini';
+    providerUsed: TamiAiEngineProviderId;
     modelUsed: string;
     text: string;
     latencyMs: number;
@@ -645,7 +642,7 @@ async function executeWithHedgedRace(params: {
 }): Promise<
   | {
       ok: true;
-      providerUsed: TamiAiProviderId | 'gemini';
+      providerUsed: TamiAiEngineProviderId;
       modelUsed: string;
       text: string;
       latencyMs: number;
@@ -667,15 +664,15 @@ async function executeWithHedgedRace(params: {
             }
           : undefined
       );
-      if (!params.primary.isGemini) {
-        recordProviderCallSuccess(params.primary.providerLogId, params.primary.modelLogId, res.latencyMs);
+      if (!params.primary.isExternalEngine) {
+        recordProviderCallSuccess(params.primary.providerLogId as TamiAiProviderId, params.primary.modelLogId, res.latencyMs);
       }
       return { ok: true, ...res };
     } catch (err: any) {
       const status = typeof err?.status === 'number' ? err.status : 502;
       const msg = err?.message || 'PROVIDER_CALL_FAILED';
-      if (!params.primary.isGemini) {
-        recordProviderCallError(params.primary.providerLogId, params.primary.modelLogId, msg, status);
+      if (!params.primary.isExternalEngine) {
+        recordProviderCallError(params.primary.providerLogId as TamiAiProviderId, params.primary.modelLogId, msg, status);
       }
       params.attempts.push({
         provider: params.primary.providerLogId,
@@ -767,8 +764,8 @@ async function executeWithHedgedRace(params: {
           controllers.forEach((c, idx) => {
             if (idx !== index) c.abort(new Error('HEDGE_LOST'));
           });
-          if (!spec.isGemini) {
-            recordProviderCallSuccess(spec.providerLogId, spec.modelLogId, res.latencyMs);
+          if (!spec.isExternalEngine) {
+            recordProviderCallSuccess(spec.providerLogId as TamiAiProviderId, spec.modelLogId, res.latencyMs);
           }
           cleanup();
           resolve({ ok: true, ...res });
@@ -783,8 +780,8 @@ async function executeWithHedgedRace(params: {
           if (!wasAbortedByLoss) {
             const status = typeof err?.status === 'number' ? err.status : 502;
             const msg = err?.message || 'PROVIDER_CALL_FAILED';
-            if (!spec.isGemini) {
-              recordProviderCallError(spec.providerLogId, spec.modelLogId, msg, status);
+            if (!spec.isExternalEngine) {
+              recordProviderCallError(spec.providerLogId as TamiAiProviderId, spec.modelLogId, msg, status);
             }
             params.attempts.push({
               provider: spec.providerLogId,
@@ -840,12 +837,16 @@ export async function executeSmartAiRoute(
   const startMs = Date.now();
   const secrets = await getResolvedProviderSecrets();
   const hasGeminiFallback = isGeminiFallbackConfigured();
+  const hasDeepSeek = isDeepSeekConfigured();
+  const hasXaiGrok = isXaiGrokConfigured();
   const hasAnyProvider =
+    hasGeminiFallback ||
+    hasDeepSeek ||
+    hasXaiGrok ||
     isProviderConfigured(secrets, 'cloudflare') ||
     isProviderConfigured(secrets, 'openrouter') ||
     isProviderConfigured(secrets, 'groq') ||
-    isProviderConfigured(secrets, 'viettelai') ||
-    hasGeminiFallback;
+    isProviderConfigured(secrets, 'viettelai');
 
   if (!hasAnyProvider) {
     return {
@@ -992,13 +993,28 @@ export async function executeSmartAiRoute(
   }
 
   const reasoningLevel: TamiAiReasoningLevel = params.reasoningLevel || 'medium';
-  const effectiveMode: TamiAiModeId =
-    params.mode === 'auto'
-      ? resolveAutoOrchestratedMode(classification, params.prompt, reasoningLevel)
-      : params.mode;
+  const hasImages = Boolean(params.images && params.images.length > 0);
+  const hasDocuments = Boolean(params.documentContext && params.documentContext.trim());
+
+  let effectiveMode: TamiAiModeId;
+  if (params.mode === 'auto') {
+    params.onStatus?.('Đang phân loại yêu cầu...');
+    const apiLabel = await classifyPromptWithAutoRouter({
+      prompt: params.prompt,
+      hasImages,
+      hasDocuments,
+      signal: params.signal,
+    }).catch(() => null);
+    effectiveMode = apiLabel
+      ? mapAutoLabelToModeId(apiLabel)
+      : resolveAutoOrchestratedMode(classification, params.prompt, reasoningLevel);
+  } else {
+    effectiveMode = params.mode;
+  }
 
   const candidates = buildCandidateChain(effectiveMode, classification, secrets);
-  if (candidates.length === 0 && !hasGeminiFallback) {
+
+  if (candidates.length === 0 && !hasGeminiFallback && !hasDeepSeek && !hasXaiGrok) {
     return {
       ok: false,
       code: 'UNSUPPORTED_CAPABILITY',
@@ -1118,12 +1134,91 @@ export async function executeSmartAiRoute(
     },
   });
 
-  const makeGeminiRunner = (preferFast: boolean): RunnerSpec => ({
+  const makeGeminiDirectRunner = (modelName: string): RunnerSpec => ({
+    id: `gemini:${modelName}`,
+    label: modelName,
+    providerLogId: 'gemini',
+    modelLogId: modelName,
+    isExternalEngine: true,
+    execute: async (signal, onDelta) => {
+      const res = await callGeminiSpecificModel({
+        model: modelName,
+        messages,
+        images: params.images,
+        reasoningLevel,
+        stream: Boolean(params.stream && onDelta),
+        onDelta,
+        signal,
+      });
+      const shielded = sanitizeTamiIdentity(res.text) || res.text;
+      return {
+        providerUsed: 'gemini',
+        modelUsed: res.model,
+        text: shielded,
+        latencyMs: res.latencyMs,
+      };
+    },
+  });
+
+  const makeDeepSeekRunner = (modelName: string): RunnerSpec => ({
+    id: `deepseek:${modelName}`,
+    label: modelName,
+    providerLogId: 'deepseek',
+    modelLogId: modelName,
+    isExternalEngine: true,
+    execute: async (signal, onDelta) => {
+      const res = await callDeepSeekChat({
+        model: modelName,
+        messages,
+        maxTokens,
+        temperature,
+        stream: Boolean(params.stream && onDelta),
+        onDelta,
+        signal,
+      });
+      const shielded = sanitizeTamiIdentity(res.text) || res.text;
+      return {
+        providerUsed: 'deepseek',
+        modelUsed: res.model,
+        text: shielded,
+        latencyMs: res.latencyMs,
+      };
+    },
+  });
+
+  const makeXaiGrokRunner = (modelName: string): RunnerSpec => ({
+    id: `xai:${modelName}`,
+    label: modelName,
+    providerLogId: 'xai',
+    modelLogId: modelName,
+    isExternalEngine: true,
+    execute: async (signal, onDelta) => {
+      const res = await callXaiGrokChat({
+        model: modelName,
+        messages,
+        images: params.images,
+        maxTokens,
+        temperature,
+        stream: Boolean(params.stream && onDelta),
+        onDelta,
+        signal,
+      });
+      const shielded = sanitizeTamiIdentity(res.text) || res.text;
+      return {
+        providerUsed: 'xai',
+        modelUsed: res.model,
+        text: shielded,
+        latencyMs: res.latencyMs,
+      };
+    },
+  });
+
+  const makeGeminiSmartRunner = (preferFast: boolean): RunnerSpec => ({
     id: 'gemini:smart',
-    label: 'gemini-4',
-    providerLogId: 'openrouter',
+    label: 'gemini-smart',
+    providerLogId: 'gemini',
     modelLogId: preferFast ? 'gemini-helium' : 'gemini-4-hydrogen',
-    isGemini: true,
+    isExternalEngine: true,
     execute: async (signal, onDelta) => {
       const gemResult = await callGeminiSmartChat({
         messages,
@@ -1147,45 +1242,82 @@ export async function executeSmartAiRoute(
     },
   });
 
-  // Decide whether Gemini 4 should lead directly or act as ultra-fast hedged backup
-  const primaryCandidate = candidates[0];
-  const shouldLeadWithGeminiPower =
-    hasGeminiFallback &&
-    (classification.requiresVision ||
-      (effectiveMode === 'carbon' || effectiveMode === 'titanium' || reasoningLevel === 'ultra' || reasoningLevel === 'max') ||
-      (effectiveMode === 'neon' && primaryCandidate?.provider !== 'viettelai') ||
-      !primaryCandidate ||
-      primaryCandidate.provider === 'openrouter');
+  // 1. Build prioritized env-configured primary runners per Tami model tier
+  const envModels = getConfiguredTierModels();
+  const primaryEngineQueue: RunnerSpec[] = [];
+
+  if (effectiveMode === 'neon' || effectiveMode === 'titanium') {
+    // RADON 8.0: Bidirectional failover between Gemma 4 (RADON_MODEL) & Grok (RADON_BACKUP_MODEL)
+    const radonPrimary = envModels.radon;
+    const radonBackup = getConfiguredXaiBackupModel();
+    const gemmaReady = hasGeminiFallback && isGeminiEndpointModelName(radonPrimary);
+    const grokReady = hasXaiGrok;
+    const gemmaCooled = gemmaReady && isGeminiModelOnCooldown(radonPrimary);
+    const grokCooled = grokReady && isXaiGrokOnCooldown(radonBackup);
+
+    if (gemmaReady && grokReady) {
+      if (gemmaCooled && !grokCooled) {
+        // Primary hit cooldown/quota -> lead with Grok first, Gemma second
+        primaryEngineQueue.push(makeXaiGrokRunner(radonBackup));
+        primaryEngineQueue.push(makeGeminiDirectRunner(radonPrimary));
+      } else {
+        // Lead with Gemma 4 first, Grok second (immediate bidirectional failover)
+        primaryEngineQueue.push(makeGeminiDirectRunner(radonPrimary));
+        primaryEngineQueue.push(makeXaiGrokRunner(radonBackup));
+      }
+    } else if (gemmaReady) {
+      primaryEngineQueue.push(makeGeminiDirectRunner(radonPrimary));
+    } else if (grokReady) {
+      primaryEngineQueue.push(makeXaiGrokRunner(radonBackup));
+    }
+  } else if (effectiveMode === 'carbon') {
+    // SILVER 6.7: DeepSeek primary
+    const silverModel = getConfiguredDeepSeekModel();
+    if (hasDeepSeek && !isDeepSeekModelOnCooldown(silverModel)) {
+      primaryEngineQueue.push(makeDeepSeekRunner(silverModel));
+    }
+    if (hasGeminiFallback) {
+      primaryEngineQueue.push(makeGeminiSmartRunner(false));
+    }
+    if (hasDeepSeek && isDeepSeekModelOnCooldown(silverModel)) {
+      primaryEngineQueue.push(makeDeepSeekRunner(silverModel));
+    }
+  } else if (effectiveMode === 'helium') {
+    // IRON 6.5: Env IRON_MODEL primary
+    if (hasGeminiFallback && isGeminiEndpointModelName(envModels.iron)) {
+      primaryEngineQueue.push(makeGeminiDirectRunner(envModels.iron));
+    }
+  } else {
+    // OXYGEN 6.1: Env OXYGEN_MODEL primary
+    if (hasGeminiFallback && isGeminiEndpointModelName(envModels.oxygen)) {
+      primaryEngineQueue.push(makeGeminiDirectRunner(envModels.oxygen));
+    }
+  }
 
   const triedIds = new Set<string>();
-  let geminiAlreadyAttempted = false;
+  let geminiSmartAttempted = false;
 
-  if (shouldLeadWithGeminiPower) {
-    const preferFastGemini =
-      !classification.requiresVision &&
-      (effectiveMode === 'hydrogen' ||
-        (effectiveMode === 'helium' &&
-          classification.difficulty !== 'advanced' &&
-          classification.difficulty !== 'extreme' &&
-          reasoningLevel !== 'high' &&
-          reasoningLevel !== 'very_high' &&
-          reasoningLevel !== 'max' &&
-          reasoningLevel !== 'ultra'));
-    const geminiRunner = makeGeminiRunner(preferFastGemini);
-    const hedgeCandidate = candidates.find((c) => !isModelOnCooldown(c.provider, c.model)) || candidates[0];
-    if (hedgeCandidate) triedIds.add(`${hedgeCandidate.provider}:${hedgeCandidate.model}`);
-    geminiAlreadyAttempted = true;
+  if (primaryEngineQueue.length > 0) {
+    const leadRunner = primaryEngineQueue[0];
+    const secondRunner =
+      primaryEngineQueue[1] ||
+      (candidates[0] && !isModelOnCooldown(candidates[0].provider, candidates[0].model)
+        ? makeProviderRunner(candidates[0], baseReasoningEffort)
+        : undefined);
+
+    triedIds.add(leadRunner.id);
+    if (secondRunner) triedIds.add(secondRunner.id);
 
     const hedgeDelayMs =
-      reasoningLevel === 'none' || reasoningLevel === 'low' || effectiveMode === 'hydrogen'
+      effectiveMode === 'hydrogen' || reasoningLevel === 'low' || reasoningLevel === 'none'
         ? 1800
-        : classification.requiresVision || effectiveMode === 'carbon' || reasoningLevel === 'ultra'
+        : effectiveMode === 'neon' || effectiveMode === 'carbon'
           ? 2800
           : 2400;
 
     const race = await executeWithHedgedRace({
-      primary: geminiRunner,
-      hedgeBackup: hedgeCandidate ? makeProviderRunner(hedgeCandidate, baseReasoningEffort) : undefined,
+      primary: leadRunner,
+      hedgeBackup: secondRunner,
       hedgeDelayMs,
       stream: Boolean(params.stream && params.onDelta),
       onDelta: params.onDelta,
@@ -1214,18 +1346,54 @@ export async function executeSmartAiRoute(
         attempts,
       };
     }
-  } else if (primaryCandidate) {
+
+    // Try any remaining primaryEngineQueue runners that were not part of the top pair
+    for (const extraRunner of primaryEngineQueue.slice(2)) {
+      if (triedIds.has(extraRunner.id) || params.signal?.aborted) continue;
+      triedIds.add(extraRunner.id);
+      const single = await executeWithHedgedRace({
+        primary: extraRunner,
+        hedgeDelayMs: 3000,
+        stream: Boolean(params.stream && params.onDelta),
+        onDelta: params.onDelta,
+        externalSignal: params.signal,
+        attempts,
+      });
+      if (single.ok) {
+        return {
+          ok: true,
+          text: single.text,
+          providerUsed: single.providerUsed,
+          modelUsed: single.modelUsed,
+          category: classification.category,
+          difficulty: classification.difficulty,
+          failoverCount: attempts.length,
+          synthesized: false,
+          latencyMs: Date.now() - startMs,
+        };
+      }
+      if (single.emittedWinnerId) {
+        return {
+          ok: false,
+          code: 'ALL_PROVIDERS_FAILED',
+          message: 'Kết nối phản hồi bị gián đoạn giữa chừng. Bạn vui lòng thử lại nhé.',
+          attempts,
+        };
+      }
+    }
+  } else if (candidates[0]) {
+    // No env-primary engine configured for this tier: start directly with legacy chain + Gemini smart fallback
+    const primaryCandidate = candidates[0];
     triedIds.add(`${primaryCandidate.provider}:${primaryCandidate.model}`);
-    // Pick a diverse backup runner (Gemini 4 if configured, else a different healthy provider)
     let backupRunner: RunnerSpec | undefined;
     if (hasGeminiFallback) {
-      geminiAlreadyAttempted = true;
+      geminiSmartAttempted = true;
       const preferFastGemini =
         effectiveMode === 'hydrogen' ||
         reasoningLevel === 'none' ||
         reasoningLevel === 'low' ||
         (effectiveMode === 'helium' && reasoningLevel === 'medium');
-      backupRunner = makeGeminiRunner(preferFastGemini);
+      backupRunner = makeGeminiSmartRunner(preferFastGemini);
     } else {
       const alt = candidates.find(
         (c) =>
@@ -1238,17 +1406,15 @@ export async function executeSmartAiRoute(
       }
     }
 
-    const hedgeDelayMs =
-      primaryCandidate.pinned && primaryCandidate.provider === 'viettelai'
-        ? 4200
-        : effectiveMode === 'hydrogen' || reasoningLevel === 'none' || reasoningLevel === 'low'
-          ? 1600
-          : 2600;
-
     const race = await executeWithHedgedRace({
       primary: makeProviderRunner(primaryCandidate, baseReasoningEffort),
       hedgeBackup: backupRunner,
-      hedgeDelayMs,
+      hedgeDelayMs:
+        primaryCandidate.pinned && primaryCandidate.provider === 'viettelai'
+          ? 4200
+          : effectiveMode === 'hydrogen' || reasoningLevel === 'none' || reasoningLevel === 'low'
+            ? 1600
+            : 2600,
       stream: Boolean(params.stream && params.onDelta),
       onDelta: params.onDelta,
       externalSignal: params.signal,
@@ -1368,7 +1534,7 @@ export async function executeSmartAiRoute(
   }
 
   // Final emergency Gemini fallback if not already attempted
-  if (hasGeminiFallback && !geminiAlreadyAttempted && !params.signal?.aborted) {
+  if (hasGeminiFallback && !geminiSmartAttempted && !params.signal?.aborted) {
     try {
       if (attempts.length > 0) {
         params.onStatus?.('Đang điều phối sang máy chủ dự phòng...');
@@ -1398,7 +1564,7 @@ export async function executeSmartAiRoute(
       };
     } catch (gemErr: any) {
       attempts.push({
-        provider: 'openrouter',
+        provider: 'gemini',
         model: 'gemini-emergency-fallback',
         error: gemErr?.message || 'GEMINI_FALLBACK_FAILED',
         status: Number(gemErr?.status) || 502,

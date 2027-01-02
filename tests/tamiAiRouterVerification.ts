@@ -193,7 +193,7 @@ async function run() {
   await test('Titanium RBAC strictly blocks regular users and allows admins', () => {
     assert.equal(
       TITANIUM_ADMIN_ONLY_MESSAGE,
-      'Tami AI Titanium chỉ dành cho quản trị viên hoặc gói Tami Business.'
+      'Chế độ Radon 8.0 (Bảo mật) chỉ dành cho quản trị viên hoặc gói Tami Business.'
     );
     assert.equal(isTitaniumAllowedForCaller('titanium', false), false);
     assert.equal(isTitaniumAllowedForCaller('titanium', true), true);
@@ -212,10 +212,10 @@ async function run() {
     assert.ok(clientSrc.includes("'Cũ hơn'"));
     assert.ok(
       clientSrc.includes(
-        "TITANIUM_ADMIN_ONLY_MESSAGE =\n  'Tami AI Titanium chỉ dành cho quản trị viên hoặc gói Tami Business.'"
+        "TITANIUM_ADMIN_ONLY_MESSAGE =\n  'Chế độ Radon 8.0 (Bảo mật) chỉ dành cho quản trị viên hoặc gói Tami Business.'"
       ) ||
         clientSrc.includes(
-          "TITANIUM_ADMIN_ONLY_MESSAGE = 'Tami AI Titanium chỉ dành cho quản trị viên hoặc gói Tami Business.'"
+          "TITANIUM_ADMIN_ONLY_MESSAGE = 'Chế độ Radon 8.0 (Bảo mật) chỉ dành cho quản trị viên hoặc gói Tami Business.'"
         )
     );
   });
@@ -247,7 +247,7 @@ async function run() {
     assert.equal(neonGenChain[0].model, 'VAI-1.3');
 
     const payload = buildViettelRequestBody(
-      { model: 'VAI-1.3', messages: [{ role: 'user', content: 'Hi' }], maxTokens: 2048 },
+      { model: 'VAI-1.3', messages: [{ role: 'user', content: 'Hi' }], maxTokens: 2048, reasoningEffort: 'high' },
       'VAI-1.3',
       true,
       true
@@ -262,7 +262,7 @@ async function run() {
     const shielded = sanitizeTamiIdentity(leaked);
     assert.ok(!shielded.includes('<think>'));
     assert.ok(!/viettel\s*ai|vai[-_\s]?1\.3|nemotron/i.test(shielded));
-    assert.ok(shielded.includes('Tami AI'));
+    assert.ok(shielded.includes('Tami'));
   });
 
   await test('Adaptive traffic router reroutes away from quota-exhausted (429) or degraded (400) models/providers', async () => {
@@ -357,20 +357,25 @@ async function run() {
     assert.equal(adminEnt.planId, 'business');
     assert.equal(adminEnt.unlimited, true);
     assert.deepEqual(adminEnt.unlockedModes, ['hydrogen', 'helium', 'neon', 'carbon', 'titanium']);
-    assert.equal(adminEnt.allowedReasoningLevels.length, 7);
+    assert.equal(adminEnt.allowedReasoningLevels.length, 5);
   });
 
-  await test('Reasoning level clamp restricts regular users to low/medium/high and unlocks 7 levels for admins', async () => {
-    const { clampReasoningLevel, TAMI_AI_ADMIN_REASONING_IDS } = await import(
-      '../lib/shared/tamiAiConfig.js'
-    );
+  await test('Reasoning level clamp supports all 5 Tami levels (Thấp -> Ultra) and defaults invalid inputs to medium', async () => {
+    const {
+      clampReasoningLevel,
+      TAMI_AI_ADMIN_REASONING_IDS,
+      TAMI_AI_REGULAR_REASONING_IDS,
+    } = await import('../lib/shared/tamiAiConfig.js');
 
-    assert.equal(clampReasoningLevel('ultra', false), 'high');
-    assert.equal(clampReasoningLevel('max', false), 'high');
-    assert.equal(clampReasoningLevel('very_high', false), 'high');
-    assert.equal(clampReasoningLevel('none', false), 'low');
+    assert.equal(clampReasoningLevel('ultra', false), 'ultra');
+    assert.equal(clampReasoningLevel('very_high', false), 'very_high');
+    assert.equal(clampReasoningLevel('high', false), 'high');
     assert.equal(clampReasoningLevel('medium', false), 'medium');
+    assert.equal(clampReasoningLevel('low', false), 'low');
+    assert.equal(clampReasoningLevel('max', false), 'medium');
+    assert.equal(clampReasoningLevel('none', false), 'medium');
 
+    assert.equal(TAMI_AI_REGULAR_REASONING_IDS.length, 5);
     for (const lvl of TAMI_AI_ADMIN_REASONING_IDS) {
       assert.equal(clampReasoningLevel(lvl, true), lvl);
     }
@@ -528,10 +533,10 @@ async function run() {
     assert.ok(!TAMI_AI_MODELS.openrouter.some((m) => m.model === 'liquid/lfm-3-1.7b:free'));
     assert.ok(TAMI_AI_MODELS.groq.some((m) => m.model === 'llama-3.3-70b-versatile'));
 
-    // Thinking level compatibility constraints
-    assert.equal(resolveGeminiThinkingLevel('gemini-4-hydrogen', 'none', 'hydrogen', 'light'), 'low');
+    // Thinking level compatibility constraints (Thấp = low, Ultra = xhigh/high)
+    assert.equal(resolveGeminiThinkingLevel('gemini-4-hydrogen', 'low', 'hydrogen', 'light'), 'low');
     assert.equal(resolveGeminiThinkingLevel('gemini-4-hydrogen', 'ultra', 'carbon', 'extreme'), 'xhigh');
-    assert.equal(resolveGeminiThinkingLevel('gemini-helium', 'none', 'hydrogen', 'light'), 'minimal');
+    assert.equal(resolveGeminiThinkingLevel('gemini-helium', 'low', 'hydrogen', 'light'), 'low');
     assert.equal(resolveGeminiThinkingLevel('gemini-helium', 'ultra', 'carbon', 'extreme'), 'xhigh');
     assert.equal(resolveGeminiThinkingLevel('gemini-3.5-flash-lite', 'ultra', 'carbon', 'extreme'), 'high');
 
@@ -539,7 +544,7 @@ async function run() {
     resetGeminiCooldownsForTesting();
     const fastPlan = resolveGeminiExecutionPlan({ mode: 'hydrogen', reasoningLevel: 'low', difficulty: 'light' });
     assert.equal(fastPlan[0].model, 'gemini-helium');
-    assert.equal(fastPlan[0].thinkingLevel, 'minimal');
+    assert.equal(fastPlan[0].thinkingLevel, 'low');
 
     const powerPlan = resolveGeminiExecutionPlan({ mode: 'carbon', reasoningLevel: 'ultra', difficulty: 'extreme' });
     assert.equal(powerPlan[0].model, 'gemini-4-hydrogen');
@@ -562,6 +567,117 @@ async function run() {
     const orPenalty = getProviderTrafficPenalty('openrouter', 'openrouter/free');
     assert.ok(groqPenalty < orPenalty, 'Lower-latency provider must receive lower routing penalty');
     resetProviderMetricsForTesting();
+  });
+
+  await test('Tami system instruction follows [PHẦN CHUNG] + [1 MÔ HÌNH] + [1 MỨC SUY LUẬN] without leaking internal model IDs or keys', async () => {
+    const {
+      TAMI_AUTO_ROUTER_PROMPT,
+      buildTamiSystemInstruction,
+    } = await import('../lib/shared/tamiPersona.js');
+    const { buildSystemPrompt, mapAutoLabelToModeId } = await import(
+      '../lib/server/ai/smartRouter.js'
+    );
+
+    const radonPrompt = buildTamiSystemInstruction({
+      mode: 'neon',
+      reasoningLevel: 'ultra',
+      includeTimeContext: true,
+    });
+    assert.ok(radonPrompt.includes('[PHẦN CHUNG]'));
+    assert.ok(radonPrompt.includes('[XƯNG HÔ CHI TIẾT]'));
+    assert.ok(radonPrompt.includes('[TIẾNG VÙNG MIỀN]'));
+    assert.ok(radonPrompt.includes('[THỜI GIAN VÀ DỊP LỄ VIỆT NAM]'));
+    assert.ok(radonPrompt.includes('[RADON 8.0 - Lập trình và việc phức tạp]'));
+    assert.ok(radonPrompt.includes('[MỨC SUY LUẬN: ULTRA]'));
+    // Exactly 1 model section present
+    assert.ok(!radonPrompt.includes('[OXYGEN 6.1'));
+    assert.ok(!radonPrompt.includes('[IRON 6.5'));
+    assert.ok(!radonPrompt.includes('[SILVER 6.7'));
+    // Never leaks background model assignments or env keys
+    assert.ok(
+      !/gemma-4-31b-it|GÁN MÔ HÌNH NỀN|OXYGEN_MODEL|IRON_MODEL|SILVER_MODEL|RADON_MODEL|RADON_BACKUP_MODEL|DEEPSEEK_API_KEY|XAI_API_KEY|GEMINI_API_KEY/i.test(
+        radonPrompt
+      )
+    );
+
+    const oxygenClsPrompt = buildSystemPrompt(
+      'hydrogen',
+      { category: 'general', difficulty: 'light', requiresVision: false, requiresImageGeneration: false },
+      'low'
+    );
+    assert.ok(oxygenClsPrompt.includes('[OXYGEN 6.1 - Nhanh và gọn nhẹ]'));
+    assert.ok(oxygenClsPrompt.includes('[MỨC SUY LUẬN: THẤP]'));
+
+    assert.ok(TAMI_AUTO_ROUTER_PROMPT.includes('OXYGEN, IRON, SILVER hoặc RADON'));
+    assert.equal(mapAutoLabelToModeId('OXYGEN'), 'hydrogen');
+    assert.equal(mapAutoLabelToModeId('IRON'), 'helium');
+    assert.equal(mapAutoLabelToModeId('SILVER'), 'carbon');
+    assert.equal(mapAutoLabelToModeId('RADON'), 'neon');
+  });
+
+  await test('Env-configured tier models and Radon bidirectional Gemma 4 <-> Grok cooldowns work properly', async () => {
+    const {
+      getConfiguredTierModels,
+      isGeminiModelOnCooldown,
+      recordGeminiModelError,
+      resetGeminiCooldownsForTesting,
+    } = await import('../lib/server/ai/providers/geminiFallback.js');
+    const {
+      getConfiguredXaiBackupModel,
+      isXaiGrokOnCooldown,
+      recordXaiGrokError,
+      resetXaiGrokCooldownsForTesting,
+    } = await import('../lib/server/ai/providers/xaiGrok.js');
+    const {
+      getConfiguredDeepSeekModel,
+      isDeepSeekModelOnCooldown,
+      recordDeepSeekError,
+      resetDeepSeekCooldownsForTesting,
+    } = await import('../lib/server/ai/providers/deepseek.js');
+
+    const prevRadon = process.env.RADON_MODEL;
+    const prevBackup = process.env.RADON_BACKUP_MODEL;
+    const prevSilver = process.env.SILVER_MODEL;
+    try {
+      delete process.env.RADON_MODEL;
+      delete process.env.RADON_BACKUP_MODEL;
+      delete process.env.SILVER_MODEL;
+
+      const defaults = getConfiguredTierModels();
+      assert.equal(defaults.radon, 'gemma-4-31b-it');
+      assert.equal(defaults.radonBackup, 'grok-4');
+      assert.equal(defaults.silver, 'deepseek-chat');
+
+      process.env.RADON_MODEL = 'gemma-4-31b-it';
+      process.env.RADON_BACKUP_MODEL = 'grok-4-fast';
+      process.env.SILVER_MODEL = 'deepseek-reasoner';
+      assert.equal(getConfiguredXaiBackupModel(), 'grok-4-fast');
+      assert.equal(getConfiguredDeepSeekModel(), 'deepseek-reasoner');
+
+      resetGeminiCooldownsForTesting();
+      resetXaiGrokCooldownsForTesting();
+      resetDeepSeekCooldownsForTesting();
+
+      recordGeminiModelError('gemma-4-31b-it', 429);
+      assert.equal(isGeminiModelOnCooldown('gemma-4-31b-it'), true);
+      assert.equal(isXaiGrokOnCooldown('grok-4-fast'), false);
+
+      recordXaiGrokError('grok-4-fast', 429);
+      assert.equal(isXaiGrokOnCooldown('grok-4-fast'), true);
+
+      recordDeepSeekError('deepseek-reasoner', 429);
+      assert.equal(isDeepSeekModelOnCooldown('deepseek-reasoner'), true);
+    } finally {
+      if (prevRadon === undefined) delete process.env.RADON_MODEL;
+      else process.env.RADON_MODEL = prevRadon;
+      if (prevBackup === undefined) delete process.env.RADON_BACKUP_MODEL;
+      else process.env.RADON_BACKUP_MODEL = prevBackup;
+      if (prevSilver === undefined) delete process.env.SILVER_MODEL;
+      else process.env.SILVER_MODEL = prevSilver;
+      resetGeminiCooldownsForTesting();
+      resetXaiGrokCooldownsForTesting();
+      resetDeepSeekCooldownsForTesting();
+    }
   });
 
   clearMemoryQuotaForTesting();

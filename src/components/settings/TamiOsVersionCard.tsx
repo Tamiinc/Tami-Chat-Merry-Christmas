@@ -5,7 +5,6 @@ import {
   Download,
   Globe,
   RefreshCw,
-  Search,
   ShieldCheck,
   Sparkles,
   WifiOff,
@@ -20,7 +19,6 @@ import {
   getCountryRolloutInfo,
   isBetaSupportedCountry,
   TAMI_REGION_CONFIG,
-  type CountryRolloutEntry,
 } from '@/lib/data/tamiosRegions';
 
 type UpdateCheckStatus =
@@ -42,7 +40,6 @@ export interface RolloutWaveItem {
 }
 
 const COUNTRY_STORAGE_KEY = 'tami_os_country_code';
-const COUNTRY_MANUAL_KEY = 'tami_os_country_manual';
 const BETA_OPT_IN_STORAGE_KEY = 'tami_os_beta_enabled';
 
 const CLIENT_VERSION =
@@ -54,12 +51,15 @@ const CLIENT_GEN =
 const DEFAULT_COUNTRY =
   typeof __TAMI_DEFAULT_COUNTRY__ !== 'undefined' ? __TAMI_DEFAULT_COUNTRY__ : 'vn';
 
-const DEFAULT_27_2_NOTES = [
-  'việt nam là quốc gia đầu tiên nhận bản cập nhật tamios 27.2 (tami 27.2 c01), cùng đợt mở màn tháng 1 với trung quốc và hoa kỳ',
-  'áp dụng mã vùng chính thức từ c01 đến c240 cho toàn bộ 242 quốc gia & vùng lãnh thổ theo 4 đợt (tháng 1–tháng 4)',
-  'chương trình thử nghiệm beta (tami beta 27.2 c00) khả dụng tại việt nam, trung quốc và hoa kỳ',
-  'làm mới tab điều hướng tami ai, không gian lập trình build with me và hệ thống chọn 5 mô hình tami llm',
-  'tối ưu thông báo thời tiết oa tự động theo vị trí và đồng bộ giao diện liquid glass toàn hệ thống',
+const COMPREHENSIVE_RELEASE_NOTES = [
+  'Tích hợp tab Tami AI trên thanh điều hướng nổi và làm mới diện mạo gradient đỏ cam vàng rực rỡ.',
+  'Bổ sung nút tạo ảnh AI tức thì kèm đóng dấu hình mờ thương hiệu Tami AI tinh tế.',
+  'Trang bị trình đọc văn bản thành giọng nói tiếng Việt tự nhiên với 3 chất giọng mây nhẹ, an nhiên và nắng mai.',
+  'Nâng cấp hiệu ứng chờ 3 chấm xoay tròn chụm lại cùng 3 gợi ý câu hỏi tự động thông minh.',
+  'Gom gọn thanh hạn mức thành 1 thanh duy nhất đo theo phần trăm và tinh giản toàn bộ trang cài đặt.',
+  'Cập nhật hệ thống định danh phiên bản 27.2 cùng lộ trình phát hành 4 đợt toàn cầu cho 242 quốc gia và vùng lãnh thổ.',
+  'Hỗ trợ tự động nhận diện vùng lãnh thổ qua IP mạng và kích hoạt kênh thử nghiệm Beta (Tami Beta 27.2 C00) tại Việt Nam, Trung Quốc và Hoa Kỳ.',
+  'Cấu hình cơ chế chuyển hướng thông minh sau khi tải xong bản cập nhật Beta trực tiếp đến máy chủ tami-chat-beta-v27.vercel.app.',
 ];
 
 const MONTH_1_COUNT = TAMI_REGION_CONFIG.countries.filter((c) => c.month === 1).length;
@@ -96,7 +96,7 @@ const DEFAULT_ROLLOUT_SCHEDULE: RolloutWaveItem[] = [
     wave: 4,
     monthLabel: 'Tháng 4',
     regionCodes: 'C31–C240',
-    regions: `Toàn cầu (${MONTH_4_COUNT} quốc gia & vùng lãnh thổ còn lại)`,
+    regions: `Toàn cầu (${MONTH_4_COUNT} quốc gia và vùng lãnh thổ còn lại)`,
     countryCount: MONTH_4_COUNT,
     priorityNote: 'Phát hành đồng bộ các khu vực còn lại',
   },
@@ -106,15 +106,6 @@ const CLIENT_COMMIT =
   typeof __TAMI_CLIENT_COMMIT__ !== 'undefined' ? __TAMI_CLIENT_COMMIT__ : '';
 const CLIENT_DEPLOYMENT_ID =
   typeof __TAMI_CLIENT_DEPLOYMENT_ID__ !== 'undefined' ? __TAMI_CLIENT_DEPLOYMENT_ID__ : '';
-
-function sanitizeCountryCode(raw?: string | null): string {
-  const cleaned = (raw || DEFAULT_COUNTRY || 'vn')
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z]/g, '')
-    .slice(0, 2);
-  return cleaned.length === 2 ? cleaned : 'vn';
-}
 
 function compareSemverStrings(a: string, b: string): number {
   const partsA = a.split('.').map((n) => parseInt(n, 10) || 0);
@@ -129,26 +120,15 @@ function compareSemverStrings(a: string, b: string): number {
   return 0;
 }
 
-export function formatTamiBuildId(
-  version: string,
-  countryCode: string,
-  generation = CLIENT_GEN
-): string {
-  const safeVersion = (version || '27.2').trim() || '27.2';
-  const entry = getCountryRolloutInfo(countryCode);
-  return `${entry.regionCode || generation}-${safeVersion}-${entry.iso.toLowerCase()}`;
-}
-
 export function TamiOsVersionCard() {
   const { dict } = useLanguage();
 
   const [countryCode, setCountryCode] = useState<string>(() => {
     try {
       const saved = localStorage.getItem(COUNTRY_STORAGE_KEY);
-      return getCountryRolloutInfo(saved || DEFAULT_COUNTRY).iso;
-    } catch {
-      return getCountryRolloutInfo(DEFAULT_COUNTRY).iso;
-    }
+      if (saved) return getCountryRolloutInfo(saved).iso;
+    } catch {}
+    return getCountryRolloutInfo(DEFAULT_COUNTRY).iso;
   });
 
   const [betaEnabled, setBetaEnabled] = useState<boolean>(() => {
@@ -165,14 +145,11 @@ export function TamiOsVersionCard() {
   const [status, setStatus] = useState<UpdateCheckStatus>('idle');
   const [serverVersion, setServerVersion] = useState<string | null>(null);
   const [serverBuildId, setServerBuildId] = useState<string | null>(null);
-  const [releaseNotes, setReleaseNotes] = useState<string[]>(DEFAULT_27_2_NOTES);
+  const [releaseNotes, setReleaseNotes] = useState<string[]>(COMPREHENSIVE_RELEASE_NOTES);
   const [rolloutSchedule, setRolloutSchedule] = useState<RolloutWaveItem[]>(
     DEFAULT_ROLLOUT_SCHEDULE
   );
   const [notesOpen, setNotesOpen] = useState(false);
-  const [regionsOpen, setRegionsOpen] = useState(false);
-  const [regionMonthFilter, setRegionMonthFilter] = useState<'all' | 1 | 2 | 3 | 4>('all');
-  const [regionSearch, setRegionSearch] = useState('');
   const [reloading, setReloading] = useState(false);
 
   const [betaDownloadState, setBetaDownloadState] = useState<BetaDownloadState>('idle');
@@ -199,22 +176,6 @@ export function TamiOsVersionCard() {
     []
   );
 
-  const filteredCountries = useMemo(() => {
-    const q = regionSearch.trim().toLowerCase();
-    return TAMI_REGION_CONFIG.countries.filter((entry) => {
-      if (regionMonthFilter !== 'all' && entry.month !== regionMonthFilter) {
-        return false;
-      }
-      if (!q) return true;
-      return (
-        entry.name.toLowerCase().includes(q) ||
-        entry.iso.toLowerCase().includes(q) ||
-        entry.regionCode.toLowerCase().includes(q) ||
-        entry.dialCode.toLowerCase().includes(q)
-      );
-    });
-  }, [regionMonthFilter, regionSearch]);
-
   const clearBetaTimers = useCallback(() => {
     if (betaTimerRef.current !== null) {
       window.clearInterval(betaTimerRef.current);
@@ -224,11 +185,7 @@ export function TamiOsVersionCard() {
 
   useEffect(() => clearBetaTimers, [clearBetaTimers]);
 
-  // Quietly detect initial region from IP only if the user has not manually chosen a country yet
   useEffect(() => {
-    try {
-      if (localStorage.getItem(COUNTRY_MANUAL_KEY) === '1') return;
-    } catch {}
     let cancelled = false;
     fetch(`/api/ip-location?_=${Date.now()}`, { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
@@ -248,32 +205,6 @@ export function TamiOsVersionCard() {
       cancelled = true;
     };
   }, []);
-
-  const handleSelectCountry = useCallback(
-    (nextIso: string) => {
-      const resolved = getCountryRolloutInfo(nextIso);
-      setCountryCode(resolved.iso);
-      try {
-        localStorage.setItem(COUNTRY_STORAGE_KEY, resolved.iso);
-        localStorage.setItem(COUNTRY_MANUAL_KEY, '1');
-      } catch {}
-
-      clearBetaTimers();
-      setBetaDownloadState('idle');
-      setBetaProgress(0);
-
-      if (!isBetaSupportedCountry(resolved.iso)) {
-        setBetaEnabled(false);
-        try {
-          localStorage.setItem(BETA_OPT_IN_STORAGE_KEY, '0');
-        } catch {}
-        setBetaBlockedNotice(TAMI_REGION_CONFIG.betaUnavailableMessage);
-      } else {
-        setBetaBlockedNotice(null);
-      }
-    },
-    [clearBetaTimers]
-  );
 
   const handleToggleBeta = useCallback(() => {
     if (!isBetaAllowed) {
@@ -336,7 +267,11 @@ export function TamiOsVersionCard() {
 
       if (Array.isArray(verRes.releaseNotes) && verRes.releaseNotes.length > 0) {
         setReleaseNotes(
-          verRes.releaseNotes.map((item: unknown) => String(item).toLowerCase()).slice(0, 12)
+          verRes.releaseNotes.map((item: unknown) => {
+            const raw = String(item).trim();
+            if (!raw) return '';
+            return raw.charAt(0).toUpperCase() + raw.slice(1);
+          }).slice(0, 15)
         );
       }
 
@@ -451,7 +386,6 @@ export function TamiOsVersionCard() {
       setBetaProgress(1);
       setBetaDownloadState('ready');
 
-      // Automatically redirect to the requested beta URL after successful download
       window.setTimeout(() => {
         window.location.href = 'https://tami-chat-beta-v27.vercel.app';
       }, 1200);
@@ -480,7 +414,7 @@ export function TamiOsVersionCard() {
         await Promise.all(keys.map((key) => window.caches.delete(key)));
       }
     } catch {
-      // Proceed with redirect / reload
+      // Proceed with redirect
     } finally {
       window.location.href = 'https://tami-chat-beta-v27.vercel.app';
     }
@@ -525,35 +459,12 @@ export function TamiOsVersionCard() {
           <p className="text-sm font-extrabold tracking-wide text-white tabular-nums">
             {activeBuildText}
           </p>
-          <p className="text-xs font-medium text-amber-100/85 tabular-nums">
-            {countryInfo.name} ({countryInfo.iso} · {countryInfo.dialCode}) · Mã vùng{' '}
-            {countryInfo.regionCode} · Đợt Tháng {countryInfo.month}
-          </p>
-        </div>
-
-        {/* Country Selector */}
-        <div className="w-full max-w-md">
-          <label className="sr-only" htmlFor="tamios-country-select">
-            Chọn quốc gia và mã vùng cập nhật
-          </label>
-          <div className="relative flex items-center">
-            <Globe
-              strokeWidth={TAMI_ICON_STROKE}
-              className="pointer-events-none absolute left-3.5 w-4 h-4 text-[#FBBF24]"
-            />
-            <select
-              id="tamios-country-select"
-              value={countryInfo.iso}
-              onChange={(e) => handleSelectCountry(e.target.value)}
-              className="w-full min-h-[44px] pl-10 pr-9 rounded-full bg-black/55 hover:bg-black/68 border border-white/20 text-xs font-semibold text-white appearance-none cursor-pointer focus:outline-none focus:border-amber-400/75"
-            >
-              {TAMI_REGION_CONFIG.countries.map((item) => (
-                <option key={item.iso} value={item.iso} className="bg-[#14161D] text-white">
-                  {item.name} ({item.iso} · {item.dialCode}) — {item.regionCode} · Tháng {item.month}
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="pointer-events-none absolute right-3.5 w-4 h-4 text-white/70" />
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/40 border border-white/15 text-xs font-semibold text-amber-100/90 shadow-sm">
+            <Globe strokeWidth={TAMI_ICON_STROKE} className="w-3.5 h-3.5 text-[#FBBF24]" />
+            <span>
+              {countryInfo.name} ({countryInfo.iso} · {countryInfo.dialCode}) · Mã vùng{' '}
+              {countryInfo.regionCode} · Đợt Tháng {countryInfo.month}
+            </span>
           </div>
         </div>
 
@@ -737,19 +648,19 @@ export function TamiOsVersionCard() {
             </div>
           )}
 
-          {/* Phased Rollout Schedule — 242 Countries (C01..C240), Month 1..4 */}
+          {/* Phased Rollout Schedule — locked to client's detected region */}
           <div className="w-full rounded-2xl bg-black/52 px-4 py-3.5 text-left space-y-2.5">
             <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
               <h3 className="text-xs font-bold text-white">
                 Lộ trình phát hành TamiOS {CLIENT_VERSION}
               </h3>
               <span className="text-[11px] font-semibold text-amber-300 tabular-nums">
-                {TAMI_REGION_CONFIG.countries.length} quốc gia · C01–C240
+                Vùng hiện tại: {countryInfo.name} ({countryInfo.regionCode})
               </span>
             </div>
 
             <p className="text-[11.5px] text-white/80 leading-relaxed">
-              Việt Nam là nơi đầu tiên nhận bản cập nhật {CLIENT_VERSION} (Tami 27.2 C01), cùng đợt Tháng 1 với Trung Quốc và Hoa Kỳ, sau đó mở rộng sang Đông Nam Á (Tháng 2), Tây Á (Tháng 3) và toàn cầu (Tháng 4).
+              Hệ thống tự động xác định bạn đang ở <span className="font-bold text-white">{countryInfo.name}</span> (Mã vùng <span className="font-bold text-amber-200">{countryInfo.regionCode}</span> · Đợt Tháng {countryInfo.month}). Các bản cập nhật và tính năng tương thích được tối ưu riêng biệt cho khu vực của bạn.
             </p>
 
             <div className="divide-y divide-white/10">
@@ -759,16 +670,18 @@ export function TamiOsVersionCard() {
                   <div
                     key={item.wave}
                     className={`py-2 first:pt-1 last:pb-0 flex flex-col sm:flex-row sm:items-baseline justify-between gap-0.5 sm:gap-3 ${
-                      isCurrentWave ? 'text-amber-200' : ''
+                      isCurrentWave ? 'text-amber-200 font-medium' : 'text-white/65'
                     }`}
                   >
                     <div className="text-xs font-bold text-white tabular-nums shrink-0">
                       Đợt {item.wave} · {item.monthLabel}
                       {item.regionCodes ? ` · ${item.regionCodes}` : ''}
                     </div>
-                    <div className="text-[11.5px] text-amber-100/90 sm:text-right">
-                      <span className="font-semibold text-white">{item.regions}</span>
-                      <span className="text-white/60"> — {item.priorityNote}</span>
+                    <div className="text-[11.5px] sm:text-right">
+                      <span className={isCurrentWave ? 'font-bold text-white' : 'text-white/80'}>
+                        {item.regions}
+                      </span>
+                      <span className="text-white/50"> — {item.priorityNote}</span>
                     </div>
                   </div>
                 );
@@ -776,108 +689,19 @@ export function TamiOsVersionCard() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            <button
-              type="button"
-              onClick={() => setRegionsOpen((v) => !v)}
-              className="min-h-[40px] px-4 py-1.5 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-[11.5px] font-medium text-white/85 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <span>Tra cứu {TAMI_REGION_CONFIG.countries.length} mã vùng</span>
-              <ChevronDown
-                className={`w-3.5 h-3.5 transition-transform ${regionsOpen ? 'rotate-180' : ''}`}
-              />
-            </button>
-
+          <div className="flex justify-center">
             <button
               type="button"
               onClick={() => setNotesOpen((v) => !v)}
               className="min-h-[40px] px-4 py-1.5 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-[11.5px] font-medium text-white/85 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
             >
-              <span>có gì mới ở phiên bản {CLIENT_VERSION}</span>
+              <span>Có gì mới ở phiên bản {CLIENT_VERSION}</span>
               <ChevronDown
                 className={`w-3.5 h-3.5 transition-transform ${notesOpen ? 'rotate-180' : ''}`}
               />
             </button>
           </div>
         </div>
-
-        {/* Full 242-Country Directory Drawer */}
-        {regionsOpen && (
-          <div className="w-full max-w-md rounded-2xl bg-black/62 px-4 py-3.5 text-left space-y-3">
-            <div className="relative flex items-center">
-              <Search className="pointer-events-none absolute left-3 w-3.5 h-3.5 text-white/55" />
-              <input
-                type="search"
-                value={regionSearch}
-                onChange={(e) => setRegionSearch(e.target.value)}
-                placeholder="Tìm tên nước, ISO, mã vùng (C01) hoặc +84..."
-                className="w-full min-h-[40px] pl-8 pr-3 rounded-xl bg-white/[0.07] border border-white/15 text-xs text-white placeholder:text-white/45 focus:outline-none focus:border-amber-400/70"
-              />
-            </div>
-
-            <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
-              {(
-                [
-                  { id: 'all', label: 'Tất cả' },
-                  { id: 1, label: 'Tháng 1' },
-                  { id: 2, label: 'Tháng 2' },
-                  { id: 3, label: 'Tháng 3' },
-                  { id: 4, label: 'Tháng 4' },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setRegionMonthFilter(tab.id)}
-                  className={`min-h-[34px] px-3 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                    regionMonthFilter === tab.id
-                      ? 'bg-amber-500/25 text-amber-200 border border-amber-400/45'
-                      : 'bg-white/[0.06] text-white/70 hover:text-white'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="max-h-60 overflow-y-auto divide-y divide-white/10 pr-1">
-              {filteredCountries.length === 0 ? (
-                <p className="py-4 text-center text-xs text-white/55">
-                  Không tìm thấy quốc gia phù hợp.
-                </p>
-              ) : (
-                filteredCountries.map((entry: CountryRolloutEntry) => {
-                  const isSelected = entry.iso === countryInfo.iso;
-                  return (
-                    <button
-                      key={entry.iso}
-                      type="button"
-                      onClick={() => handleSelectCountry(entry.iso)}
-                      className={`w-full py-2 px-2 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer rounded-lg ${
-                        isSelected ? 'bg-amber-500/18' : 'hover:bg-white/[0.06]'
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold text-white truncate">
-                          {entry.name} ({entry.iso} · {entry.dialCode})
-                        </p>
-                        <p className="text-[11px] text-white/60 tabular-nums">
-                          {getCountryOfficialLabel(entry, CLIENT_VERSION)}
-                          {entry.betaEnabled && entry.betaLabel
-                            ? ` · Beta: ${entry.betaLabel}`
-                            : ''}
-                        </p>
-                      </div>
-                      <span className="text-[11px] font-bold text-amber-300 tabular-nums shrink-0">
-                        {entry.regionCode} · T{entry.month}
-                      </span>
-                    </button>
-                  );
-                })
-              )}
-            </div>
-          </div>
-        )}
 
         {notesOpen && (
           <div className="w-full max-w-md rounded-2xl bg-black/55 px-4 py-3 text-left space-y-1.5">

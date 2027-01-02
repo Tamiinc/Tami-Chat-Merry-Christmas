@@ -1,4 +1,4 @@
-import type { TamiAiProviderId } from '../../../shared/tamiAiConfig.js';
+import type { TamiAiEngineProviderId, TamiAiProviderId } from '../../../shared/tamiAiConfig.js';
 
 export interface ProviderMessage {
   role: 'system' | 'user' | 'assistant';
@@ -43,7 +43,7 @@ export interface ProviderCallParams {
 }
 
 export interface ProviderCallResult {
-  provider: TamiAiProviderId;
+  provider: TamiAiEngineProviderId;
   model: string;
   text: string;
   imageUrl?: string;
@@ -77,14 +77,14 @@ export interface ProviderHealthTestResult {
 }
 
 export class AiProviderError extends Error {
-  provider: TamiAiProviderId;
+  provider: TamiAiEngineProviderId;
   model?: string;
   status: number;
   retryable: boolean;
   code: string;
 
   constructor(params: {
-    provider: TamiAiProviderId;
+    provider: TamiAiEngineProviderId;
     model?: string;
     message: string;
     status?: number;
@@ -126,7 +126,7 @@ export function extractOpenAiTextContent(content: unknown): string {
 }
 
 const STREAM_BRAND_PATTERN =
-  /\b(?:Viettel\s*AI|VAI[-_\s]?1\.3|VAI[-_\s]?LEGAL[-_\s]?1\.3|NVIDIA\s*Nemotron(?:\s*3(?:\.5)?(?:\s*Super|\s*Ultra|\s*Nano)?)?|PaLM\s*AI|GroqCloud|OpenRouter|Workers\s*AI|Google\s*Gemini(?:\s*\d+(?:\.\d+)?)?)\b/gi;
+  /\b(?:Viettel\s*AI|VAI[-_\s]?1\.3|VAI[-_\s]?LEGAL[-_\s]?1\.3|NVIDIA\s*Nemotron(?:\s*3(?:\.5)?(?:\s*Super|\s*Ultra|\s*Nano)?)?|PaLM\s*AI|GroqCloud|OpenRouter|Workers\s*AI|Google\s*Gemini(?:\s*\d+(?:\.\d+)?)?|DeepSeek(?:\s*R1|\s*V3)?|xAI\s*Grok)\b/gi;
 
 export function sanitizeStreamChunk(chunk: string): string {
   if (!chunk) return '';
@@ -154,28 +154,28 @@ export function sanitizeTamiIdentity(raw: string): string {
     .replace(/<\/?thinking\b[^>]*>/gi, '');
 
   const selfBrandPattern =
-    /\b(?:Viettel\s*AI(?:\s*Model\s*Hub)?|VAI[-_\s]?1\.3|VAI[-_\s]?LEGAL[-_\s]?1\.3|NVIDIA\s*Nemotron(?:\s*3(?:\.5)?(?:\s*Super|\s*Ultra|\s*Nano|\s*Lightning)?)?|Nemotron(?:\s*3(?:\.5)?(?:\s*Super|\s*Ultra|\s*Nano|\s*Lightning)?)?|PaLM\s*AI|OpenRouter|GroqCloud|Cloudflare\s*Workers\s*AI)\b/gi;
+    /\b(?:Viettel\s*AI(?:\s*Model\s*Hub)?|VAI[-_\s]?1\.3|VAI[-_\s]?LEGAL[-_\s]?1\.3|NVIDIA\s*Nemotron(?:\s*3(?:\.5)?(?:\s*Super|\s*Ultra|\s*Nano|\s*Lightning)?)?|Nemotron(?:\s*3(?:\.5)?(?:\s*Super|\s*Ultra|\s*Nano|\s*Lightning)?)?|PaLM\s*AI|OpenRouter|GroqCloud|Cloudflare\s*Workers\s*AI|DeepSeek(?:\s*R1|\s*V3|\s*AI)?|xAI|Grok(?:\s*\d+(?:\.\d+)?)?)\b/gi;
 
   cleaned = cleaned
     .replace(
-      /(tôi|mình|em|tớ)\s+(là|tên\s+là)\s+(?:mô\s+hình\s+|trợ\s+lý\s+(?:ảo\s+|AI\s+)?)?(?:Viettel\s*AI|VAI[-_\s]?1\.3|NVIDIA\s*Nemotron|Nemotron(?:\s*3(?:\.5)?(?:\s*Super)?)?|PaLM\s*AI|GPT-OSS|Qwen|Gemma|GLM|Flint|Llama)(?:\s*,\s*(?:một\s+)?(?:mô\s+hình|trợ\s+lý)[^.!?\n]*)?/gi,
-      '$1 $2 Tami AI'
+      /(tôi|mình|em|tớ|tao)\s+(là|tên\s+là)\s+(?:mô\s+hình\s+|trợ\s+lý\s+(?:ảo\s+|AI\s+)?)?(?:Viettel\s*AI|VAI[-_\s]?1\.3|NVIDIA\s*Nemotron|Nemotron(?:\s*3(?:\.5)?(?:\s*Super)?)?|PaLM\s*AI|GPT-OSS|Qwen|Gemma(?:\s*\d+)?|GLM|Flint|Llama|DeepSeek|Grok)(?:\s*,\s*(?:một\s+)?(?:mô\s+hình|trợ\s+lý)[^.!?\n]*)?/gi,
+      '$1 $2 Tami'
     )
     .replace(
-      /(?:được\s+(?:phát\s+triển|huấn\s+luyện|tạo\s+ra|xây\s+dựng)\s+bởi|của)\s+(?:tập\s+đoàn\s+)?(?:Viettel\s*(?:AI|Group|Telecom)?|NVIDIA|Google(?:\s+AI)?|OpenAI|Meta|Alibaba|Zhipu|Liquid)/gi,
-      'được phát triển trong hệ sinh thái Tami Chat'
+      /(?:được\s+(?:phát\s+triển|huấn\s+luyện|tạo\s+ra|xây\s+dựng)\s+bởi|của)\s+(?:tập\s+đoàn\s+)?(?:Viettel\s*(?:AI|Group|Telecom)?|NVIDIA|Google(?:\s+AI)?|OpenAI|Meta|Alibaba|Zhipu|Liquid|DeepSeek|xAI)/gi,
+      'được phát triển trong ứng dụng Tami'
     )
     .replace(
-      /\bI\s+am\s+(?:an?\s+AI(?:\s+model|\s+assistant)?\s+(?:developed|created|trained)\s+by\s+)?(?:Viettel\s*AI|VAI[-_\s]?1\.3|NVIDIA\s*Nemotron|Nemotron(?:\s*3(?:\.5)?(?:\s*Super)?)?|PaLM\s*AI|GPT-OSS|Qwen|Gemma|GLM|Flint|Llama)\b/gi,
-      'I am Tami AI'
+      /\bI\s+am\s+(?:an?\s+AI(?:\s+model|\s+assistant)?\s+(?:developed|created|trained)\s+by\s+)?(?:Viettel\s*AI|VAI[-_\s]?1\.3|NVIDIA\s*Nemotron|Nemotron(?:\s*3(?:\.5)?(?:\s*Super)?)?|PaLM\s*AI|GPT-OSS|Qwen|Gemma(?:\s*\d+)?|GLM|Flint|Llama|DeepSeek|Grok)\b/gi,
+      'I am Tami'
     )
     .replace(
-      /\b(?:developed|created|trained|built)\s+by\s+(?:Viettel\s*(?:AI|Group)?|NVIDIA|OpenAI|Meta|Alibaba|Zhipu|Liquid)\b/gi,
-      'developed by Tami Chat'
+      /\b(?:developed|created|trained|built)\s+by\s+(?:Viettel\s*(?:AI|Group)?|NVIDIA|OpenAI|Meta|Alibaba|Zhipu|Liquid|DeepSeek|xAI)\b/gi,
+      'developed by Tami'
     )
     .replace(
-      /\b(?:mô\s+hình|model)\s+(?:nền\s+tảng\s+)?(?:Viettel\s*AI|VAI[-_\s]?1\.3|NVIDIA\s*Nemotron|Nemotron(?:\s*3(?:\.5)?(?:\s*Super)?)?)\b/gi,
-      'Tami AI'
+      /\b(?:mô\s+hình|model)\s+(?:nền\s+tảng\s+)?(?:Viettel\s*AI|VAI[-_\s]?1\.3|NVIDIA\s*Nemotron|Nemotron(?:\s*3(?:\.5)?(?:\s*Super)?)?|DeepSeek|Gemma|Grok)\b/gi,
+      'Tami'
     );
 
   const lines = cleaned.split('\n').map((line) => {

@@ -515,7 +515,11 @@ export async function handleTamiAiRequest(
       return createJsonResponse(200, {
         ok: true,
         isAdmin: callerIsAdmin,
-        ready: masked.hasAnyConfigured || Boolean(process.env.GEMINI_API_KEY?.trim()),
+        ready:
+          masked.hasAnyConfigured ||
+          Boolean(process.env.GEMINI_API_KEY?.trim()) ||
+          Boolean(process.env.DEEPSEEK_API_KEY?.trim()) ||
+          Boolean(process.env.XAI_API_KEY?.trim()),
         modes: TAMI_AI_MODES,
         entitlements,
         plans: Object.values(TAMI_AI_PLANS),
