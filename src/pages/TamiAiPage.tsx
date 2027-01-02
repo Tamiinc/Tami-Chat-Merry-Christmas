@@ -3916,10 +3916,10 @@ export function TamiAiPage() {
             )}
 
             <div
-              className={`rounded-[26px] bg-[#17100c] border min-h-[54px] px-2 py-2 flex items-end gap-1.5 transition-all duration-200 ${
+              className={`rounded-[26px] bg-transparent border min-h-[54px] px-2 py-2 flex items-end gap-1.5 transition-all duration-200 ${
                 inputFocused
-                  ? 'border-amber-400/80 shadow-[0_0_26px_rgba(249,115,22,0.3)]'
-                  : 'border-amber-400/30 shadow-lg shadow-black/45'
+                  ? 'border-amber-400/75 shadow-[0_0_20px_rgba(249,115,22,0.18)]'
+                  : 'border-amber-400/30'
               }`}
             >
               <button

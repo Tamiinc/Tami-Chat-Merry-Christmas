@@ -2996,17 +2996,19 @@ body.tami-kb-open [role="dialog"] {
   padding-bottom: var(--tami-kb-height, 0px);
 }
 
+body.tami-kb-open .tami-ai-tab-root {
+  display: none !important;
+}
+
 [data-tami-kb-readonly="true"] {
   opacity: 1 !important;
   cursor: text;
   user-select: text;
   -webkit-user-select: text;
-  caret-color: #3b82f6;
 }
 
 [data-tami-kb-active="true"] {
-  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.45);
-  caret-color: #3b82f6;
+  outline: none;
 }
 
 .tami-kb-root {

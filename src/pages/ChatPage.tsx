@@ -5285,7 +5285,7 @@ export function ChatPage() {
                         onKeyDown={handleTextareaKeyDown}
                         onPaste={handlePaste}
                         placeholder={editingMessageTarget ? 'Nhập nội dung mới...' : 'Nhập tin nhắn...'}
-                        className="w-full min-h-[44px] max-h-[132px] py-2.5 pl-4 pr-[68px] rounded-[24px] bg-white/[0.07] hover:bg-white/[0.10] focus:bg-[#1B1F2D] border border-white/[0.12] focus:border-[#F59E0B]/65 backdrop-blur-md text-sm text-[#F4F6FB] placeholder:text-[#7D8596] resize-none focus:outline-none transition-all duration-150 leading-relaxed shadow-sm"
+                        className="w-full min-h-[44px] max-h-[132px] py-2.5 pl-4 pr-[68px] rounded-[24px] bg-white/[0.05] hover:bg-white/[0.08] focus:bg-white/[0.08] border border-white/[0.12] focus:border-[#F59E0B]/65 text-sm text-[#F4F6FB] placeholder:text-[#7D8596] resize-none focus:outline-none transition-all duration-150 leading-relaxed"
                       />
                       <button
                         type="button"
