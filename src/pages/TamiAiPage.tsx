@@ -33,6 +33,7 @@ import {
   Paperclip,
   Pencil,
   Plus,
+  Puzzle,
   QrCode,
   Search,
   Settings,
@@ -152,6 +153,40 @@ import {
   type TamiAiPreferences,
 } from '@/src/lib/ai/aiPreferences';
 import { TamiAiPlanCards } from '@/src/components/settings/TamiAiPlanCards';
+import { TamiPluginConfirmCard } from '@/src/components/ai/TamiPluginConfirmCard';
+import { TamiPluginManager } from '@/src/components/ai/TamiPluginManager';
+import {
+  loadEnabledPlugins,
+  setPluginEnabled,
+  TAMI_PLUGINS_CHANGE_EVENT,
+  type CalendarCreateEventParams,
+  type CalendarUpdateEventParams,
+  type DriveUploadActionParams,
+  type EnabledPluginsMap,
+  type GithubUpsertFileParams,
+  type PendingPluginAction,
+  type TamiPluginId,
+} from '@/src/lib/plugins/registry';
+import {
+  connectGoogleWorkspace,
+  disconnectGoogleWorkspace,
+  getGoogleWorkspaceAuthState,
+  subscribeGoogleWorkspaceAuth,
+  type GoogleWorkspaceAuthState,
+} from '@/src/lib/plugins/googleWorkspaceAuth';
+import { uploadFileToDrive } from '@/src/lib/plugins/googleDrivePlugin';
+import {
+  createCalendarEvent,
+  updateCalendarEvent,
+} from '@/src/lib/plugins/googleCalendarPlugin';
+import {
+  commitGithubFile,
+  connectGithubWithPopup,
+  disconnectGithub,
+  fetchGithubAuthStatus,
+  type GithubAuthStatus,
+} from '@/src/lib/plugins/githubPlugin';
+import { sendPluginChatTurn } from '@/src/lib/plugins/pluginChatClient';
 
 // Exact logo used in Tami Chat OTP / account lifecycle emails, with local fallback
 const TAMI_AI_OTP_LOGO_URL =
@@ -782,9 +817,39 @@ export function TamiAiPage() {
   }, []);
 
   // Navigation & overlays
-  const [activeView, setActiveView] = useState<'chat' | 'history'>('chat');
+  const [activeView, setActiveView] = useState<'chat' | 'history' | 'plugins'>('chat');
   const [activeTab, setActiveTab] = useState<TamiAiTabId>('chat');
   const [aiSection, setAiSection] = useState<'chat' | 'tasks'>('chat');
+
+  // Modular Plugins & OAuth state
+  const [enabledPlugins, setEnabledPlugins] = useState<EnabledPluginsMap>(() =>
+    loadEnabledPlugins()
+  );
+  const [googleAuthState, setGoogleAuthState] = useState<GoogleWorkspaceAuthState>(() =>
+    getGoogleWorkspaceAuthState()
+  );
+  const [githubAuthState, setGithubAuthState] = useState<GithubAuthStatus>({
+    configured: false,
+    connected: false,
+    user: null,
+  });
+  const rawFileMapRef = useRef<Map<string, File>>(new Map());
+  const attachedFileNamesRef = useRef<Map<string, string>>(new Map());
+
+  useEffect(() => {
+    const syncPlugins = () => setEnabledPlugins(loadEnabledPlugins());
+    window.addEventListener(TAMI_PLUGINS_CHANGE_EVENT, syncPlugins);
+    const unsubGoogle = subscribeGoogleWorkspaceAuth(() => {
+      setGoogleAuthState(getGoogleWorkspaceAuthState());
+    });
+    void fetchGithubAuthStatus().then((status) => {
+      if (isMountedRef.current) setGithubAuthState(status);
+    });
+    return () => {
+      window.removeEventListener(TAMI_PLUGINS_CHANGE_EVENT, syncPlugins);
+      unsubGoogle();
+    };
+  }, []);
   const [codeChatMode, setCodeChatMode] = useState(false);
   const [projectCreateSignal, setProjectCreateSignal] = useState(0);
   const [artifactFilterSignal, setArtifactFilterSignal] = useState<{
@@ -1514,9 +1579,218 @@ export function TamiAiPage() {
     }
   }, [deleteTarget, activeConvId, pushToast]);
 
+  const handleTogglePlugin = useCallback(
+    (id: TamiPluginId, enabled: boolean) => {
+      const next = setPluginEnabled(id, enabled);
+      setEnabledPlugins(next);
+      pushToast(
+        enabled ? `Đã bật plugin ${id.toUpperCase()}` : `Đã tắt plugin ${id.toUpperCase()}`,
+        'info'
+      );
+    },
+    [pushToast]
+  );
+
+  const handleConnectGoogle = useCallback(async (): Promise<boolean> => {
+    const res = await connectGoogleWorkspace();
+    setGoogleAuthState(getGoogleWorkspaceAuthState());
+    if (!res.ok) {
+      pushToast(res.error, 'error');
+      return false;
+    }
+    pushToast(
+      `Đã kết nối Google Workspace${res.email ? ` (${res.email})` : ''}.`,
+      'success'
+    );
+    return true;
+  }, [pushToast]);
+
+  const handleDisconnectGoogle = useCallback(async () => {
+    await disconnectGoogleWorkspace();
+    setGoogleAuthState(getGoogleWorkspaceAuthState());
+    pushToast('Đã ngắt kết nối Google Drive & Calendar.', 'info');
+  }, [pushToast]);
+
+  const handleConnectGithub = useCallback(async (): Promise<boolean> => {
+    const res = await connectGithubWithPopup();
+    if (!res.ok) {
+      pushToast(res.error, 'error');
+      return false;
+    }
+    setGithubAuthState(res.status);
+    pushToast(
+      `Đã kết nối GitHub (@${res.status.user?.login || 'user'}).`,
+      'success'
+    );
+    return true;
+  }, [pushToast]);
+
+  const handleDisconnectGithub = useCallback(async () => {
+    await disconnectGithub();
+    const fresh = await fetchGithubAuthStatus();
+    setGithubAuthState(fresh);
+    pushToast('Đã ngắt kết nối GitHub.', 'info');
+  }, [pushToast]);
+
+  const updatePendingActionState = useCallback(
+    (
+      msgId: string,
+      actionId: string,
+      updater: (action: PendingPluginAction) => PendingPluginAction
+    ) => {
+      setMessages((prev) =>
+        prev.map((m) => {
+          if (m.id !== msgId || !m.pendingActions) return m;
+          return {
+            ...m,
+            pendingActions: m.pendingActions.map((a) => (a.id === actionId ? updater(a) : a)),
+          };
+        })
+      );
+    },
+    []
+  );
+
+  const handleCancelPendingAction = useCallback(
+    (msgId: string, actionId: string) => {
+      updatePendingActionState(msgId, actionId, (act) => ({
+        ...act,
+        status: 'cancelled',
+      }));
+      pushToast('Đã hủy thao tác.', 'info');
+    },
+    [updatePendingActionState, pushToast]
+  );
+
+  const handleConfirmPendingAction = useCallback(
+    async (msgId: string, actionId: string, overrideFile?: File | null) => {
+      const targetMsg = messages.find((m) => m.id === msgId);
+      const action = targetMsg?.pendingActions?.find((a) => a.id === actionId);
+      if (!action || action.status === 'executing' || action.status === 'confirmed') return;
+
+      updatePendingActionState(msgId, actionId, (act) => ({
+        ...act,
+        status: 'executing',
+        errorMessage: undefined,
+      }));
+
+      try {
+        if (action.toolName === 'drive_upload_file') {
+          const p = action.params as DriveUploadActionParams;
+          const attachedFile =
+            overrideFile ||
+            (p.useAttachedFileId ? rawFileMapRef.current.get(p.useAttachedFileId) : undefined);
+          const result = await uploadFileToDrive({
+            file: attachedFile || null,
+            fileName: attachedFile?.name || p.fileName,
+            mimeType: attachedFile?.type || p.mimeType,
+            content: p.content,
+            description: p.description,
+          });
+          setGoogleAuthState(getGoogleWorkspaceAuthState());
+          if (!result.ok) {
+            updatePendingActionState(msgId, actionId, (act) => ({
+              ...act,
+              status: 'error',
+              errorMessage: result.error,
+            }));
+            pushToast(result.error, 'error');
+            return;
+          }
+          updatePendingActionState(msgId, actionId, (act) => ({
+            ...act,
+            status: 'confirmed',
+            resultMessage: `Đã tải "${result.file.name}" lên Google Drive.`,
+            resultUrl: result.file.webViewLink,
+          }));
+          pushToast(`Đã tải "${result.file.name}" lên Google Drive.`, 'success');
+          return;
+        }
+
+        if (action.toolName === 'calendar_create_event') {
+          const p = action.params as CalendarCreateEventParams;
+          const result = await createCalendarEvent(p);
+          setGoogleAuthState(getGoogleWorkspaceAuthState());
+          if (!result.ok) {
+            updatePendingActionState(msgId, actionId, (act) => ({
+              ...act,
+              status: 'error',
+              errorMessage: result.error,
+            }));
+            pushToast(result.error, 'error');
+            return;
+          }
+          updatePendingActionState(msgId, actionId, (act) => ({
+            ...act,
+            status: 'confirmed',
+            resultMessage: `Đã thêm sự kiện "${result.event.summary}" vào Google Calendar.`,
+            resultUrl: result.event.htmlLink,
+          }));
+          pushToast('Đã thêm sự kiện vào Google Calendar.', 'success');
+          return;
+        }
+
+        if (action.toolName === 'calendar_update_event') {
+          const p = action.params as CalendarUpdateEventParams;
+          const result = await updateCalendarEvent(p);
+          setGoogleAuthState(getGoogleWorkspaceAuthState());
+          if (!result.ok) {
+            updatePendingActionState(msgId, actionId, (act) => ({
+              ...act,
+              status: 'error',
+              errorMessage: result.error,
+            }));
+            pushToast(result.error, 'error');
+            return;
+          }
+          updatePendingActionState(msgId, actionId, (act) => ({
+            ...act,
+            status: 'confirmed',
+            resultMessage: `Đã cập nhật sự kiện "${result.event.summary}" trên Google Calendar.`,
+            resultUrl: result.event.htmlLink,
+          }));
+          pushToast('Đã cập nhật sự kiện Google Calendar.', 'success');
+          return;
+        }
+
+        if (action.toolName === 'github_upsert_file') {
+          const p = action.params as GithubUpsertFileParams;
+          const result = await commitGithubFile(p);
+          if (!result.ok) {
+            updatePendingActionState(msgId, actionId, (act) => ({
+              ...act,
+              status: 'error',
+              errorMessage: result.error,
+            }));
+            pushToast(result.error, 'error');
+            return;
+          }
+          const verb = result.action === 'updated' ? 'cập nhật' : 'tạo mới';
+          updatePendingActionState(msgId, actionId, (act) => ({
+            ...act,
+            status: 'confirmed',
+            resultMessage: `Đã ${verb} tệp "${result.path}" trên GitHub.`,
+            resultUrl: result.htmlUrl,
+          }));
+          pushToast(`Đã ${verb} tệp trên GitHub.`, 'success');
+        }
+      } catch {
+        const msg = 'Không thể hoàn tất thao tác lúc này. Vui lòng thử lại.';
+        updatePendingActionState(msgId, actionId, (act) => ({
+          ...act,
+          status: 'error',
+          errorMessage: msg,
+        }));
+        pushToast(msg, 'error');
+      }
+    },
+    [messages, pushToast, updatePendingActionState]
+  );
+
   const handleAddFiles = useCallback(
     async (files: FileList | null, fromCamera = false) => {
       if (!files || files.length === 0) return;
+      const rawFilesArr = Array.from(files);
       const { items, errors } = await prepareAiAttachmentsFromFiles(files, {
         existingCount: attachments.length,
         fromCamera,
@@ -1526,6 +1800,16 @@ export function TamiAiPage() {
         pushToast(errors[0], 'error');
       }
       if (items.length === 0) return;
+
+      for (const item of items) {
+        const matchedFile =
+          rawFilesArr.find((f) => f.name === item.name && f.size === item.size) ||
+          rawFilesArr.find((f) => f.name === item.name);
+        if (matchedFile) {
+          rawFileMapRef.current.set(item.id, matchedFile);
+          attachedFileNamesRef.current.set(item.id, matchedFile.name);
+        }
+      }
 
       setAttachments((prev) => [...prev, ...items]);
 
@@ -1873,6 +2157,86 @@ export function TamiAiPage() {
       let accumulatedText = '';
       let receivedImageUrl: string | undefined;
 
+      const hasAnyPluginEnabled =
+        enabledPlugins.drive || enabledPlugins.calendar || enabledPlugins.github;
+      const shouldUsePluginChat = hasAnyPluginEnabled && !shouldGenerateImage;
+
+      if (shouldUsePluginChat) {
+        updateBgAiTask(convIdForTurn, (prev) => ({
+          ...prev,
+          streamingStatusLabel: 'Đang kết nối Gemini & Plugin…',
+          updatedAtMs: Date.now(),
+        }));
+
+        const pluginTurn = await sendPluginChatTurn({
+          prompt: promptForApi,
+          history: historyForApi,
+          enabledPlugins,
+          attachments: currentAttachments.map((a) => ({
+            id: a.id,
+            name: a.name,
+            mimeType: a.mimeType,
+            size: a.size,
+            textPreview: a.textContent ? a.textContent.slice(0, 800) : undefined,
+          })),
+          signal: controller.signal,
+        });
+
+        if (pluginTurn.ok) {
+          const finalText = pluginTurn.text;
+          const dynamicSuggestions = buildContextualSuggestions(
+            modeToSend,
+            effectivePrompt,
+            finalText
+          );
+          const completedAssistant: TamiAiConversationMessage = {
+            ...placeholderAssistant,
+            text: finalText,
+            status: 'done',
+            isGeneratingImage: false,
+            suggestions: dynamicSuggestions,
+            pendingActions: pluginTurn.pendingActions,
+          };
+          const finalMessages = [...messages, userMsg, completedAssistant];
+          updateBgAiTask(convIdForTurn, (prev) => ({
+            ...prev,
+            messages: finalMessages,
+            status: 'done',
+            streamingStatusLabel: null,
+            updatedAtMs: Date.now(),
+          }));
+          if (isMountedRef.current) {
+            setMessages(finalMessages);
+            setIsStreaming(false);
+            setStreamingStatusLabel(null);
+          }
+          void persistConversation(convIdForTurn, finalMessages, modeToSend);
+          removeBgAiTask(convIdForTurn);
+        } else {
+          updateBgAiTask(convIdForTurn, (prev) => ({
+            ...prev,
+            status: 'error',
+            streamingStatusLabel: null,
+            messages: prev.messages.map((m) =>
+              m.id === assistantMsgId
+                ? {
+                    ...m,
+                    text: pluginTurn.error,
+                    status: 'error',
+                    isGeneratingImage: false,
+                  }
+                : m
+            ),
+            updatedAtMs: Date.now(),
+          }));
+          if (isMountedRef.current) {
+            setIsStreaming(false);
+            setStreamingStatusLabel(null);
+          }
+        }
+        return;
+      }
+
       await streamTamiAiMessage(
         {
           mode: apiModeToSend,
@@ -2077,6 +2441,7 @@ export function TamiAiPage() {
       aiPrefs.selectedTier,
       aiPrefs.fastBeta,
       activeProjectContext,
+      enabledPlugins,
     ]
   );
 
@@ -2465,6 +2830,26 @@ export function TamiAiPage() {
         </button>
         <button
           type="button"
+          onClick={() => {
+            setActiveView('plugins');
+            setSidebarOpenMobile(false);
+          }}
+          className={`w-full h-9 px-3.5 rounded-xl border text-xs font-semibold flex items-center justify-between gap-2 transition-colors ${
+            activeView === 'plugins'
+              ? 'bg-gradient-to-r from-red-500/25 via-orange-500/25 to-amber-400/20 border-orange-400/45 text-amber-100'
+              : 'bg-white/[0.05] hover:bg-white/[0.09] border-orange-200/10 text-orange-100/85'
+          }`}
+        >
+          <span className="flex items-center gap-2 min-w-0">
+            <Puzzle className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+            <span className="truncate">Quản lý Plugin</span>
+          </span>
+          <span className="text-[10.5px] font-bold text-amber-300 shrink-0">
+            {Object.values(enabledPlugins).filter(Boolean).length}/3
+          </span>
+        </button>
+        <button
+          type="button"
           onClick={() => navigate('chat')}
           className="w-full h-9 px-3.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-orange-200/10 text-orange-100/80 text-xs font-medium flex items-center gap-2 transition-colors"
         >
@@ -2772,14 +3157,18 @@ export function TamiAiPage() {
         )}
       </AnimatePresence>
 
-      {/* Main Column — Strictly Sequential Flex Layout (Zero Layer Collisions) */}
-      <div className="relative z-10 flex-1 min-w-0 flex flex-col h-full overflow-hidden">
+      {/* Main Column — Heavily Rounded Top Surface with Red-Orange-Yellow Gradient Accent */}
+      <div className="relative z-10 flex-1 min-w-0 flex flex-col h-full overflow-hidden rounded-t-[34px] sm:rounded-t-[40px] border-t-2 border-orange-400/35 shadow-[0_-12px_40px_rgba(249,115,22,0.12)]">
+        <div
+          aria-hidden="true"
+          className="h-1 w-full shrink-0 bg-gradient-to-r from-red-600 via-orange-500 to-amber-300"
+        />
         {/* Top Header — Explicit z-40 so Mode Dropdown ALWAYS paints above <main> */}
         <header
           className={`relative z-40 shrink-0 h-14 px-2.5 sm:px-5 flex items-center justify-between gap-2 border-b transition-colors duration-300 ${
             isCodeTabActive
               ? 'bg-[#14102b]/95 border-[#2c2558]/80'
-              : 'bg-[#120b08] border-orange-200/10'
+              : 'bg-[#120b08]/95 border-orange-200/10'
           }`}
         >
           <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
@@ -3051,6 +3440,26 @@ export function TamiAiPage() {
               type="button"
               onClick={() => {
                 setModeDropdownOpen(false);
+                setActiveView((v) => (v === 'plugins' ? 'chat' : 'plugins'));
+              }}
+              aria-label="Quản lý Plugin"
+              title="Quản lý Plugin (Drive, Calendar, GitHub)"
+              className={`h-8 sm:h-9 px-2.5 sm:px-3 rounded-full flex items-center gap-1.5 text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
+                activeView === 'plugins'
+                  ? 'bg-gradient-to-r from-red-600 via-orange-500 to-amber-400 text-[#1a0905] shadow-md'
+                  : 'bg-white/[0.07] hover:bg-white/[0.13] border border-orange-300/20 text-orange-100'
+              }`}
+            >
+              <Puzzle className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">Plugin</span>
+              <span className="text-[10.5px] font-bold opacity-85">
+                {Object.values(enabledPlugins).filter(Boolean).length}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setModeDropdownOpen(false);
                 setQuotaModalOpen(true);
                 void refreshStatus();
               }}
@@ -3116,7 +3525,26 @@ export function TamiAiPage() {
 
         {/* Scrollable Content Body */}
         <main className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 sm:px-6">
-          {activeView === 'history' ? (
+          {activeView === 'plugins' ? (
+            <TamiPluginManager
+              enabledPlugins={enabledPlugins}
+              onTogglePlugin={handleTogglePlugin}
+              googleState={googleAuthState}
+              githubState={githubAuthState}
+              onConnectGoogle={handleConnectGoogle}
+              onDisconnectGoogle={handleDisconnectGoogle}
+              onConnectGithub={handleConnectGithub}
+              onDisconnectGithub={handleDisconnectGithub}
+              onTryPromptInChat={(samplePrompt) => {
+                setActiveView('chat');
+                setActiveTab('chat');
+                setAiSection('chat');
+                setInputText(samplePrompt);
+                window.requestAnimationFrame(() => textareaRef.current?.focus());
+              }}
+              onBackToChat={() => setActiveView('chat')}
+            />
+          ) : activeView === 'history' ? (
             <div className="max-w-2xl mx-auto py-4 space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <h1 className="text-lg font-bold bg-gradient-to-r from-red-400 via-orange-400 to-amber-300 bg-clip-text text-transparent">
@@ -3369,6 +3797,14 @@ export function TamiAiPage() {
                   <ImagePlus className="w-4 h-4 text-amber-300" />
                   <span>Tạo ảnh AI</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveView('plugins')}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-orange-300/30 text-[13px] font-semibold text-orange-50 transition-all cursor-pointer"
+                >
+                  <Puzzle className="w-4 h-4 text-amber-300" />
+                  <span>Quản lý Plugin ({Object.values(enabledPlugins).filter(Boolean).length}/3)</span>
+                </button>
               </motion.div>
 
               {/* 3 Automatic Left-Aligned Starter Suggestions */}
@@ -3598,6 +4034,35 @@ export function TamiAiPage() {
                             />
                           )}
                           {msg.text && <TamiAiMarkdown text={msg.text} />}
+                          {msg.pendingActions && msg.pendingActions.length > 0 && (
+                            <div className="space-y-3 pt-1">
+                              {msg.pendingActions.map((act) => {
+                                const attachedId =
+                                  act.toolName === 'drive_upload_file'
+                                    ? (act.params as DriveUploadActionParams).useAttachedFileId
+                                    : undefined;
+                                return (
+                                  <TamiPluginConfirmCard
+                                    key={act.id}
+                                    action={act}
+                                    googleConnected={googleAuthState.connected}
+                                    githubConnected={githubAuthState.connected}
+                                    onConnectGoogle={handleConnectGoogle}
+                                    onConnectGithub={handleConnectGithub}
+                                    onConfirm={(aid, overrideFile) =>
+                                      handleConfirmPendingAction(msg.id, aid, overrideFile)
+                                    }
+                                    onCancel={(aid) => handleCancelPendingAction(msg.id, aid)}
+                                    attachedFileName={
+                                      attachedId
+                                        ? attachedFileNamesRef.current.get(attachedId)
+                                        : undefined
+                                    }
+                                  />
+                                );
+                              })}
+                            </div>
+                          )}
                           {msg.attachmentReport &&
                             msg.attachmentReport.some(
                               (r) => r.status === 'failed' || r.status === 'unsupported'

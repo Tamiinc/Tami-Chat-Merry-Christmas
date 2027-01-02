@@ -19,6 +19,7 @@ import {
 } from '@/lib/shared/tamiAiConfig';
 export { FRIENDLY_AI_BUSY_MESSAGE, sanitizeUserFacingAiError };
 import type { AiAttachmentItem } from '@/src/lib/ai/aiClient';
+import type { PendingPluginAction } from '@/src/lib/plugins/registry';
 
 export const TITANIUM_ADMIN_ONLY_MESSAGE =
   'Chế độ Radon 8.0 (Bảo mật) chỉ dành cho quản trị viên hoặc gói Tami Business.';
@@ -151,6 +152,7 @@ export interface TamiAiConversationMessage {
   isGeneratingImage?: boolean;
   imageProgress?: number;
   thinkingSteps?: string[];
+  pendingActions?: PendingPluginAction[];
 }
 
 export interface TamiAiConversation {

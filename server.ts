@@ -45,6 +45,16 @@ import {
   handleOaWeatherRequest,
   runOaWeatherSchedulerTick,
 } from './lib/server/oaWeatherHandler.js';
+import {
+  handleGithubAuthCallback,
+  handleGithubAuthLogout,
+  handleGithubAuthStatus,
+  handleGithubAuthUrl,
+  handleGithubCommitProxy,
+  handleGithubFileProxy,
+  handleGithubReposProxy,
+} from './lib/server/plugins/githubProxy.js';
+import { handleTamiPluginChatRequest } from './lib/server/plugins/tamiPluginChatHandler.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -191,6 +201,28 @@ async function startServer() {
   // Hey Tami Voice Assistant API (POST /api/tami -> { reply, sources, suggestions, timer, pendingPreference })
   app.all('/api/tami', (req, res) => {
     void handleTamiVoiceRequest(req, res);
+  });
+
+  // Tami AI Plugin Chat (Gemini Interactions API + Drive/Calendar/GitHub tools)
+  app.post('/api/ai/plugin-chat', (req, res) => {
+    void handleTamiPluginChatRequest(req, res);
+  });
+
+  // GitHub 3P OAuth 2.0 flow & Plugin Proxy (Server-side secret + HttpOnly SameSite=None session cookie)
+  app.get('/api/auth/github/url', handleGithubAuthUrl);
+  app.get(['/auth/callback', '/auth/callback/'], (req, res) => {
+    void handleGithubAuthCallback(req, res);
+  });
+  app.get('/api/auth/github/status', handleGithubAuthStatus);
+  app.post('/api/auth/github/logout', handleGithubAuthLogout);
+  app.get('/api/plugins/github/repos', (req, res) => {
+    void handleGithubReposProxy(req, res);
+  });
+  app.get('/api/plugins/github/file', (req, res) => {
+    void handleGithubFileProxy(req, res);
+  });
+  app.post('/api/plugins/github/commit', (req, res) => {
+    void handleGithubCommitProxy(req, res);
   });
 
   mountTamiAiRoute('/api/ai');
