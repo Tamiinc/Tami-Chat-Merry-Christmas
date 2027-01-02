@@ -2984,10 +2984,533 @@ svg {
   .tami-ai-tab-ghost,
   .tami-ai-tab-tip,
   .tami-ai-tab-menu,
-  .tami-ai-tab-dim {
+  .tami-ai-tab-dim,
+  .tami-kb-wave b {
     transition-duration: 0s !important;
+    animation: none !important;
   }
 }
 
+/* ===== TAMI CUSTOM ON-SCREEN KEYBOARD (PHONES & IPADS ONLY) ===== */
+body.tami-kb-open [role="dialog"] {
+  padding-bottom: var(--tami-kb-height, 0px);
+}
 
+.tami-kb-root {
+  --tami-kb-u: calc(min(100vw, 500px) / 600);
+  --tami-kb-fg: #fff;
+  --tami-kb-bar: rgba(26, 25, 28, 0.92);
+  --tami-kb-panel: rgba(22, 21, 24, 0.94);
+  --tami-kb-key: #353535;
+  --tami-kb-down: #5a5a5e;
+  --tami-kb-pop: #4d4d50;
+  --tami-kb-mute: #8e8e93;
+  --tami-kb-edge: rgba(255, 255, 255, 0.1);
+  --tami-kb-sh: rgba(0, 0, 0, 0.55);
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 100050;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Quicksand", sans-serif;
+  color: var(--tami-kb-fg);
+  -webkit-tap-highlight-color: transparent;
+  animation: tamiKbSlideUp 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
 
+.tami-kb-root.light {
+  --tami-kb-fg: #000;
+  --tami-kb-bar: rgba(255, 255, 255, 0.88);
+  --tami-kb-panel: rgba(220, 221, 226, 0.94);
+  --tami-kb-key: #fff;
+  --tami-kb-down: #c3c6ce;
+  --tami-kb-pop: #fff;
+  --tami-kb-mute: #6d6d72;
+  --tami-kb-edge: rgba(255, 255, 255, 0.75);
+  --tami-kb-sh: rgba(0, 0, 0, 0.2);
+}
+
+@keyframes tamiKbSlideUp {
+  from {
+    transform: translateY(100%);
+    opacity: 0.92;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.tami-kb-dock {
+  position: relative;
+  width: calc(var(--tami-kb-u) * 600);
+  height: calc(var(--tami-kb-u) * 550 + env(safe-area-inset-bottom, 0px));
+  pointer-events: auto;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.tami-kb-glass {
+  -webkit-backdrop-filter: blur(30px) saturate(180%);
+  backdrop-filter: blur(30px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 var(--tami-kb-edge),
+    inset 0 0 0 1px rgba(128, 128, 128, 0.1),
+    0 calc(var(--tami-kb-u) * 8) calc(var(--tami-kb-u) * 30) var(--tami-kb-sh);
+}
+
+.tami-kb-bar {
+  position: absolute;
+  left: calc(var(--tami-kb-u) * 25);
+  top: 0;
+  width: calc(var(--tami-kb-u) * 549);
+  height: calc(var(--tami-kb-u) * 71);
+  border-radius: 99px;
+  background: var(--tami-kb-bar);
+  overflow: hidden;
+}
+
+.tami-kb-bar.bare {
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.tami-kb-tools {
+  display: flex;
+  height: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 calc(var(--tami-kb-u) * 8);
+}
+
+.tami-kb-tools::-webkit-scrollbar {
+  display: none;
+}
+
+.tami-kb-tools button {
+  flex: 1 0 auto;
+  min-width: calc(var(--tami-kb-u) * 72);
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+}
+
+.tami-kb-tools button span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--tami-kb-u) * 56);
+  height: calc(var(--tami-kb-u) * 56);
+  border-radius: 50%;
+}
+
+.tami-kb-tools button svg {
+  width: calc(var(--tami-kb-u) * 36);
+  height: calc(var(--tami-kb-u) * 36);
+}
+
+.tami-kb-secbar {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  gap: calc(var(--tami-kb-u) * 14);
+  padding: 0 calc(var(--tami-kb-u) * 24);
+  font-size: calc(var(--tami-kb-u) * 27);
+  font-weight: 600;
+}
+
+.tami-kb-sec-tool {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--tami-kb-u) * 52);
+  height: calc(var(--tami-kb-u) * 52);
+  border-radius: 50%;
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+}
+
+.tami-kb-sec-tool svg {
+  width: calc(var(--tami-kb-u) * 34);
+  height: calc(var(--tami-kb-u) * 34);
+}
+
+.tami-kb-sec-lang {
+  font-size: calc(var(--tami-kb-u) * 20);
+  font-weight: 600;
+  color: var(--tami-kb-mute);
+}
+
+.tami-kb-sec-done {
+  margin-left: auto;
+  color: #3b9cff;
+  font-size: calc(var(--tami-kb-u) * 27);
+  font-weight: 600;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  padding: calc(var(--tami-kb-u) * 8) calc(var(--tami-kb-u) * 10);
+}
+
+.tami-kb-panel {
+  position: absolute;
+  left: calc(var(--tami-kb-u) * 8);
+  top: calc(var(--tami-kb-u) * 91);
+  width: calc(var(--tami-kb-u) * 584);
+  height: calc(var(--tami-kb-u) * 459 + env(safe-area-inset-bottom, 0px));
+  border-radius: calc(var(--tami-kb-u) * 48) calc(var(--tami-kb-u) * 48) 0 0;
+  background: var(--tami-kb-panel);
+  touch-action: none;
+}
+
+.tami-kb-panel.sec {
+  top: calc(var(--tami-kb-u) * 61);
+  height: calc(var(--tami-kb-u) * 489 + env(safe-area-inset-bottom, 0px));
+}
+
+.tami-kb-brand {
+  display: flex;
+  position: absolute;
+  left: 0;
+  width: 100%;
+  top: calc(var(--tami-kb-u) * 20);
+  height: calc(var(--tami-kb-u) * 40);
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--tami-kb-u) * 9);
+  font-size: calc(var(--tami-kb-u) * 20);
+  font-weight: 500;
+  color: var(--tami-kb-mute);
+  pointer-events: none;
+}
+
+.tami-kb-brand-svg {
+  display: flex;
+  height: 100%;
+  width: calc(var(--tami-kb-u) * 36);
+}
+
+.tami-kb-brand-svg svg {
+  width: 100%;
+  height: 100%;
+}
+
+.tami-kb-k {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--tami-kb-key);
+  border-radius: calc(var(--tami-kb-u) * 11);
+  font-size: calc(var(--tami-kb-u) * 36);
+  box-shadow:
+    inset 0 1px 0 var(--tami-kb-edge),
+    0 calc(var(--tami-kb-u) * 2) calc(var(--tami-kb-u) * 3) var(--tami-kb-sh);
+  pointer-events: none;
+  line-height: 1;
+}
+
+.tami-kb-k.small {
+  font-size: calc(var(--tami-kb-u) * 27);
+}
+
+.tami-kb-k.flat {
+  background: none;
+  box-shadow: none;
+}
+
+.tami-kb-k.down {
+  background: var(--tami-kb-down);
+}
+
+.tami-kb-k.flat.down {
+  background: none;
+  opacity: 0.45;
+}
+
+.tami-kb-k-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tami-kb-k-icon svg {
+  width: calc(var(--tami-kb-u) * 40);
+  height: calc(var(--tami-kb-u) * 40);
+}
+
+.tami-kb-k.flat .tami-kb-k-icon svg {
+  width: calc(var(--tami-kb-u) * 46);
+  height: calc(var(--tami-kb-u) * 46);
+}
+
+.tami-kb-lang-hint {
+  position: absolute;
+  right: calc(var(--tami-kb-u) * 14);
+  bottom: calc(var(--tami-kb-u) * 8);
+  font-size: calc(var(--tami-kb-u) * 18);
+  color: var(--tami-kb-mute);
+  transition: opacity 0.6s;
+}
+
+.tami-kb-pop {
+  position: absolute;
+  overflow: visible;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 5;
+  filter: drop-shadow(0 calc(var(--tami-kb-u) * 3) calc(var(--tami-kb-u) * 7) var(--tami-kb-sh));
+}
+
+.tami-kb-pop path {
+  fill: var(--tami-kb-pop);
+}
+
+.tami-kb-pop text {
+  fill: var(--tami-kb-fg);
+  text-anchor: middle;
+  font-size: 58px;
+}
+
+.tami-kb-alts {
+  position: absolute;
+  display: flex;
+  z-index: 6;
+  height: calc(var(--tami-kb-u) * 70);
+  background: var(--tami-kb-pop);
+  border-radius: calc(var(--tami-kb-u) * 18);
+  box-shadow: 0 4px 14px var(--tami-kb-sh);
+}
+
+.tami-kb-alts span {
+  width: calc(var(--tami-kb-u) * 56);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: calc(var(--tami-kb-u) * 36);
+  border-radius: calc(var(--tami-kb-u) * 18);
+}
+
+.tami-kb-alts span.act {
+  background: #3b82f6;
+  color: #fff;
+}
+
+.tami-kb-over {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  z-index: 3;
+}
+
+.tami-kb-emo {
+  padding: calc(var(--tami-kb-u) * 18) calc(var(--tami-kb-u) * 14) 0;
+  background: var(--tami-kb-panel);
+  border-radius: calc(var(--tami-kb-u) * 48) calc(var(--tami-kb-u) * 48) 0 0;
+}
+
+.tami-kb-emo-grid {
+  height: calc(100% - var(--tami-kb-u) * 70);
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  align-content: start;
+  touch-action: pan-y;
+}
+
+.tami-kb-emo-grid button {
+  font-size: calc(var(--tami-kb-u) * 42);
+  height: calc(var(--tami-kb-u) * 64);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.tami-kb-emo-empty {
+  grid-column: 1 / -1;
+  text-align: center;
+  color: var(--tami-kb-mute);
+  padding-top: calc(var(--tami-kb-u) * 48);
+  font-size: calc(var(--tami-kb-u) * 24);
+}
+
+.tami-kb-cats {
+  display: flex;
+  justify-content: space-between;
+  margin-top: calc(var(--tami-kb-u) * 6);
+}
+
+.tami-kb-cats button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--tami-kb-u) * 50);
+  height: calc(var(--tami-kb-u) * 50);
+  border-radius: 50%;
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+}
+
+.tami-kb-cats button.act {
+  background: var(--tami-kb-key);
+}
+
+.tami-kb-cats button svg {
+  width: calc(var(--tami-kb-u) * 32);
+  height: calc(var(--tami-kb-u) * 32);
+}
+
+.tami-kb-hand {
+  background: var(--tami-kb-panel);
+  border-radius: calc(var(--tami-kb-u) * 48) calc(var(--tami-kb-u) * 48) 0 0;
+}
+
+.tami-kb-hand canvas {
+  position: absolute;
+  left: calc(var(--tami-kb-u) * 13);
+  top: calc(var(--tami-kb-u) * 78);
+  width: calc(var(--tami-kb-u) * 558);
+  height: calc(100% - var(--tami-kb-u) * 86);
+  background: var(--tami-kb-key);
+  border-radius: calc(var(--tami-kb-u) * 16);
+  touch-action: none;
+  box-shadow:
+    inset 0 1px 0 var(--tami-kb-edge),
+    0 1px 3px var(--tami-kb-sh);
+}
+
+.tami-kb-cands {
+  position: absolute;
+  left: calc(var(--tami-kb-u) * 13);
+  right: calc(var(--tami-kb-u) * 13);
+  top: calc(var(--tami-kb-u) * 14);
+  height: calc(var(--tami-kb-u) * 56);
+  display: flex;
+  overflow-x: auto;
+  gap: calc(var(--tami-kb-u) * 8);
+  align-items: center;
+  font-size: calc(var(--tami-kb-u) * 28);
+  white-space: nowrap;
+  touch-action: pan-x;
+}
+
+.tami-kb-cands button {
+  flex: none;
+  padding: 0 calc(var(--tami-kb-u) * 18);
+  height: 100%;
+  background: var(--tami-kb-key);
+  border-radius: calc(var(--tami-kb-u) * 12);
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+}
+
+.tami-kb-cands i {
+  font-size: calc(var(--tami-kb-u) * 22);
+  color: var(--tami-kb-mute);
+  font-style: normal;
+}
+
+.tami-kb-wipe {
+  position: absolute;
+  right: calc(var(--tami-kb-u) * 24);
+  top: calc(var(--tami-kb-u) * 88);
+  font-size: calc(var(--tami-kb-u) * 22);
+  color: var(--tami-kb-mute);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.tami-kb-voice {
+  background: var(--tami-kb-panel);
+  border-radius: calc(var(--tami-kb-u) * 48) calc(var(--tami-kb-u) * 48) 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--tami-kb-u) * 20);
+  padding: calc(var(--tami-kb-u) * 28);
+  text-align: center;
+  font-size: calc(var(--tami-kb-u) * 26);
+}
+
+.tami-kb-wave {
+  display: flex;
+  gap: calc(var(--tami-kb-u) * 8);
+  height: calc(var(--tami-kb-u) * 66);
+  align-items: center;
+}
+
+.tami-kb-wave b {
+  width: calc(var(--tami-kb-u) * 9);
+  height: 30%;
+  background: #e0a30f;
+  border-radius: 9px;
+  animation: tamiKbWave 0.9s ease-in-out infinite;
+}
+
+@keyframes tamiKbWave {
+  50% {
+    height: 100%;
+  }
+}
+
+.tami-kb-vstop {
+  font-size: calc(var(--tami-kb-u) * 22);
+  padding: calc(var(--tami-kb-u) * 10) calc(var(--tami-kb-u) * 22);
+  border-radius: 99px;
+  background: var(--tami-kb-key);
+  color: inherit;
+  border: 0;
+  cursor: pointer;
+}
+
+.tami-kb-menu {
+  position: absolute;
+  left: calc(var(--tami-kb-u) * 30);
+  bottom: calc(var(--tami-kb-u) * 140);
+  width: calc(var(--tami-kb-u) * 400);
+  border-radius: calc(var(--tami-kb-u) * 34);
+  background: var(--tami-kb-bar);
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  z-index: 8;
+  padding: calc(var(--tami-kb-u) * 10);
+}
+
+.tami-kb-menu button {
+  width: 33.33%;
+  font-size: calc(var(--tami-kb-u) * 28);
+  padding: calc(var(--tami-kb-u) * 17) calc(var(--tami-kb-u) * 22);
+  border-radius: calc(var(--tami-kb-u) * 22);
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+}
+
+.tami-kb-menu button.act {
+  background: var(--tami-kb-down);
+}

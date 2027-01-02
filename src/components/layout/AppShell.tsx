@@ -22,7 +22,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   if (isAuthView) {
     return (
-      <div className="min-h-screen flex flex-col pt-[env(safe-area-inset-top,0px)]">
+      <div className="min-h-screen flex flex-col pt-[env(safe-area-inset-top,0px)] pb-[var(--tami-kb-height,0px)] transition-[padding-bottom] duration-150">
         <main className="flex-1 flex items-center justify-center px-4 py-6 sm:py-10">
           {children}
         </main>
@@ -44,7 +44,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <div
       className={`${
         isFullscreenRoute
-          ? 'h-[100dvh] max-h-[100dvh] overflow-hidden overscroll-none'
+          ? 'h-[calc(100dvh-var(--tami-kb-height,0px))] max-h-[calc(100dvh-var(--tami-kb-height,0px))] overflow-hidden overscroll-none'
           : isProfileRoute
             ? 'dark min-h-screen w-full bg-black text-white [color-scheme:dark] relative z-[1]'
             : 'min-h-screen'
@@ -56,8 +56,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           isFullscreenRoute
             ? 'w-full p-0 overflow-hidden relative flex flex-col'
             : isProfileRoute
-              ? 'w-full pb-32 sm:pb-36 bg-black'
-              : 'pb-32 sm:pb-36'
+              ? 'w-full pb-[calc(8rem+var(--tami-kb-height,0px))] sm:pb-[calc(9rem+var(--tami-kb-height,0px))] bg-black'
+              : 'pb-[calc(8rem+var(--tami-kb-height,0px))] sm:pb-[calc(9rem+var(--tami-kb-height,0px))]'
         }`}
       >
         {isFullscreenRoute ? (

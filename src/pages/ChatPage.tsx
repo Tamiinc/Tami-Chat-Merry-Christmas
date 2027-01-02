@@ -5265,6 +5265,13 @@ export function ChatPage() {
                       <textarea
                         ref={textareaRef}
                         rows={1}
+                        data-tami-kb={
+                          activeConversation.isSecret ||
+                          activeConversation.e2eeEnabled ||
+                          Boolean(activeConversation.lockedByUsers?.[currentUser.id])
+                            ? 'secure-private'
+                            : 'regular'
+                        }
                         value={messageInput}
                         onChange={handleMessageInputChange}
                         onBlur={() => {

@@ -22,6 +22,7 @@ import { QrScannerModal } from '@/src/components/auth/QrScannerModal';
 import { DeviceLostLockScreen } from '@/src/components/device/DeviceLostLockScreen';
 import { LiquidGlassFirewallScreen } from '@/src/components/security/LiquidGlassFirewallScreen';
 import { PrivacyBlackoutOverlay } from '@/src/components/security/PrivacyBlackoutOverlay';
+import { TamiVirtualKeyboard } from '@/src/components/keyboard/TamiVirtualKeyboard';
 import { FallingPeachBlossomBranches } from '@/src/components/effects/FallingPeachBlossomBranches';
 import { useSecurityFirewallGuard } from '@/src/hooks/useSecurityFirewallGuard';
 import { detectPlatform } from '@/src/lib/platform/platformDetection';
@@ -348,6 +349,9 @@ export default function App() {
                   <CapabilityNoticeModal />
                   <HeyTamiSetupModal />
                   <HeyTamiFloatingSheet />
+                </SilentErrorBoundary>
+                <SilentErrorBoundary>
+                  <TamiVirtualKeyboard />
                 </SilentErrorBoundary>
               </HeyTamiProvider>
             </AppStateProvider>
